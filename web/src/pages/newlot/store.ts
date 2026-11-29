@@ -4,12 +4,12 @@ import type { Explanation, Extraction, JobSheet, PlanOutputs, PlanResult, Revisi
 
 /** The five approved sample orders the backend serves from /samples. */
 export const SAMPLES = [
-  // Order context for PO1 is the one the dashboard has always used for this sample (src/ui/workflow.js).
+  // The same context as the server's SAMPLE_ORDER_CONTEXT; paper type and supplier are sample defaults.
   { id: "PO1", label: "PO1 Single line", file: "PO1_ClientA_single_B1047.pdf", context: { orderId: "TEST-CLA/PO/2026/1047", paperType: "RECYCLED", paperSupplier: "SUP-D" } },
-  { id: "PO2", label: "PO2 Multi-line", file: "PO2_ClientA_multiline.pdf" },
-  { id: "PO3", label: "PO3 Fitment", file: "PO3_ClientP_electronics_with_fitment.pdf" },
-  { id: "PO4", label: "PO4 Review", file: "PO4_ClientQ_ambiguous_set.pdf" },
-  { id: "PO5", label: "PO5 Scan", file: "PO5_ClientB_scanned.jpg" },
+  { id: "PO2", label: "PO2 Multi-line", file: "PO2_ClientA_multiline.pdf", context: { orderId: "TEST-CLA/PO/2026/1052", paperType: "RECYCLED", paperSupplier: "SUP-D" } },
+  { id: "PO3", label: "PO3 Fitment", file: "PO3_ClientP_electronics_with_fitment.pdf", context: { orderId: "TEST-CLP/2026-27/0388", paperType: "RECYCLED", paperSupplier: "SUP-D" } },
+  { id: "PO4", label: "PO4 Review", file: "PO4_ClientQ_ambiguous_set.pdf", context: { orderId: "TEST-CLQ/PUR/0915", paperType: "RECYCLED", paperSupplier: "SUP-D" } },
+  { id: "PO5", label: "PO5 Scan", file: "PO5_ClientB_scanned.jpg", context: { orderId: "TEST-CLB/PO/2026/219", paperType: "RECYCLED", paperSupplier: "SUP-D" } },
 ] as const;
 export type SampleId = (typeof SAMPLES)[number]["id"];
 

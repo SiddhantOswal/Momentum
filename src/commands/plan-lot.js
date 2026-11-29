@@ -262,6 +262,13 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
       code: "invalid_value",
       message: "Only the paper moisture example value can be planned as the example.",
     }]),
+    // Storage accepts only TEST- orders. Saying so here avoids predicting and explaining a plan that cannot be saved.
+    ...(executionMode === "live-service" && operatorFields.data?.orderId && !operatorFields.data.orderId.startsWith("TEST-") ? [{
+      field: "orderId",
+      path: ["orderId"],
+      code: "test_order_required",
+      message: "Only sample orders can be planned. Use the order ID that starts with TEST- followed by the PO number.",
+    }] : []),
   ];
   if (issues.length) {
     return validationFailure(issues, "Job preparation requires confirmed order context, shift and actual machine settings.");

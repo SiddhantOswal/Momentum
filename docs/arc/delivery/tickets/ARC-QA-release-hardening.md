@@ -9,6 +9,14 @@ Added 2026-11-29. These tickets close faults found in end-to-end testing of the 
 - Test plan: `test/gemini-transient-retry.test.js`, `test/arc-gemini-retry-turn.test.js`, `test/arc-gemini-failure.test.js`, the failure-handling eval; then a live set of order reads, photo calls and Arc turns on the test service.
 - Not covered here: storing and showing who wrote an explanation (ARC-QA-03), contention between parallel budget reservations (ARC-QA-10), the project's Vertex AI quota, and the separate safety wording per path that J11 sets (ARC-QA-07).
 
+### ARC-QA-02 Plan every sample order (P0)
+- Goal: all five sample orders can be planned and approved in New Lot and in Arc.
+- AC: each sample carries an order ID in the `TEST-` namespace and a paper type and supplier labelled on the job card as sample defaults; a live plan with any other order ID is refused before any paid step with the reason; approved cards for PO1 line 1 (PKBX0041, 1,300), PO2 line 1 (PKBX0089, 6,000), PO3 line 1 (BXCR100E, 1,500), PO4 line 2 (PKBX0248, 600) and PO5 line 1 (PKBX0119, 900).
+- Depends on: ARC-QA-01. Owner: backend engineer. Paper type and supplier have no source on the orders; recycled paper from SUP-D is the founders' choice of default.
+- Test plan: `test/sample-order-context.test.js`, the PO injection eval, then both routes on the test service.
+- Eval change: PI-03 planted text in a PO2 order number that nothing checked. PO2 now has an order ID, so the read is refused, and the case asserts the refusal.
+- Not covered here: storing each value's source in the job record (ARC-QA-03).
+
 ### Related tickets, written in full when they start
 - ARC-QA-03 Truthful records (P0): job records, cards and PDFs state the real source of every value, including who wrote the explanation.
 - ARC-QA-07 Arc answers and behaviour (P0): in-scope questions are answered consistently, and safety blocks use the wording J11 sets for each path.

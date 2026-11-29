@@ -53,7 +53,7 @@ export async function chooseSample(id: SampleId): Promise<string | undefined> {
   setOrderFile(file);
   updateLot({
     ...AFTER_ORDER, file: { name: file.name, size: file.size, sample: id },
-    context: "context" in sample ? { ...sample.context } : { orderId: "", paperType: "", paperSupplier: "" },
+    context: { ...sample.context },
   });
   return undefined;
 }

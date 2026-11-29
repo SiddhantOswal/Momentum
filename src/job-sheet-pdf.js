@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import PDFDocument from "pdfkit";
 import { countedDefects, JobSheetSchema } from "./schemas.js";
+import { sampleDefaultNote } from "./synthetic-po-allowlist.js";
 
 const scriptFontNames = {
   devanagari: "NotoSansDevanagari",
@@ -133,6 +134,7 @@ function collectText(jobSheet, explanationHeading) {
       ? []
       : [["line", `Source PO page (1-based): ${jobSheet.order.purchaseOrderSourcePage}`]]),
     ["line", `Customer ID: ${jobSheet.order.customerId}`],
+    ...(sampleDefaultNote(jobSheet.order) ? [["line", sampleDefaultNote(jobSheet.order)]] : []),
     ["line", `Box style: ${jobSheet.order.boxStyle}; quantity: ${jobSheet.order.quantity.toLocaleString("en-US")} boxes`],
     ["line", `Dimensions: ${jobSheet.order.lengthMm} x ${jobSheet.order.widthMm} x ${jobSheet.order.heightMm} mm`],
     ["line", `Board: ${jobSheet.order.ply}-ply, ${jobSheet.order.fluteProfile} flute; ${jobSheet.order.paperType} paper`],
