@@ -121,9 +121,8 @@ const CONDITION_NAMES = { ambientRhPct: "Humidity", ambientTempC: "Temperature",
 
 function conditionSourceLines(conditions) {
   if (!conditions.conditionProvenance) {
-    return conditions.conditionSource === "simulated-sensor"
-      ? [["line", "Conditions source: simulated sensor reading"]]
-      : conditions.conditionSource ? [["line", "Source of each condition value: not recorded"]] : [];
+    return [["line", conditions.conditionSource === "simulated-sensor"
+      ? "Conditions source: simulated sensor reading" : "Source of each condition value: not recorded"]];
   }
   return [
     ...conditions.conditionProvenance.map(({ field, label, provenance, observedAt }) => [

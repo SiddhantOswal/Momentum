@@ -286,6 +286,34 @@ test('the plan names the readings the values were filled from, and drops the cla
   expect(body).not.toContain('ambientRhPctObservationId');
 });
 
+test('values filled by the weather and plant reading buttons are planned with their reading IDs', async ({ page }) => {
+  const observationId = '11111111-2222-4333-8444-555555555555';
+  const weather = { ok: true, source: 'google-maps-weather', ambientRhPct: 61, ambientTempC: 27.5, observedAt: '2026-11-25T08:30:00Z', observationId, location: 'Pune' };
+  const reading = { ok: true, agent: 'getConditions', source: 'simulated-sensor', isRealModelPrediction: false, data: CONDITIONS, sensorSource: 'simulated', provenance: { readingId: 'READ-1', timestamp: '2026-11-20T06:00:00Z', freshness: 'stale' } };
+  const calls = await mockBackend(page, { 'GET /conditions/weather': json(200, weather), 'GET /conditions/current': json(200, reading) });
+  const planned = async (count) => {
+    await page.getByRole('button', { name: 'Plan this lot' }).click();
+    await expect.poll(() => calls.filter((call) => call.key === 'POST /jobs').length).toBe(count);
+    return calls.filter((call) => call.key === 'POST /jobs').at(-1).body;
+  };
+  await openStep(page, '#/new-lot/conditions', filled({ plan: undefined, sources: {} }));
+  await page.getByRole('button', { name: 'Use weather record' }).click();
+  await expect(page.getByRole('button', { name: 'Use weather record' })).toBeEnabled();
+  expect(await planned(1)).toContain(`name="ambientRhPctObservationId"\r\n\r\n${observationId}`);
+  await page.goto('/app/#/new-lot/conditions');
+  await page.getByRole('button', { name: 'Use last plant reading' }).click();
+  await expect(page.getByRole('button', { name: 'Use last plant reading' })).toBeEnabled();
+  const body = await planned(2);
+  expect(body).toContain('name="paperMoisturePctReadingId"\r\n\r\nREAD-1');
+  expect(body).not.toContain('ObservationId');
+});
+
+test('a card stored without sources says they were not recorded', async ({ page }) => {
+  await mockBackend(page);
+  await openStep(page, '#/new-lot/approve', filled());
+  await expect(page.locator('main')).toContainText('Humidity 61% (source not recorded), temperature 27.5 °C (source not recorded), moisture 8.1% (source not recorded).');
+});
+
 test('the card words each condition from the source stored on the job', async ({ page }) => {
   const entry = (field, label) => ({ field, label, provenance: 'operator_entry' });
   const sheet = { ...SHEET, conditions: { ...SHEET.conditions, conditionProvenance: [

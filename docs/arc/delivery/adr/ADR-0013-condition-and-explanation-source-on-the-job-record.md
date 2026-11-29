@@ -37,6 +37,7 @@ Builds on: ADR-0005 (points 1, 4 and 5)
 - The TTL policy on `weather_observations.expiresAt` already exists (`changes/2026-11-23-firestore-ttl-policies.md`).
 - The job sheet schemas are strict, so the previous release cannot open a job that carries `conditionProvenance` or `orderLineAsRead`. After a rollback, jobs made by this release cannot be read, approved or downloaded until it is restored. Jobs made before it open on both. The release rollback plan states this.
 - One BigQuery read when a request claims a stored plant reading.
+- The coordinator's simulated-sensor path (no typed values) stores no per-value sources, so a value the guard replaced there shows only in the explanation notes. No product route calls it without typed values.
 
 ## Alternatives rejected
 

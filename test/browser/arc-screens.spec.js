@@ -459,6 +459,15 @@ for (const theme of ['dark', 'light']) {
       await expect(panel).not.toContainText('entered by the operator');
     });
 
+    test('Arc-Lot-Approve says when a stored job names no sources', async ({ page }) => {
+      await mockTurns(page, [planToJob]);
+      await mockJob(page);
+      const panel = await openArc(page, { theme });
+      await type(panel, 'Plan the lot');
+      await panel.getByRole('button', { name: 'Prepare job-card draft' }).click();
+      await expect(panel.getByText('Humidity 44% (source not recorded) and paper moisture 7.1% (source not recorded).')).toBeVisible();
+    });
+
     test('Arc-Lot-Approve and Arc-Lot-Receipt: approval needs the tick and sends the guard fields', async ({ page }) => {
       await mockTurns(page, [planToJob]);
       const approvals = await mockJob(page);

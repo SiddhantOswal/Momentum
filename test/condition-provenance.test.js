@@ -216,9 +216,12 @@ test("the card prints where each value came from", async () => {
 });
 
 test("a stored job without value sources says they were not recorded", async () => {
-  const text = pdfText(await renderJobSheetPdf(sheetWith()));
-  assert.match(text, /Source of each condition value: not recorded/);
-  assert.doesNotMatch(text, /supervisor confirmed/);
+  // Jobs stored before sources carried either the manual-entry marker or nothing.
+  for (const sheet of [sheetWith(), jobSheetFixture]) {
+    const text = pdfText(await renderJobSheetPdf(sheet));
+    assert.match(text, /Source of each condition value: not recorded/);
+    assert.doesNotMatch(text, /supervisor confirmed/);
+  }
 });
 
 test("the sources survive storage and a stored job without them still opens", () => {

@@ -35,8 +35,7 @@ export function RouteOnCard({ sheet }: { sheet: JobSheet }) {
 /** The line under the card title: board, quantity and the three conditions with where each came from. */
 export function cardSummary(sheet: JobSheet) {
   const { order, conditions } = sheet;
-  // A card stored before sources were recorded names none.
-  const source = (field: SourcedField) => (conditions.conditionProvenance ? ` (${sourceWords(conditions, field)})` : "");
+  const source = (field: SourcedField) => ` (${sourceWords(conditions, field)})`;
   return `${order.ply}-ply ${order.fluteProfile}, ${formatNumber(order.quantity)} boxes. Humidity ${conditions.ambientRhPct}%${source("ambientRhPct")}, ` +
     `temperature ${conditions.ambientTempC} °C${source("ambientTempC")}, moisture ${conditions.paperMoisturePct}%${source("paperMoisturePct")}.`;
 }
