@@ -1177,6 +1177,11 @@ app.get("/insights/summary", async (c) => {
 });
 
 app.get("/impact/summary", async (c) => {
+  // The older interface reads this without a session where Google sign-in is off, so only Google mode asks for one.
+  if (userSessionAuth) {
+    const authorizationFailure = await requireSupervisor(c);
+    if (authorizationFailure) return authorizationFailure;
+  }
   return commandResponse(c, await impactSummary({}, commandContext(c)));
 });
 
@@ -1206,9 +1211,6 @@ app.post("/evidence/seen-before", async (c) => {
 app.post("/risk/similar-runs", async (c) => {
   const authorizationFailure = await requireSupervisor(c);
   if (authorizationFailure) return authorizationFailure;
-  if (isSessionPrincipal(c.get(SUPERVISOR_PRINCIPAL_CONTEXT_KEY))) {
-    return c.json({ ok: false, error: { code: "SERVICE_UNAVAILABLE", message: "Historical lots are unavailable for this account." } }, 503);
-  }
   const request = await readJsonBody(c);
   if (!request.ok) return request.response;
   const validated = validateInput(

@@ -673,8 +673,9 @@ export function createJobCoordinator({
     }
 
     const completedStages = ["extractOrder", "getConditions", "predictRisk", "optimizeLevers"];
-    const similarRuns = await execute("findSimilarRuns", () => services.findSimilarRuns
-      ? services.findSimilarRuns({ order, conditions, prediction: risk.data, signal })
+    const findForPlan = services.planSimilarRuns ?? services.findSimilarRuns;
+    const similarRuns = await execute("findSimilarRuns", () => findForPlan
+      ? findForPlan({ order, conditions, prediction: risk.data, signal })
       : ({ ok: false, error: { code: "SERVICE_UNAVAILABLE", message: "Om's similar-run query and result contract are not configured." } }));
     if (similarRuns.stopped) {
       return {

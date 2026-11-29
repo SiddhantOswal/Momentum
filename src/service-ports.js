@@ -167,6 +167,7 @@ export function createServicePorts(adapters = {}) {
     // Resolves humidity/temperature fallbacks and checks paper moisture against
     // the plant's recorded ranges before any prediction (src/condition-guard.js).
     conditionGuard: adapters.conditionGuard ?? createConditionGuard(),
+    ...(adapters.planSimilarRuns ? { planSimilarRuns: adapters.planSimilarRuns } : {}),
     ...(adapters.modelVersions ? { modelVersions: adapters.modelVersions } : {}),
   });
 }
@@ -563,18 +564,18 @@ export function createConfiguredServicePorts({
       store: projectId ? createFirestoreLotStore({ projectId, fetchImpl, tokenProvider }) : undefined,
     });
   }
-  if (!firebaseSession && projectId && env.USTAAD_ENABLE_ARC_METRICS === "true") {
+  if (projectId && env.USTAAD_ENABLE_ARC_METRICS === "true") {
     adapters.queryMetric = createMetricQueryService({
       projectId, location: region, fetchImpl, tokenProvider, modelAcceptance,
     }).queryMetric;
   }
   if (projectId) {
     adapters.getLotOrder = createLotAssociationService({ bigquery, projectId });
-    if (!firebaseSession && env.USTAAD_ENABLE_IMPACT_SUMMARY === "true") {
+    if (env.USTAAD_ENABLE_IMPACT_SUMMARY === "true") {
       adapters.getImpactSummary = createImpactSummaryService({ bigquery });
     }
   }
-  if (!firebaseSession && env.USTAAD_PLANT_ID) {
+  if (env.USTAAD_PLANT_ID) {
     adapters.currentConditions = createCurrentConditionsService({
       bigquery,
       projectId,
@@ -600,12 +601,12 @@ export function createConfiguredServicePorts({
         maximumBytesBilled: optimizerMaximumBytesBilled, fetchImpl, tokenProvider });
       adapters.optimizeRisk = createRiskOptimizationService({ bigquery: optimizerBigquery, projectId, modelAcceptance });
     }
-    if (firebaseSession) {
-      // Account plans have no access to the plant's historical run records.
-      adapters.findSimilarRuns = async () => ({ ok: true, evidence: [] });
-    } else if (env.USTAAD_ENABLE_HISTORICAL_EVIDENCE === "true") {
+    if (env.USTAAD_ENABLE_HISTORICAL_EVIDENCE === "true") {
       adapters.findSeenBefore = createSeenBeforeService({ bigquery });
       adapters.findSimilarRuns = createSimilarRunsService({ bigquery });
+    } else if (firebaseSession) {
+      // Switching history off must not stop Google accounts planning; their drafts then carry no past lots.
+      adapters.planSimilarRuns = async () => ({ ok: true, evidence: [] });
     }
   }
   // Audit M01: only the exact value "true" binds prediction and optimization to the accepted etags.
@@ -664,10 +665,10 @@ export function createConfiguredServicePorts({
     // sql/explain.sql runs ML.EXPLAIN_PREDICT on the same m2_* models.
     if (adapters.modelVersions) adapters.explainRisk = adapters.modelVersions.guard(adapters.explainRisk, "Explanation");
   }
-  if (!firebaseSession && env.USTAAD_ENABLE_DEFECT_DIAGNOSIS === "true") {
+  if (env.USTAAD_ENABLE_DEFECT_DIAGNOSIS === "true") {
     adapters.diagnoseDefectPhoto = createDefectDiagnosisService({ storage, gemini, bucket, model }).diagnose;
   }
-  if (!firebaseSession && env.USTAAD_ENABLE_APPROVED_PHOTO_CLASSIFICATION === "true" && env.USTAAD_AUTHORIZATION_MODE === "HACKATHON_DEMO" && env.USTAAD_SYNTHETIC_ONLY === "true") {
+  if (env.USTAAD_ENABLE_APPROVED_PHOTO_CLASSIFICATION === "true" && env.USTAAD_SYNTHETIC_ONLY === "true") {
     const photos = createApprovedPhotoService({ storage, gemini, inventory: approvedPhotos, model });
     adapters.getApprovedPhotos = photos.list;
     adapters.classifyApprovedPhoto = photos.classify;
