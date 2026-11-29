@@ -1,14 +1,14 @@
 # AI Builder Cup deck: plan v2
 
 Date: 29 Nov 2026. Submission: 2 Dec 2026, 11:59 PM IST. Finale: 4 Dec 2026.
-Status: PLAN ONLY. Nothing is built. Replaces the kit's `docs/plan.md`.
+Status: plan, plus one built example slide (template slide 8, `tools/pitch/build_example.py`) awaiting approval. The rest of the deck is not built. Replaces the kit's `docs/plan.md`.
 Team: Nucleas. Leader: Siddhant Oswal. Member: Om Jain.
 Track: Manufacturing: Intelligent Operations and Industrial Efficiency.
 
 ## 0. Ground rules for this deck
 
 1. **Freeze.** Every screenshot, number and claim comes from one frozen revision. Freeze time: 1 Dec 2026, 12:00 IST (proposed). Both the live URL and the preview URL are recorded with their Cloud Run revision at capture time. A fix after the freeze enters the deck only if it changes a visible claim.
-2. **Facts ledger.** `facts-ledger.md` lists each figure, claim and link with its source (file, query, test run or founder statement), the revision and the date. A line with no source does not go on a slide.
+2. **Facts ledger.** Sections 1 and 9 of this file are the ledger until the build: each figure, claim and link with its source (file, query, test run or founder statement), the revision and the date. A line with no source does not go on a slide.
 3. **Provenance.** The app no longer shows source tags (ARC-M6-23), so the deck is where provenance lives. Synthetic data is called synthetic. Modeled results are called modeled. A passing software test is not plant validation. A model estimate is not a saving.
 4. **Template.** Same slide order, exact template labels, the three cover fields, the three Opportunities questions and the three link items. Canvas 13.333 x 7.5 in, as in the 18 October submission. No slides added between template slides.
 5. **Look.** Light theme, the app's own tokens (`web/src/index.css`, `web/src/m.css`), Inter, one accent. Native shapes for diagrams. Real screenshots only.
@@ -24,7 +24,7 @@ Track: Manufacturing: Intelligent Operations and Industrial Efficiency.
 | Crack is advisory: shown as low confidence, never counted in totals or used to choose settings | `config/model-acceptance.json` `targetUse` |
 | Gemini roles: extraction, explanation, photo, writer, agent on `gemini-3.5-flash`; router on `gemini-3.5-flash-lite` (fallback `gemini-3.5-flash`), served in `asia-south1` | `config/arc-models.json`; STATUS 2026-11-22 |
 | Arc limits: at most 2 model calls, 3 function calls, 4 tool steps per turn | `config/arc.json` |
-| 15 Arc tools; none approves a job card | `src/arc/tools/`; eval suite `evals/approval-bypass.test.js` |
+| 17 Arc tools (14 offered to Gemini, 3 code-only); none approves a job card | `src/arc/tools/` (counted 29 Nov at `b226e15`); eval suite `evals/approval-bypass.test.js` |
 | Sign-in: Google through Firebase Authentication, HttpOnly session cookie; roles manager, supervisor, operator; only manager and supervisor approve | `src/user-session-auth.js` |
 | Firestore holds sessions, PO reviews, lot revisions, idempotency and Gemini budget counters, with TTL policies | STATUS 2026-11-23; `src/state-schemas.js` |
 | Eval suites: approval bypass, failure handling, grounding, model config, numeric fidelity, off-topic, PO injection, provenance labels, scope refusal | `evals/` |
@@ -129,3 +129,31 @@ Command: `npm run eval:offline` on `origin/v3` at `b226e15`, Node 22.23.5. Resul
 | insufficient-data, tool-registry, privacy-logging | NOT BUILT |
 
 What this supports on a slide: "215 offline checks pass across seven safety suites". What it does not support: any claim about live Gemini behaviour, injection resistance of the model, or the three unbuilt suites. The approval-bypass API cases test the guard code with enforcement on; production keeps that guard off until ARC-M8-05.
+
+## 10. Decisions taken 29 Nov (the founders delegated these to the delivery lead)
+
+- **Single ask:** "Select Momentum for the top 10." The plant pilot stays on the roadmap as our own plan, not as the ask.
+- **Closing line (slide 15):** "Arc prepares the lot. A person approves it."
+- **Cover claim (slide 1):** "Every job read, risk-scored and approved before it reaches the line." This is the product's own sign-in tagline.
+- **Screenshots:** captured by the founders' local coding agent from the frozen revision. No capture script is needed from this session.
+- **Light theme** is the default. Tokens: `theme.md`.
+
+## 11. Headline list for approval (titles-only read)
+
+Drafts. A headline carries no number until its measurement exists.
+
+1. Every job read, risk-scored and approved before it reaches the line. (cover)
+2. Arc turns a purchase order into a reviewed job card, and a person approves it.
+3. Momentum ends in an approved job card, not a prediction.
+4. Six features cover a lot from purchase order to stored job card.
+5. Arc runs the route from order to draft; a person confirms conditions and approves. (the count of human stages is still to be checked against the ten stages)
+6. The built screens match the approved designs.
+7. Gemini reads and explains; BigQuery decides the risks and settings. (built)
+8. Managed Google services carry the whole route.
+9. Four screens take a lot from purchase order to approved card.
+10. (benchmark headline, set by M1 and M2)
+11. A plant pilot turns modeled evidence into measured evidence.
+12. Everything shown runs today. (only if the links and judge access are verified)
+13. Arc prepares the lot. A person approves it. (closing)
+
+Slide 3 makes no claim about competitors until the founders name the alternatives (open item 3).
