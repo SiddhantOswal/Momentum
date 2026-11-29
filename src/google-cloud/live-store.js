@@ -52,8 +52,8 @@ export const LiveEventSchema = z.object({
 const LOT_LIMIT = 50;
 const EVENT_LIMIT = 40;
 const listed = (lot) => lot.status !== "replaced";
-// The Firestore client's code for an update to a document that does not exist.
-const FIRESTORE_NOT_FOUND = 5;
+// A retired draft is dated before every listed lot, so it never takes a place in the newest-first window.
+const RETIRED = Object.freeze({ status: "replaced", updatedAt: new Date(0).toISOString() });
 const safeId = (value) => String(value).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 120);
 // Firestore rejects undefined values, so optional fields that are absent are dropped first.
 const defined = (record) => Object.fromEntries(Object.entries(record).filter(([, v]) => v !== undefined));
@@ -70,7 +70,7 @@ function memoryBackend() {
   return {
     kind: "memory",
     async upsertLot(lot) { lots.set(lot.lotId, { ...lots.get(lot.lotId), ...lot }); emit(); },
-    async retireLot(lotId) { if (lots.has(lotId)) { lots.set(lotId, { ...lots.get(lotId), status: "replaced" }); emit(); } },
+    async retireLot(lotId) { if (lots.get(lotId)?.status === "planned") { lots.set(lotId, { ...lots.get(lotId), ...RETIRED }); emit(); } },
     async addEvent(event) { events.unshift(event); events.length = Math.min(events.length, 200); emit(); },
     watch(listener) { listeners.add(listener); listener(view()); return () => listeners.delete(listener); },
   };
@@ -100,13 +100,11 @@ function firestoreBackend(db, ownerId) {
     kind: "firestore",
     get ready() { return ready(); },
     async upsertLot(lot) { await lotsRef.doc(safeId(lot.lotId)).set(lot, { merge: true }); },
-    // updatedAt is left alone, so retiring a draft does not reorder the list.
+    // Only a waiting draft is retired; an approved card stays listed.
     async retireLot(lotId) {
-      try {
-        await lotsRef.doc(safeId(lotId)).update({ status: "replaced" });
-      } catch (error) {
-        if (error?.code !== FIRESTORE_NOT_FOUND) throw error;
-      }
+      const ref = lotsRef.doc(safeId(lotId));
+      const stored = await ref.get();
+      if (stored.exists && stored.data().status === "planned") await ref.update(RETIRED);
     },
     async addEvent(event) { await eventsRef.add(event); },
     watch(listener) {

@@ -88,10 +88,6 @@ test("account feeds read and write under the verified account scope", async () =
       doc: (id) => ({
         collection: (name) => collectionAt(`${path}/${id}/${name}`),
         set: async (data) => rows.set(id, data),
-        update: async (data) => {
-          if (!rows.has(id)) throw Object.assign(new Error("No document to update."), { code: 5 });
-          rows.set(id, { ...rows.get(id), ...data });
-        },
       }),
       add: async (data) => rows.set(rows.size, data),
       orderBy: () => ({
@@ -122,28 +118,33 @@ test("account feeds read and write under the verified account scope", async () =
   assert.equal(reopened.events[0].type, "order.read");
 });
 
-test("a retired lot leaves the account's feed in Firestore and a missing one is left missing", async () => {
+test("a retired draft leaves the view and drops below every listed lot in Firestore", async () => {
   const rows = new Map();
   const collection = (name) => ({
     doc: (id) => ({
-      set: async (data) => rows.set(`${name}/${id}`, data),
-      update: async (data) => {
-        if (!rows.has(`${name}/${id}`)) throw Object.assign(new Error("No document to update."), { code: 5 });
-        rows.set(`${name}/${id}`, { ...rows.get(`${name}/${id}`), ...data });
-      },
+      get: async () => ({ exists: rows.has(`${name}/${id}`), data: () => rows.get(`${name}/${id}`) }),
+      set: async (data) => rows.set(`${name}/${id}`, { ...rows.get(`${name}/${id}`), ...data }),
+      update: async (data) => rows.set(`${name}/${id}`, { ...rows.get(`${name}/${id}`), ...data }),
     }),
     add: async () => {},
-    orderBy: () => ({ limit: () => ({ onSnapshot: (listener) => {
-      listener({ docs: [...rows.entries()].filter(([key]) => key.startsWith(`${name}/`)).map(([, data]) => ({ data: () => data })) });
+    // Newest first with a limit, as the real query reads.
+    orderBy: (field) => ({ limit: (count) => ({ onSnapshot: (listener) => {
+      listener({ docs: [...rows.entries()].filter(([key]) => key.startsWith(`${name}/`)).map(([, data]) => data)
+        .sort((a, b) => String(b[field]).localeCompare(String(a[field]))).slice(0, count).map((data) => ({ data: () => data })) });
       return () => {};
     } }) }),
   });
-  const store = createLiveStore({ enabled: true, now: fixedNow, firestore: async () => ({ collection }) });
-  await store.publish({ lot });
-  assert.equal(await store.retire(lot.lotId), true);
+  let tick = 0;
+  const store = createLiveStore({ enabled: true, firestore: async () => ({ collection }),
+    now: () => new Date(Date.UTC(2026, 10, 21, 9, 0, tick++)) });
+  await store.publish({ lot: { ...lot, lotId: "JOB-WAITING", jobId: "JOB-WAITING" } });
+  for (let index = 0; index < 60; index += 1) {
+    await store.publish({ lot: { ...lot, lotId: `JOB-OLD-${index}`, jobId: `JOB-OLD-${index}` } });
+    assert.equal(await store.retire(`JOB-OLD-${index}`), true);
+  }
   assert.equal(await store.retire("JOB-MISSING"), true);
-  assert.deepEqual([...rows.keys()], [`lots/${lot.lotId}`]);
+  assert.equal(rows.size, 61, "nothing is deleted or added by retiring");
   let view;
   (await store.watch((snapshot) => { view = snapshot; }))();
-  assert.deepEqual(view.lots, []);
+  assert.deepEqual(view.lots.map((entry) => entry.lotId), ["JOB-WAITING"]);
 });

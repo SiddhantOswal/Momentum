@@ -43,9 +43,11 @@ async function floor({ status = "DRAFT" } = {}) {
     purchaseOrderPolicy: { acceptRealOrders: false, extractionAdapterConfigured: false, syntheticOnly: false },
     lotRevisions: { enabled: true, enforceGuard: false, store },
   };
-  const plan = (fields, key) => planLot({ fields: jobFields(fields), idempotencyKey: key }, deps);
+  const plan = (fields, key) => planLot({ fields: jobFields(fields), idempotencyKey: key }, context.deps);
+  let context;
   const listed = () => view.lots.map((lot) => [lot.jobId, lot.status]);
-  return { deps, plan, listed, liveStore, jobStatus, events: () => view.events };
+  context = { deps, plan, listed, liveStore, jobStatus, events: () => view.events };
+  return context;
 }
 const lotId = (context) => `LOT-HACK-${context.deps.principal.sessionId}-${"c".repeat(12)}`;
 
@@ -92,4 +94,35 @@ test("retiring a lot that was never listed adds nothing", async () => {
   const context = await floor();
   assert.equal(await context.liveStore.retire("JOB-NEVER-LISTED"), true);
   assert.deepEqual(context.listed(), []);
+});
+
+test("a draft replaced between becoming current and being listed does not stay listed", async () => {
+  const context = await floor();
+  const publish = context.deps.liveStore.publish;
+  let edited = false;
+  context.deps.liveStore = {
+    ...context.deps.liveStore,
+    publish: async (record) => {
+      if (!edited && record.lot) {
+        edited = true;
+        const saved = await updateLotConditions({
+          lotId: lotId(context), body: { conditions: [{ field: "paperMoisturePct", value: 10.8, source: "typed" }] },
+        }, context.deps);
+        assert.equal(saved.ok, true, JSON.stringify(saved.error));
+      }
+      return publish(record);
+    },
+  };
+  await context.plan({ lotId: lotId(context) }, "feed-race-01");
+  assert.equal(edited, true);
+  assert.deepEqual(context.listed(), []);
+});
+
+test("an approved card is not retired", async () => {
+  const context = await floor();
+  await context.liveStore.publish({ lot: {
+    lotId: "JOB-APPROVED", jobId: "JOB-APPROVED", orderId: "TEST-PO-1", itemCode: "SKU-TEST-42", quantity: 100, status: "approved",
+  } });
+  await context.liveStore.retire("JOB-APPROVED");
+  assert.deepEqual(context.listed(), [["JOB-APPROVED", "approved"]]);
 });

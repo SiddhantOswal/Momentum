@@ -354,6 +354,11 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
       lot: liveLot(sheet, "planned"),
       event: { type: "lot.planned", lotId: sheet.jobId, text: `Lot ${sheet.order?.itemCode ?? sheet.jobId} planned · ${sheet.order?.quantity ?? "?"} units`, actor: liveActor(principal) },
     });
+    // An edit or another plan can replace this draft between its becoming current and its listing.
+    if (lot) {
+      const latest = await lotRevisions.store.getRevision({ jobId: sheet.jobId, signal }).catch(() => null);
+      if (latest?.status === "SUPERSEDED") await liveStore.retire(sheet.jobId);
+    }
   }
   return demoMode && submissionResult.ok ? { ...submissionResult, durable: false, storageScope: "process-memory", source: "mock-demo", isRealModelPrediction: false } : submissionResult;
 
