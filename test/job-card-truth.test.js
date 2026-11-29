@@ -52,3 +52,27 @@ test("a refused upload says what is accepted without calling the product a proto
   });
   assert.equal(result.error.message, "Only the approved sample orders can be read.");
 });
+
+test("Chinese text on an English card uses the bundled font instead of blocking the card", async () => {
+  const sheet = structuredClone(jobSheetFixture);
+  sheet.order.paperSupplier = "\u4e2d\u6587\u3002";
+  const pdf = await renderJobSheetPdf(sheet);
+  assert.match(pdf.toString("latin1"), /NotoSansSC/);
+});
+
+test("symbols with a plain form are written in it, with no warning", async () => {
+  const sheet = structuredClone(jobSheetFixture);
+  sheet.explanation = "Cost \u20b9360 for a non\u2011stick roll at 165\u202f\u00b0C.";
+  const text = pdfText(await renderJobSheetPdf(sheet));
+  assert.match(text, /Cost INR 360 for a non-stick roll at 165 °C\./);
+  assert.doesNotMatch(text, /could not be printed/);
+});
+
+test("a card says when a character could not be printed", async () => {
+  const sheet = structuredClone(jobSheetFixture);
+  sheet.order.paperSupplier = "\u0141-Mill";
+  const text = pdfText(await renderJobSheetPdf(sheet));
+  assert.match(text, /\?-Mill/);
+  assert.match(text, /A question mark stands for a character this card could not print\./);
+  assert.doesNotMatch(pdfText(await renderJobSheetPdf(jobSheetFixture)), /could not be printed|could not print/);
+});

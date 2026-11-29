@@ -40,8 +40,10 @@ const leverUnits = {
 
 // Plain forms for the symbols a written explanation is likely to use, for when no font draws them.
 const PLAIN_FORMS = Object.freeze({
-  "\u2190": "<-", "\u2192": "->", "\u2194": "<->", "\u2212": "-", "\u2248": "~", "\u2264": "<=", "\u2265": ">=",
+  "\u2010": "-", "\u2011": "-", "\u2190": "<-", "\u2192": "->", "\u2194": "<->", "\u20b9": "INR ", "\u2212": "-",
+  "\u2248": "~", "\u2264": "<=", "\u2265": ">=",
 });
+const UNPRINTABLE_NOTE = "A question mark stands for a character this card could not print.";
 
 const winAnsiCodePoints = new Set([
   0x2013, 0x2014, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2026, 0x20ac, 0x2122,
@@ -135,7 +137,7 @@ function conditionSourceLines(conditions) {
 function changedLineNote({ orderLineAsRead: read, purchaseOrderLineIndex }) {
   if (!read) return [];
   const line = purchaseOrderLineIndex === undefined ? "The order line" : `Order line ${purchaseOrderLineIndex + 1}`;
-  return [["line", `The operator confirmed a different item or quantity. ${line} was read as item ` +
+  return [["line", `The confirmed item or quantity differs from the order line as read. ${line} was read as item ` +
     `${read.itemCode ?? "not read"}, quantity ${read.quantity === undefined ? "not read" : `${read.quantity.toLocaleString("en-US")} boxes`}.`]];
 }
 
@@ -277,15 +279,27 @@ function formatLeverChangeValue(lever, value) {
   return unit && typeof value === "number" ? `${formattedValue} ${unit}` : formattedValue;
 }
 
+// A character no font draws, in its plain or compatibility form (a narrow space becomes a space).
+function plainForm(character, locale) {
+  if (Object.hasOwn(PLAIN_FORMS, character)) return PLAIN_FORMS[character];
+  const compatible = character.normalize("NFKC");
+  return [...compatible].every((part) => scriptForCharacter(part, locale) === "Helvetica") ? compatible : undefined;
+}
+
 function textRuns(text, locale, configuredFonts) {
   const runs = [];
+  let unprintable = false;
   for (let character of text) {
     let script = scriptForCharacter(character, locale);
     // One stray symbol must not stop a card from being issued.
     if (script === "unicode" && !configuredFonts.unicode) {
-      character = PLAIN_FORMS[character] ?? "?";
+      const plain = plainForm(character, locale);
+      unprintable ||= plain === undefined;
+      character = plain ?? "?";
       script = "Helvetica";
     }
+    // Shared ideographs on a card in another language use the bundled Chinese font.
+    if (script === "cjk" && !configuredFonts.cjk) script = "chinese";
     let fontName = "Helvetica";
     if (script !== "Helvetica") {
       const fontPath = configuredFonts[script];
@@ -306,7 +320,7 @@ function textRuns(text, locale, configuredFonts) {
       runs.push({ fontName, text: character, fontPath: script === "Helvetica" ? undefined : configuredFonts[script] });
     }
   }
-  return runs;
+  return { runs, unprintable };
 }
 
 export async function renderJobSheetPdf(input, {
@@ -332,11 +346,9 @@ export async function renderJobSheetPdf(input, {
   };
   const lines = collectText(jobSheet, explanationHeading, approvedAt);
   if (localSyntheticDemo) lines.splice(1, 0, ["line", "LOCAL MOCK BACKUP - mock outputs and simulated approval; not cloud persisted."]);
-  const resolvedTextRuns = lines.map(([kind, text]) => ({
-    kind,
-    text,
-    runs: textRuns(text, locale, configuredFonts),
-  }));
+  const resolve = ([kind, text]) => ({ kind, text, ...textRuns(text, locale, configuredFonts) });
+  const resolvedTextRuns = lines.map(resolve);
+  if (resolvedTextRuns.some(({ unprintable }) => unprintable)) resolvedTextRuns.push(resolve(["line", UNPRINTABLE_NOTE]));
   const fontsToRegister = new Map();
   for (const { runs } of resolvedTextRuns) {
     for (const run of runs) {
@@ -356,9 +368,9 @@ export async function renderJobSheetPdf(input, {
     },
   });
   const chunks = [];
-  const result = new Promise((resolve, reject) => {
+  const result = new Promise((done, reject) => {
     doc.on("data", (chunk) => chunks.push(chunk));
-    doc.on("end", () => resolve(Buffer.concat(chunks)));
+    doc.on("end", () => done(Buffer.concat(chunks)));
     doc.on("error", reject);
   });
   for (const [fontName, fontPath] of fontsToRegister) {

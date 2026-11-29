@@ -73,6 +73,6 @@ test("the card prints the difference", async () => {
     order: { ...jobSheetFixture.order, purchaseOrderLineIndex: 1, orderLineAsRead: { itemCode: "PKBX0041", quantity: 1300 } },
   };
   assert.match(pdfText(await renderJobSheetPdf(sheet)),
-    /The operator confirmed a different item or quantity\. Order line 2 was read as item PKBX0041, quantity 1,300 boxes\./);
-  assert.doesNotMatch(pdfText(await renderJobSheetPdf(jobSheetFixture)), /confirmed a different item/);
+    /The confirmed item or quantity differs from the order line as read\. Order line 2 was read as item PKBX0041, quantity 1,300 boxes\./);
+  assert.doesNotMatch(pdfText(await renderJobSheetPdf(jobSheetFixture)), /differs from the order line/);
 });
