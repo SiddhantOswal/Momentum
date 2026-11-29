@@ -43,7 +43,6 @@
 .auth__msg { min-height: 1.45em; font-size: .92rem; line-height: 1.45; color: var(--steel-300); }
 .auth__msg[data-tone="error"] { color: var(--yellow); }
 .auth__msg[data-tone="ok"] { color: var(--steel-100); }
-.auth__note { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--steel-800); color: var(--steel-500); font-size: .9rem; }
 .auth__nav { grid-template-columns: minmax(0, 1fr) auto; }
 .auth-page .nav :focus-visible, .auth__intro :focus-visible { outline-color: var(--ink); }
 
