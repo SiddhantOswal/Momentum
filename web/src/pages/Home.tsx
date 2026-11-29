@@ -27,7 +27,7 @@ export function Home() {
         <Hero lots={lots} job={job.loading ? undefined : job.result} />
         <ProductionRoute lot={latest} />
         <SampleOrders lots={lots} job={job.result} />
-        <JobCardSummary lot={draft} job={draft?.jobId === latest?.jobId ? job.result : draftJob.result} />
+        <JobCardSummary lot={draft} lots={lots} job={draft?.jobId === latest?.jobId ? job.result : draftJob.result} />
         <ModelTrust status={status.result} lowConfidence={lowConfidence(lots)} />
         <RunSteps lot={latest} job={job.result} />
         <Activity events={view.events} />

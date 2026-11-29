@@ -435,6 +435,7 @@ test('Prep Flow skips lots from other demo sessions and shows this session\'s ne
   await open(page, '/app/#/prep-flow');
   expect(await stepStates(page)).toEqual(['done', 'done', 'done', 'done', 'done', 'done', 'now', 'idle', 'idle']);
   for (const step of [7, 8, 9]) await expect(page.locator(`li[data-step="${step}"] a`)).toHaveAttribute('href', `#/new-lot/approve?job=${JOB_ID}`);
+  await expect(page.getByRole('link', { name: 'Open this step in New Lot' })).toHaveAttribute('href', `#/new-lot/approve?job=${JOB_ID}`);
 });
 
 test('when every listed lot belongs to another session, Prep Flow says so and shows no step done', async ({ page }) => {

@@ -61,7 +61,7 @@ export function SampleOrders({ lots, job }: { lots: LiveLot[]; job?: Result<JobR
 const PAPER: Record<string, string> = { RECYCLED: "Recycled", VIRGIN: "Virgin", MIXED: "Mixed" };
 
 /** The kraft job card: the newest draft that waits for a supervisor. */
-export function JobCardSummary({ lot, job }: { lot?: LiveLot; job?: Result<JobResponse> }) {
+export function JobCardSummary({ lot, lots, job }: { lot?: LiveLot; lots: LiveLot[]; job?: Result<JobResponse> }) {
   const order = sheetFor(job, lot)?.order;
   return (
     <section className="cd kr c4" aria-labelledby="hm-card-title" style={{ display: "flex", flexDirection: "column", padding: 22 }}>
@@ -91,7 +91,7 @@ export function JobCardSummary({ lot, job }: { lot?: LiveLot; job?: Result<JobRe
           <>
             <div style={{ fontSize: 15, color: "var(--mu)", marginTop: 14 }}>No draft is waiting for approval.</div>
             <div style={{ flex: 1, minHeight: 10 }} />
-            <a className="bt hm-open" href={href("new-lot/order")} onClick={startSampleLot}>Try a sample order<Icon name="arrow" /></a>
+            <a className="bt hm-open" href={href("new-lot/order")} onClick={(click) => startSampleLot(click, lots)}>Try a sample order<Icon name="arrow" /></a>
           </>
         )}
     </section>

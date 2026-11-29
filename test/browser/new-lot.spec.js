@@ -382,6 +382,47 @@ test('a card opened by its ID that the guard refuses as replaced cannot be appro
   await page.getByRole('button', { name: 'Approve Rev 1' }).click();
   await expect(page.getByRole('heading', { name: 'This draft was replaced' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Approve/ })).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('momentum-new-lot')).stale)).toBeUndefined();
+});
+
+test('a card that is being approved elsewhere offers no second approval', async ({ page }) => {
+  await mockBackend(page, { 'GET /jobs/:job': json(200, { ok: true, jobSheet: SHEET, revision: { ...REVISION, status: 'APPROVING' } }) });
+  await openStep(page, `#/new-lot/approve?job=${JOB_ID}`, OTHER_LOT());
+  await expect(page.getByRole('heading', { name: 'Job card, PKBX0041, Rev 1' })).toBeVisible();
+  await expect(page.getByLabel('I reviewed the settings and limits on this card.')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Approve Rev 1' })).toBeDisabled();
+});
+
+test('the address of the lot in this tab approves that lot, not a separate copy', async ({ page }) => {
+  await mockBackend(page);
+  await openStep(page, `#/new-lot/approve?job=${JOB_ID}`, filled());
+  await page.getByLabel('I reviewed the settings and limits on this card.').check();
+  await page.getByRole('button', { name: 'Approve Rev 1' }).click();
+  await expect(page.getByRole('link', { name: 'Open the job card PDF' })).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('momentum-new-lot')).approved?.jobSheet.jobId)).toBe(JOB_ID);
+});
+
+test('moving to another card by its address starts that card unticked', async ({ page }) => {
+  await mockBackend(page);
+  const other = 'JOB-OTHER-CARD';
+  await page.route(`**/jobs/${other}`, (route) => route.fulfill(json(200, { ok: true, jobSheet: { ...SHEET, jobId: other, order: { ...SHEET.order, itemCode: 'PKBX0089' } }, revision: REVISION })));
+  await openStep(page, `#/new-lot/approve?job=${JOB_ID}`, OTHER_LOT());
+  await page.getByLabel('I reviewed the settings and limits on this card.').check();
+  await page.evaluate((id) => { location.hash = `#/new-lot/approve?job=${id}`; }, other);
+  await expect(page.getByRole('heading', { name: 'Job card, PKBX0089, Rev 1' })).toBeVisible();
+  await expect(page.getByLabel('I reviewed the settings and limits on this card.')).not.toBeChecked();
+});
+
+test('a sample started from Home after the lot list shows this lot approved opens a new lot', async ({ page }) => {
+  await mockBackend(page);
+  const listed = { ok: true, mode: 'memory', events: [], lots: [{ lotId: JOB_ID, jobId: JOB_ID, orderId: 'TEST-CLA/PO/2026/1047', itemCode: 'PKBX0041', quantity: 1300, status: 'approved', updatedAt: '2026-11-25T09:00:00.000Z' }] };
+  await page.route('**/api/lots', (route) => route.fulfill(json(200, listed)));
+  await page.route('**/api/live', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: `event: floor\ndata: ${JSON.stringify(listed)}\n\n` }));
+  await openStep(page, '#/new-lot/order', filled());
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
+  await expect(page.getByRole('table', { name: 'Lots from approved sample orders' })).toContainText('Approved');
+  await page.locator('main').getByRole('link', { name: 'Try a sample order' }).first().click();
+  await expect(page.getByRole('group', { name: 'Lot' })).toContainText('No order read');
 });
 
 test('a lot approved elsewhere is replaced by a new one when a sample starts', async ({ page }) => {
