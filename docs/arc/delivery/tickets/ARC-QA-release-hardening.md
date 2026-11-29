@@ -35,6 +35,13 @@ Added 2026-11-29. These tickets close faults found in end-to-end testing of the 
 - Follow-up for ARC-QA-11: a card that could not be read still marks the earlier steps done; an unregistered or changed draft opened by ID is titled "replaced"; failed and approving cards give no reason for the disabled button; two Preparation Flow link cases.
 - Test plan: `test/live-feed-truth.test.js`, `test/live-store.test.js`, the New Lot, Home and Preparation Flow browser specs, then both journeys on the test service with two accounts.
 
+### ARC-QA-05 Claims and wording (P0)
+- Goal: the landing page, README, repository guide and screen text say only what the product does and the records show.
+- AC: each statement about what Gemini reads, what the operator confirms, how risk is estimated, what the approval screen and Insights show and what photo diagnosis returns matches the prompts and code; the September 2026 scores are described as not an independent test (`data/lot-generator.md`); the unsigned example saving is removed from the README; service limits carry the date they were read; screens drop "plant reading", fixed model notes, "reference run", recovery choices that do not exist, "every view is labelled" and the fixed delivery step, and modeled figures on Insights say modeled; footer entries without an address are removed.
+- Depends on: ARC-QA-04. Owner: frontend engineer, copy editor.
+- Release condition: the landing page describes photo classification, which is off under Google sign-in until ARC-QA-14. If ARC-QA-14 does not ship, remove that section. ARC-QA-14 also revises the README note about switched-off features.
+- Test plan: the browser specs, a rebuilt `public/site`, compliance and copy review of every changed sentence against its source.
+
 ### Related tickets, written in full when they start
 - ARC-QA-07 Arc answers and behaviour (P0): in-scope questions are answered consistently, and safety blocks use the wording J11 sets for each path.
 - ARC-QA-10 Limits and API rules (P2): paid queries, uploads and feedback are bounded, including contention between parallel budget reservations.
