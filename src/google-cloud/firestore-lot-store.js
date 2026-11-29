@@ -2,7 +2,8 @@
  * Lot heads and lot revisions (design 2.7, ADR-0003).
  *
  * `lot_heads/{lotId}` holds the lot in progress; `lot_revisions/{jobId}` holds
- * one planned draft. Each operation that reads one document and writes another
+ * one planned draft; `account_plans/{ownerSessionId}` lists the owner's latest
+ * plans. Each operation that reads one document and writes another
  * runs in a single transaction, so a changed condition and the revision it
  * replaces are never saved apart. Nothing here calls Gemini, BigQuery or
  * Storage: those calls stay outside the transactions (design 3.1).
@@ -22,6 +23,8 @@ import {
 } from "./firestore-rest.js";
 import { JobIdSchema } from "../schemas.js";
 import {
+  ACCOUNT_PLAN_LIMIT,
+  AccountPlansDocSchema,
   BASE_TIMESTAMP_FIELDS,
   LotHeadDocSchema,
   LotIdSchema,
@@ -34,9 +37,11 @@ import {
 
 export const LOT_HEAD_COLLECTION = "lot_heads";
 export const LOT_REVISION_COLLECTION = "lot_revisions";
+export const ACCOUNT_PLAN_COLLECTION = "account_plans";
 // Design 2.0: heads expire 30 days after the last write, revisions 180 days after creation.
 const HEAD_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const REVISION_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
+const PLAN_INDEX_RETENTION_MS = REVISION_RETENTION_MS;
 // Longer than the 120 s Cloud Run request timeout (design 3.2).
 export const APPROVAL_LEASE_MS = 130_000;
 const REVISION_TIMESTAMPS = [...BASE_TIMESTAMP_FIELDS, "approvingLeaseExpiresAt", "approvedAt"];
@@ -64,6 +69,13 @@ function firstChange(frozen, next) {
     }
   }
   return undefined;
+}
+
+// Sorted rather than prepended: an older registered revision can finish after a newer one.
+function withEntry(entries, entry) {
+  return [...entries.filter(({ jobId }) => jobId !== entry.jobId), entry]
+    .sort((a, b) => Date.parse(b.plannedAt) - Date.parse(a.plannedAt) || a.jobId.localeCompare(b.jobId))
+    .slice(0, ACCOUNT_PLAN_LIMIT);
 }
 
 function mergeConditions(existing, incoming) {
@@ -133,6 +145,33 @@ export function createFirestoreLotStore({
         name: documentName(LOT_REVISION_COLLECTION, doc.jobId),
         fields: encodeDocument(LotRevisionDocSchema, { ...doc, updatedAt: iso(instant) },
           { timestamps: REVISION_TIMESTAMPS }),
+      },
+      currentDocument: currentDocumentPrecondition(read ? read.updateTime : null),
+    };
+  }
+
+  async function readPlanIndex(ownerSessionId, context) {
+    const read = await readDoc(ACCOUNT_PLAN_COLLECTION, ownerSessionId, AccountPlansDocSchema, context);
+    if (read && read.doc.ownerSessionId !== ownerSessionId) {
+      throw unavailable("Firestore returned another account's plan index.");
+    }
+    return read;
+  }
+
+  function planIndexWrite(ownerSessionId, entry, read, instant) {
+    const doc = {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      createdAt: read?.doc.createdAt ?? iso(instant),
+      updatedAt: iso(instant),
+      expiresAt: iso(instant + PLAN_INDEX_RETENTION_MS),
+      ownerSessionId,
+      entries: withEntry(read?.doc.entries ?? [], entry),
+      version: read ? read.doc.version + 1 : 0,
+    };
+    return {
+      update: {
+        name: documentName(ACCOUNT_PLAN_COLLECTION, ownerSessionId),
+        fields: encodeDocument(AccountPlansDocSchema, doc, { timestamps: BASE_TIMESTAMP_FIELDS }),
       },
       currentDocument: currentDocumentPrecondition(read ? read.updateTime : null),
     };
@@ -279,8 +318,18 @@ export function createFirestoreLotStore({
       });
     },
 
-    /** PENDING becomes CURRENT, and the previous CURRENT revision is superseded, in one commit. */
-    async makeCurrent({ lotId, jobId, revisionFingerprint, signal } = {}) {
+    /** The owner's latest planned lots, newest first. Status is read from each revision. */
+    async getAccountPlans({ ownerSessionId, signal } = {}) {
+      check(SessionIdSchema, ownerSessionId, "The session ID");
+      return withToken(signal, async (context) => (await readPlanIndex(ownerSessionId, context))?.doc.entries ?? []);
+    },
+
+    /**
+     * PENDING becomes CURRENT, and the previous CURRENT revision is superseded, in one commit.
+     * With `plan`, the same commit lists the revision in the owner's plan index, so a
+     * replay never has to repair the list.
+     */
+    async makeCurrent({ lotId, jobId, revisionFingerprint, plan, signal } = {}) {
       check(LotIdSchema, lotId, "The lot ID");
       check(JobIdSchema, jobId, "The job ID");
       check(Sha256HexSchema, revisionFingerprint, "The revision fingerprint");
@@ -306,6 +355,8 @@ export function createFirestoreLotStore({
         }
         const previousId = head.doc.currentJobId;
         const previous = previousId && previousId !== jobId ? await readRevision(previousId, context) : null;
+        const { ownerSessionId } = head.doc;
+        const index = plan ? await readPlanIndex(ownerSessionId, context) : null;
         const current = { ...doc, status: "CURRENT", revisionFingerprint };
         const writes = [
           headWrite({ ...head.doc, currentJobId: jobId, stage: "draft_review", version: head.doc.version + 1 }, head, instant),
@@ -315,6 +366,10 @@ export function createFirestoreLotStore({
         const replaced = previous?.doc.status === "CURRENT";
         if (replaced) {
           writes.push(revisionWrite({ ...previous.doc, status: "SUPERSEDED", supersededBy: jobId }, previous, instant));
+        }
+        if (plan) {
+          const entry = { ...plan, lotId, jobId, revisionNumber: doc.number, plannedAt: doc.createdAt };
+          writes.push(planIndexWrite(ownerSessionId, entry, index, instant));
         }
         return { writes, result: { ok: true, revision: current, ...(replaced ? { replacedJobId: previousId } : {}) } };
       });
