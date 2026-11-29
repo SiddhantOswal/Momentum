@@ -331,8 +331,25 @@ for (const theme of ['dark', 'light']) {
       await expect(review.getByText('Arc has moved on from this card. Read the order again to confirm another line.')).toBeVisible();
       for (const box of await review.getByRole('checkbox').all()) await expect(box).toBeDisabled();
       const conditions = card.getByRole('region', { name: 'Conditions' });
-      await expect(conditions.getByLabel('Paper moisture')).toHaveValue('7.3');
+      const moisture = conditions.getByLabel('Paper moisture');
+      await expect(moisture).toHaveValue('7.3');
       await expect(conditions.locator('.fr').nth(1)).not.toContainText('Example value');
+      // The default reads as a default: muted, described to a screen reader, and replaced or erased in one go.
+      const muted = await conditions.evaluate((node) => { const probe = node.appendChild(document.createElement('span')); probe.style.color = 'var(--mu)'; const colour = getComputedStyle(probe).color; probe.remove(); return colour; });
+      await expect(moisture).toHaveCSS('color', muted);
+      await expect(moisture).toHaveAttribute('aria-description', 'Example value');
+      await moisture.click();
+      await page.keyboard.press('Backspace');
+      await expect(moisture).toHaveValue('');
+      await moisture.fill('8.6');
+      await expect(moisture).not.toHaveCSS('color', muted);
+      await expect(moisture).not.toHaveAttribute('aria-description');
+      await moisture.fill('7.3');
+      await conditions.getByLabel('Humidity').focus();
+      await moisture.focus();
+      await page.keyboard.type('9');
+      await expect(moisture).toHaveValue('9');
+      await moisture.fill('7.3');
       await conditions.getByLabel('Humidity').fill('62');
       await conditions.getByLabel('Ambient temperature').fill('24.5');
       await conditions.getByLabel('Run date').fill('2026-11-25');

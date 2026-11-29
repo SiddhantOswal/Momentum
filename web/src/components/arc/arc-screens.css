@@ -54,6 +54,7 @@
 .m .arcp .fld.empty { color: var(--dim); }
 /* a typed value fills the drawn field; the unit stays at the right */
 .m .arcp .fld input { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0; background: transparent; color: var(--tx); font: inherit; }
+.m .arcp .fld input.dflt { color: var(--mu); font-weight: 500; }
 .m .arcp .fld input::placeholder { color: var(--dim); font: 500 16px var(--arc-font-body); }
 .m .arcp .fld input:focus-visible { outline: none; }
 .m .arcp .fld:has(input:focus-visible) { outline: 2px solid var(--arc-focus); outline-offset: 2px; }

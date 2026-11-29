@@ -280,6 +280,9 @@ export function LotConditions({ lotId, initial, problem }: {
     const id = `${form}-${key}`;
     const value = values[key];
     const bad = value.trim() !== "" && !valid(key, value);
+    // The pre-filled moisture reads as a default: muted, and selected on entry so one key replaces or erases it.
+    const example = key === "paperMoisturePct" && value === EXAMPLE_MOISTURE;
+    const selectExample = example ? (event: { currentTarget: HTMLInputElement }) => event.currentTarget.select() : undefined;
     return (
       <div className={`fld${value.trim() === "" ? " rq" : ""}`}>
         {options
@@ -292,7 +295,8 @@ export function LotConditions({ lotId, initial, problem }: {
           : (
             <input id={id} value={value} disabled={busy} aria-invalid={bad} placeholder={placeholder}
               type={key === "runDate" ? "date" : "text"} inputMode={key === "runDate" ? undefined : "decimal"}
-              onChange={(event) => set(key, event.target.value)} />
+              className={example ? "dflt" : undefined} aria-description={example ? "Example value" : undefined}
+              onFocus={selectExample} onClick={selectExample} onChange={(event) => set(key, event.target.value)} />
           )}
         {unit && <small>{unit}</small>}
       </div>
