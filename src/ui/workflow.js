@@ -61,9 +61,9 @@ function updateConditionsAvailability(response, payload) {
   if (response.ok) {
     target.textContent = payload.sensorSource === "simulated" ? "Simulated reading · confirmation required" : "Reading returned by backend · verify provenance";
   } else if (payload?.error?.code === "SERVICE_UNAVAILABLE") {
-    target.textContent = "Unavailable: backend has no usable sensor reading";
+    target.textContent = "Unavailable: backend has no usable stored reading";
   } else {
-    target.textContent = "Request failed; sensor data not verified";
+    target.textContent = "Request failed; stored reading not verified";
   }
 }
 
@@ -112,7 +112,7 @@ function applyRuntimeAvailability(status = {}) {
   const conditions = status.runtimeAvailability?.currentConditions;
   document.getElementById("current-conditions-availability").textContent =
     conditions?.adapterConfigured === true
-      ? "Adapter configured; sensor reading not checked" : "Adapter not configured";
+      ? "Adapter configured; stored reading not checked" : "Adapter not configured";
   document.getElementById("job-persistence-availability").textContent =
     status.runtimeAvailability?.jobSheetPersistenceAvailable === true
       ? "Configured; persistence not tested" : "Not configured";
@@ -131,7 +131,7 @@ function applyRuntimeAvailability(status = {}) {
       ? "Backend reachable · production adapter status shown below"
       : "Backend unreachable · production capabilities unknown";
   document.getElementById("runtime-availability-note").textContent =
-    "Backend reachability is verified by this status response. Adapter configuration does not prove cloud connectivity, current sensor data, or successful persistence.";
+    "Backend reachability is verified by this status response. Adapter configuration does not prove cloud connectivity, current condition data, or successful persistence.";
   if (status.runtimeAvailability?.currentConditions?.adapterConfigured !== true) {
     document.getElementById("current-conditions-availability").textContent = "Adapter not configured";
   }
@@ -501,7 +501,7 @@ async function runJsonRequest({ url, options = {}, outputId, button, idleText, o
     if (outputId === "status-result") showBackendUnavailable();
     if (outputId === "conditions-result") {
       document.getElementById("current-conditions-availability").textContent =
-        "Request failed; sensor data not verified";
+        "Request failed; stored reading not verified";
     }
     setResult(outputId, error.message, "error");
     button.dataset.busyKey = "";

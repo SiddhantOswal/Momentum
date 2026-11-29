@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createToolRegistry } from "../src/arc/tools/index.js";
 import { getLot } from "../src/commands/get-lot.js";
 import { diagnoseUploadedPhoto } from "../src/commands/photos.js";
 import { updateLotConditions } from "../src/commands/update-conditions.js";
+import { createCurrentConditionsService } from "../src/google-cloud/current-conditions-service.js";
 import { createConfiguredServicePorts } from "../src/service-ports.js";
 import { createUserSessionAuth, SESSION_COOKIE } from "../src/user-session-auth.js";
 import { lotBackend } from "./fixtures/arc-lot-flow.js";
@@ -279,4 +281,21 @@ test("Arc has no tool that approves, for a Google account", async () => {
   const registry = createToolRegistry({ principal, session: { sessionId: principal.sessionId, jobIds: [], activeLotIds: [] } });
   assert.deepEqual(Object.keys(registry.tools).filter((name) => /approv/i.test(name) && !name.includes("approved_photo")), []);
   assert.equal((await registry.execute("approve_job", { jobId: jobFor("owner") })).ok, false);
+});
+
+test("no message about a stored reading calls it a sensor reading", async () => {
+  const empty = createCurrentConditionsService({ plantId: "PLANT-01", bigquery: { query: async () => ({
+    schema: { fields: ["reading_id", "ts", "plant_id", "ambient_rh_pct", "ambient_temp_c", "paper_moisture_pct"].map((name) => ({ name })) }, rows: [],
+  }) } });
+  const failing = createCurrentConditionsService({ plantId: "PLANT-01", bigquery: { query: async () => { throw new Error("offline"); } } });
+  const messages = [
+    (await empty({ shift: "DAY" })).error.message,
+    (await failing({ shift: "DAY" })).error.message,
+    (await createConfiguredServicePorts({ env: {} }).currentConditions({})).error.message,
+  ];
+  for (const message of messages) assert.doesNotMatch(message, /sensor/i);
+  for (const file of ["src/commands/status.js", "src/job-sheet-pdf.js", "src/ui/workflow.js", "web/src/lib/conditions.ts"]) {
+    assert.doesNotMatch(readFileSync(new URL(`../${file}`, import.meta.url), "utf8"),
+      /"[^"\n]*(?:stored sensor|sensor (?:reading|data)|simulated sensor)[^"\n]*"/i, file);
+  }
 });

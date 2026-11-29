@@ -57,7 +57,7 @@ const requirements = {
   extractOrder: "Cloud Storage and Gemini on Vertex AI are not configured.",
   extractOrderForReview: "Cloud Storage, Gemini and the item catalog are not configured.",
   confirmPurchaseOrderReview: "The current PO review and catalog item are not available.",
-  currentConditions: "BigQuery sensor readings are not configured.",
+  currentConditions: "Stored readings in BigQuery are not configured.",
   predictRisk: "The BigQuery ML models and predict query are not configured.",
   optimizeRisk: "A written owner-approved optimizer contract ID and version are required before optimization is configured.",
   findSimilarRuns: "The historical similar-run query is not configured.",
