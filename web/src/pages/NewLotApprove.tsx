@@ -115,7 +115,6 @@ function ApproveView({ lot, plan }: { lot: LotState; plan: PlanResult }) {
         </section>
         <div className="c4" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <Card title="Supervisor decision">
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, paddingBottom: 8, gap: 12 }}><span className="lb">Acting as</span><b>Supervisor</b></div>
             {steps.map(([kind, name, state]) => <StatusRow key={name} kind={kind} name={name} state={state} />)}
             {approved ? (
               <div style={{ borderTop: "1px solid var(--ln)", marginTop: 4, paddingTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>

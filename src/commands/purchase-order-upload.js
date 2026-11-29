@@ -22,7 +22,7 @@ function approvedDocumentRejection(fileBytes, { executionMode, purchaseOrderPoli
       status: 400,
       error: {
         code: "VALIDATION_ERROR",
-        message: "Only the owner-approved purchase-order documents are accepted in this prototype.",
+        message: "Only the approved sample orders can be read.",
       },
     };
   }
