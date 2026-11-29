@@ -7,7 +7,7 @@ import { DEFECT_NAME, DEFECT_ORDER, commonSampleCount, formatR2, splitMonth, typ
 const position = (r2: number) => `calc((100% - 16px) * ${Math.min(0.8, Math.max(0, r2)) / 0.8})`;
 const TICKS = [0, 0.2, 0.4, 0.6, 0.8];
 
-/** Current holdout R² per model. The retired pass levels and the "earlier check" markers are
+/** Current fit score per model. The retired pass levels and the "earlier check" markers are
  * not drawn: the first is no longer the acceptance test and the second has no route yet.
  * Drawn in HTML rather than one fixed-width SVG so the rows reflow at phone width. */
 export function ModelFit({ status, lowConfidence }: { status?: Result<StatusResponse>; lowConfidence: Set<Defect> }) {
@@ -23,11 +23,11 @@ export function ModelFit({ status, lowConfidence }: { status?: Result<StatusResp
     chart = <NotConnected span={8} title="How well the five models hold up" missing="Model scores could not be read from the status route, so no score is shown." />;
   } else {
     const lots = commonSampleCount(models);
-    const meta = [lots && `${lots} test lots`, splitMonth(acceptance?.split)].filter(Boolean).join(", ");
+    const meta = [lots && `${lots} modeled lots`, splitMonth(acceptance?.split)].filter(Boolean).join(", ");
     chart = (
       <Card title="How well the five models hold up" meta={meta || undefined} span={8}>
-        <div className="in-legend" aria-hidden="true"><i />Test lots</div>
-        <ul className="in-fit" aria-label="Fit score on held-out test lots">
+        <div className="in-legend" aria-hidden="true"><i />Modeled lots</div>
+        <ul className="in-fit" aria-label="Fit score on modeled lots">
           {models.map((model) => {
             const low = lowConfidence.has(model.defect);
             return (

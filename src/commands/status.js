@@ -147,6 +147,8 @@ export function getStatus(_input, {
     },
     isRealModelPrediction: false,
     modelAcceptance: modelScores(undefined, { modelAcceptanceConfig }),
+    // How the optimizer may use each model, so screens word a model from the record.
+    modelUse: Object.fromEntries(Object.entries(modelAcceptanceConfig?.targetUse ?? {}).map(([defect, use]) => [defect, use.useClass])),
     ...(servicePorts.modelVersions ? { modelVersions: servicePorts.modelVersions.snapshot() } : {}),
     localCapabilities: [
       "purchase-order field validation",

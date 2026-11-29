@@ -132,7 +132,7 @@ const NEXT_STEP: Record<LotStage, { title: string; sub: string; action: string; 
 
 function NextForYou({ session }: { session: ArcSession | null }) {
   const lot = session?.activeLots.at(-1);
-  if (!lot) return <NotConnected title="Next for you" missing="Arc does not track lots in progress yet, so it cannot suggest the next step." />;
+  if (!lot) return <NotConnected title="Next for you" missing="No lot is in progress." />;
   const next = NEXT_STEP[lot.stage];
   return (
     <section className="cd kr" aria-labelledby="arc-next-title">

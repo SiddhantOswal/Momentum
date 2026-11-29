@@ -201,7 +201,7 @@ for (const theme of ['dark', 'light']) {
       const panel = await openArc(page, { theme });
       const next = panel.locator('section', { has: page.getByRole('heading', { name: 'Next for you' }) });
       await expect(next.getByText('Not connected', { exact: true })).toHaveCount(0);
-      await expect(next.getByText(/does not track lots in progress yet/)).toBeVisible();
+      await expect(next.getByText('No lot is in progress.')).toBeVisible();
     });
 
     test('Arc-Lot-Source: New lot runs list_samples and Read this order sends the chosen sample', async ({ page }) => {
@@ -344,12 +344,9 @@ for (const theme of ['dark', 'light']) {
       await moisture.fill('8.6');
       await expect(moisture).not.toHaveCSS('color', muted);
       await expect(moisture).not.toHaveAttribute('aria-description');
+      // A value the operator enters is theirs, even when it is the same number.
       await moisture.fill('7.3');
-      await conditions.getByLabel('Humidity').focus();
-      await moisture.focus();
-      await page.keyboard.type('9');
-      await expect(moisture).toHaveValue('9');
-      await moisture.fill('7.3');
+      await expect(moisture).not.toHaveAttribute('aria-description');
       await conditions.getByLabel('Humidity').fill('62');
       await conditions.getByLabel('Ambient temperature').fill('24.5');
       await conditions.getByLabel('Run date').fill('2026-11-25');
@@ -376,7 +373,7 @@ for (const theme of ['dark', 'light']) {
         { kind: 'action', actionId: 'read_sample_order', params: { sampleId: 'PO1' } },
         { kind: 'action', actionId: 'confirm_order', params: { reviewId: REVIEW_ID, lineIndex: 0 } },
         { kind: 'action', actionId: 'confirm_conditions', params: {
-          lotId: LOT_ID, runDate: '2026-11-25', shift: 'DAY', ambientRhPct: 62, ambientTempC: 24.5, paperMoisturePct: 7.3, paperMoistureSource: 'example',
+          lotId: LOT_ID, runDate: '2026-11-25', shift: 'DAY', ambientRhPct: 62, ambientTempC: 24.5, paperMoisturePct: 7.3, paperMoistureSource: 'confirmed',
           sfSpeedMpm: 48, rollTempC: 162, gumApplication: 'HIGH', gumViscositySec: 32, pastingPressure: 'MED', dryingHours: 5, printSpeedSpm: 60,
         } },
       ]);
@@ -475,6 +472,55 @@ for (const theme of ['dark', 'light']) {
       await expect(panel.getByText('Humidity 44% (confirmed by operator) and paper moisture 7.1% (example value).')).toBeVisible();
       await expect(panel).not.toContainText('entered by the operator');
     });
+
+    const conditionsStep = { events: (id) => actionRun(id, { steps: [{ tool: 'confirm_order', resultRef: { kind: 'lot', id: LOT_ID } }], waitingFor: 'confirm_conditions' }) };
+
+    test('the untouched moisture default is replaced by one click and a key, and otherwise sent as the example', async ({ page }) => {
+      await mockTurns(page, [conditionsStep]);
+      await page.route(/\/lots\/[^/]+$/, (route) => route.fulfill(json(200, { ok: true, lot: { ...LOT, draftConditions: [] }, revision: null })));
+      const panel = await openArc(page, { theme });
+      await type(panel, 'Set the conditions');
+      const moisture = panel.getByRole('region', { name: 'Conditions' }).getByLabel('Paper moisture');
+      await expect(moisture).toHaveValue('7.3');
+      // A second click must keep the value selected, so the typed digit replaces it.
+      await moisture.click();
+      await moisture.click();
+      await page.keyboard.type('8');
+      await expect(moisture).toHaveValue('8');
+    });
+
+    for (const [name, stored, source] of [
+      ['the untouched default', [], 'example'],
+      ['a stored example', [{ field: 'paperMoisturePct', value: 7.3, unit: '%', provenance: 'synthetic_example', sourceDetail: 'example', label: 'Example value', confirmed: false }], 'example'],
+      ['a 7.3 the operator entered earlier', [{ field: 'paperMoisturePct', value: 7.3, unit: '%', provenance: 'operator_entry', sourceDetail: 'confirmed', label: 'Confirmed by operator', confirmed: true }], 'confirmed'],
+    ]) {
+      test(`${name} is confirmed with its own source`, async ({ page }) => {
+        const posts = await mockTurns(page, [conditionsStep, conditionsStep]);
+        await page.route(/\/lots\/[^/]+$/, (route) => route.fulfill(json(200, { ok: true, lot: { ...LOT, order: { itemCode: 'PKBX0041', quantity: 1300 }, draftConditions: stored }, revision: null })));
+        const panel = await openArc(page, { theme });
+        await type(panel, 'Set the conditions');
+        const card = panel.getByRole('article').last();
+        const conditions = card.getByRole('region', { name: 'Conditions' });
+        const moisture = conditions.getByLabel('Paper moisture');
+        await expect(moisture).toHaveValue('7.3');
+        if (source === 'example') await expect(moisture).toHaveAttribute('aria-description', 'Example value');
+        else await expect(moisture).not.toHaveAttribute('aria-description');
+        await conditions.getByLabel('Humidity').fill('62');
+        await conditions.getByLabel('Ambient temperature').fill('24.5');
+        await conditions.getByLabel('Run date').fill('2026-11-25');
+        await conditions.getByLabel('Shift').selectOption('DAY');
+        await card.getByRole('tab', { name: /Planned settings/ }).click();
+        const settings = card.getByRole('region', { name: 'Planned settings' });
+        for (const [label, value] of [['Single facer speed', '48'], ['Roll temperature', '162'], ['Gum viscosity', '32'], ['Drying time', '5'], ['Print speed', '60']]) {
+          await settings.getByLabel(label).fill(value);
+        }
+        await settings.getByLabel('Gum application').selectOption('HIGH');
+        await settings.getByLabel('Pasting pressure').selectOption('MED');
+        await card.getByRole('button', { name: 'Confirm conditions' }).click();
+        await expect.poll(() => posts.length).toBe(2);
+        expect(posts[1].input.params).toMatchObject({ paperMoisturePct: 7.3, paperMoistureSource: source });
+      });
+    }
 
     test('Arc-Lot-Approve words the model limits from the stored job', async ({ page }) => {
       await mockTurns(page, [planToJob]);
@@ -610,7 +656,7 @@ for (const theme of ['dark', 'light']) {
       }
       await expect(writer.getByText('Generated by Gemini')).toHaveCount(0);
       await expect(writer.getByText('Modeled, tested on 219 lots', { exact: true })).toHaveCount(0);
-      await expect(writer.getByText('R² on held-out lots')).toBeVisible();
+      await expect(writer.getByText('R² on modeled lots')).toBeVisible();
 
       await panel.getByRole('textbox', { name: 'Message Arc' }).fill('How far can I trust the five models?');
       await panel.getByRole('button', { name: 'Send' }).click();

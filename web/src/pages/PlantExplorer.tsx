@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Button, Card, Icon, PageHeader } from "../components/m";
+import { Button, Card, Icon, IdleMark, PageHeader } from "../components/m";
+import { DEFECT_NAME } from "./home/data";
 import { href } from "../lib/routes";
 import "./explorer/explorer.css";
-import { leverLabel, leverValue, STAGES, useCurrentPlan, useModelScores, type PlanState, type PlanView, type StageId } from "./explorer/plan";
+import { leverLabel, leverValue, STAGES, useCurrentPlan, useModelScores, type ModelScore, type PlanState, type PlanView, type StageId } from "./explorer/plan";
 import { StageMap } from "./explorer/StageMap";
 
 const HISTORY_DEFECTS = ["Warp", "Delamination", "Strength", "Print", "Crack"];
@@ -83,27 +84,30 @@ function StageCard({ plan, stage }: { plan: PlanState; stage: StageId }) {
 
 function ModelWatch() {
   const scores = useModelScores();
-  const line = (defect: "CRACK" | "PRINT") => {
-    if (scores === "loading") return "Reading the model scores.";
-    if (scores === "error") return "The model scores could not be read.";
-    const score = scores.find((entry) => entry.defect === defect && typeof entry.r2 === "number");
-    return score
-      ? `${score.r2!.toFixed(2)} on ${typeof score.sampleCount === "number" ? score.sampleCount : "the held-out"} test lots`
-      : "No score recorded for this model.";
-  };
   return (
     <Card title="Model watch" className="pe-watch-card">
-      <div className="pe-watch">
-        <span className="sx bd"><Icon name="bad" /></span>
-        <div><b>Crack</b><div className="lb">Low confidence. {line("CRACK")}</div></div>
-      </div>
-      <div className="pe-watch">
-        <span className="sx ok"><Icon name="ok" /></span>
-        <div>
-          <b>Print</b>
-          <div className="lb">{line("PRINT")}</div>
-        </div>
-      </div>
+      {(["CRACK", "PRINT"] as const).map((defect) => <WatchRow key={defect} name={DEFECT_NAME[defect]}
+        score={Array.isArray(scores) ? scores.find((entry) => entry.defect === defect) : undefined} state={scores} />)}
     </Card>
+  );
+}
+
+/** One model as the status route records it: its use class decides the words and the mark. */
+function WatchRow({ name, score, state }: { name: string; score?: ModelScore; state: ModelScore[] | "loading" | "error" }) {
+  const use = score?.useClass;
+  const figure = typeof score?.r2 === "number"
+    ? `${score.r2.toFixed(2)} on ${typeof score.sampleCount === "number" ? `${score.sampleCount} ` : ""}modeled lots`
+    : "No score recorded for this model.";
+  const words = state === "loading" ? "Reading the model scores."
+    : state === "error" ? "The model scores could not be read."
+    : use === "abstain" ? "No estimate."
+    : use === "advisory" ? `Low confidence. ${figure}` : figure;
+  return (
+    <div className="pe-watch">
+      {use === "optimizer" && <span className="sx ok"><Icon name="ok" /></span>}
+      {(use === "advisory" || use === "abstain") && <span className="sx bd"><Icon name="bad" /></span>}
+      {!use && <span className="sx id"><IdleMark /></span>}
+      <div><b>{name}</b><div className="lb">{words}</div></div>
+    </div>
   );
 }

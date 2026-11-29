@@ -224,7 +224,7 @@ test('the manual route reads the order, plans the lot and approves through the b
   await expect(page.locator('.kr').filter({ hasText: 'Scrap for this lot' })).toContainText('61.5');
   await expect(page.getByText('Totals leave out Crease cracking: low confidence, not counted.')).toBeVisible();
   await expect(page.getByRole('table', { name: 'Model fit scores' })).toContainText('Low confidence, not counted');
-  await expect(page.getByText('Tested on 219 lots.')).toBeVisible();
+  await expect(page.getByText('Scored on 219 modeled lots.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Explain' }).click();
   await expect(page.getByText('Higher roll temperature lowers', { exact: false })).toBeVisible();
@@ -529,6 +529,8 @@ test('Recovery keeps the finished numbers when the explanation step fails, and R
   await expect(page.locator('.st').filter({ hasText: 'Risk evidence' })).toContainText('Done, 1 similar lot found');
   await expect(page.locator('.st').filter({ hasText: 'Explanation' })).toContainText('Not available');
   await expect(page.locator('.kr')).toContainText('Roll temperature');
+  await expect(page.getByRole('button', { name: /Continue|Hold/ })).toHaveCount(0);
+  await expect(page.locator('main')).not.toContainText(/Retry or continue|retry or hold/);
 
   await page.reload();
   await expect(page.getByText('Part of the analysis did not finish. The rest is kept.')).toBeVisible();

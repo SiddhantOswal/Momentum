@@ -146,6 +146,8 @@ for (const theme of ['dark', 'light']) {
       await expect(page.getByRole('alert').filter({ hasText: 'Explanation did not finish' })).toBeVisible();
       await expect(page.locator('.pf-arrows > path[stroke="var(--bd)"]')).toHaveCount(1);
       await expect(page.locator('main')).not.toContainText(/8,640|numbers are saved/i);
+      await expect(page.getByRole('region', { name: 'Way out' })).toContainText('Retry the explanation.');
+      await expect(page.locator('main')).not.toContainText(/Continue without it|Hold the lot|continue or hold|Decide how to continue/);
     });
   });
 }

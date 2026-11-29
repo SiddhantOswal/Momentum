@@ -204,7 +204,7 @@
   ],
   "acceptanceEvidence": "D4-2026-11-20-OM",
   "notes": [
-    "Accepted for the supervised prototype by owner decision D4-2026-11-20-OM on a clean September 2026 holdout (219 lots). R2: warp 0.47, delam 0.52, strength 0.39, print 0.64, crack 0.11.",
+    "Accepted for the supervised prototype by owner decision D4-2026-11-20-OM on 219 modeled September 2026 lots not used in training; that month informed the choice, so it is not an independent test. R2: warp 0.47, delam 0.52, strength 0.39, print 0.64, crack 0.11.",
     "Each new model beats the model it replaces on the same lots; the October internal-split thresholds are kept for reference only.",
     "Crack has little skill and is shown as low confidence.",
     "Training data is modelled production history built on the plant's real item master, not recorded plant measurements."

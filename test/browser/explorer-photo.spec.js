@@ -24,7 +24,7 @@ const JOB = { ok: true, jobSheet: {
   ],
   explanation: 'x', savings: { kg: 1, amount: 1, currency: 'INR' }, status: 'DRAFT',
 } };
-const STATUS = { ok: true, modelAcceptance: { status: 'accepted', requiredR2: { PRINT: 0.6 }, models: [
+const STATUS = { ok: true, modelUse: { PRINT: 'optimizer', CRACK: 'advisory' }, modelAcceptance: { status: 'accepted', requiredR2: { PRINT: 0.6 }, models: [
   { defect: 'PRINT', r2: 0.6404, sampleCount: 219 }, { defect: 'CRACK', r2: 0.1081, sampleCount: 219 },
 ] } };
 const PHOTOS = { ok: true, photos: Array.from({ length: 10 }, (_, i) => ({ id: `photo-${String(i + 1).padStart(2, '0')}`, label: `Approved photo ${i + 1}` })) };
@@ -105,7 +105,7 @@ for (const theme of ['dark', 'light']) {
     const callouts = page.locator('.pe-call');
     await expect(callouts).toHaveText([/Roll temperature\s*163 → 171 °C/, /Gum application\s*HIGH → MEDIUM/, /Gum viscosity\s*33 → 44 s/]);
     await expect(page.locator('.pe-call.sel')).toHaveCount(2);
-    await expect(page.locator('.pe-floor')).toHaveText(/Floor conditions\s*47% humidity confirmed/);
+    await expect(page.locator('.pe-floor')).toHaveText(/Conditions on this job\s*47% humidity confirmed/);
 
     await expect(page.getByText('Modeled lots', { exact: true })).toHaveCount(0);
     const history = page.getByRole('combobox', { name: 'Historical evidence' });
@@ -113,8 +113,8 @@ for (const theme of ['dark', 'light']) {
     await history.selectOption('Delamination');
     await expect(history).toHaveValue('Delamination');
     await expect(page.getByRole('link', { name: 'Open Insights' })).toHaveAttribute('href', '#/insights');
-    await expect(page.getByText('0.64 on 219 test lots')).toBeVisible();
-    await expect(page.getByText(/^Low confidence\. /)).toBeVisible();
+    await expect(page.getByText('0.64 on 219 modeled lots', { exact: true })).toBeVisible();
+    await expect(page.getByText('Low confidence. 0.11 on 219 modeled lots', { exact: true })).toBeVisible();
     await expect(page.locator('main')).not.toContainText('humid months');
 
     const kraft = page.locator('.kr');
@@ -225,10 +225,23 @@ test('Plant Explorer reports a failed lot read', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveText('The current lot could not be read. The stored job could not be retrieved.');
 });
 
+test('Model watch follows each model\'s recorded use, and says when the scores cannot be read', async ({ page }) => {
+  await mockBackend(page, { '/api/status': json(200, { ok: true, modelUse: { CRACK: 'optimizer', PRINT: 'abstain' }, modelAcceptance: { models: [
+    { defect: 'CRACK', r2: 0.52, sampleCount: 219 }, { defect: 'PRINT', r2: null, sampleCount: 219 },
+  ] } }) });
+  await open(page, '#/explorer');
+  await expect(page.getByText('0.52 on 219 modeled lots', { exact: true })).toBeVisible();
+  await expect(page.getByText('No estimate.', { exact: true })).toBeVisible();
+  await expect(page.locator('.pe-watch-card')).not.toContainText('Low confidence');
+  await page.route('**/api/status', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<html></html>' }));
+  await page.reload();
+  await expect(page.getByText('The model scores could not be read.')).toHaveCount(2);
+});
+
 test('Model watch never prints a missing sample count', async ({ page }) => {
   await mockBackend(page, { '/api/status': json(200, { ok: true, modelAcceptance: { models: [{ defect: 'PRINT', r2: 0.6404, sampleCount: null }] } }) });
   await open(page, '#/explorer');
-  await expect(page.getByText('0.64 on the held-out test lots')).toBeVisible();
+  await expect(page.getByText('0.64 on modeled lots', { exact: true })).toBeVisible();
   await expect(page.locator('main')).not.toContainText('null');
 });
 

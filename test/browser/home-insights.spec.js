@@ -108,6 +108,7 @@ for (const theme of ['dark', 'light']) {
 
     await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeAttached();
     await expect(page.getByRole('heading', { name: 'Start with a sample order.' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open Preparation Flow' })).toHaveAttribute('href', '#/prep-flow');
     await expect(page.getByRole('link', { name: 'Try a sample order' }).first()).toHaveAttribute('href', '#/new-lot/order');
     await expect(main.getByText('Modelled on our plant')).toHaveCount(0);
 
@@ -140,7 +141,7 @@ for (const theme of ['dark', 'light']) {
     await expect(card).not.toContainText('Sample, not approved');
 
     const trust = page.getByRole('region', { name: 'How far to trust each model' });
-    await expect(trust).toContainText('Fit score on 150 test lots.');
+    await expect(trust).toContainText('Fit score on 150 modeled lots.');
     for (const value of ['0.41', '0.52', '0.33', '0.66', '−0.06']) await expect(trust).toContainText(value);
     await expect(trust.getByText('Low confidence')).toHaveCount(1);
 
@@ -169,6 +170,8 @@ for (const theme of ['dark', 'light']) {
     await expect(saving).toContainText('In one held-out month. Not a measured saving.');
     await expect(saving).not.toContainText('a month');
     await expect(page.getByRole('region', { name: 'Modeled board saved' })).toContainText('87kg');
+    await expect(main.getByText('Modeled scrap cost', { exact: true })).toBeVisible();
+    await expect(main).not.toContainText(/Every view is labelled|Recorded reference case|Approval pending|Only step one/);
     await expect(main.getByText('Model estimate', { exact: true })).toHaveCount(0);
     await expect(main.getByText('Modeled records', { exact: true })).toHaveCount(0);
 
@@ -177,8 +180,8 @@ for (const theme of ['dark', 'light']) {
     await expect(compare).toContainText('Modeled, one held-out month. Not a measured saving.');
 
     const fit = page.getByRole('region', { name: 'How well the five models hold up' });
-    await expect(fit).toContainText('150 test lots, September 2026');
-    await expect(fit.getByRole('list', { name: 'Fit score on held-out test lots' }).getByRole('listitem'))
+    await expect(fit).toContainText('150 modeled lots, September 2026');
+    await expect(fit.getByRole('list', { name: 'Fit score on modeled lots' }).getByRole('listitem'))
       .toHaveText(['Warp0.41', 'Delamination0.52', 'Strength0.33', 'Print0.66', 'Crack−0.06low confidence']);
     await expect(page.getByRole('region', { name: 'Reading this chart' })).toContainText('Crack is −0.06. Low confidence.');
 
@@ -186,7 +189,7 @@ for (const theme of ['dark', 'light']) {
     await expect(settings).toContainText('Roll temperature160 → 168 °C');
     await expect(settings).toContainText('Gum applicationHIGH → MEDIUM');
 
-    await expect(page.getByRole('region', { name: 'Software checks' })).toContainText('No stored test-run summary yet.');
+    await expect(page.getByRole('region', { name: 'Software checks' })).toContainText('No stored test-run summary yet, so no count is shown.');
     await expect(page.getByRole('region', { name: 'Photo diagnosis' })).toContainText('No stored accuracy run over the ten approved photos yet');
     await expect(page.getByRole('region', { name: 'Approved job card' })).toContainText('The card check does not return a page count or file size yet.');
     for (const title of ['Software checks', 'Photo diagnosis', 'Approved job card']) {

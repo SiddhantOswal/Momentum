@@ -189,7 +189,7 @@ function stripFor(view: FlowView): Strip {
         ["Waiting on", "Supervisor", "Retry the explanation"], ["Next", "Retry", "See New Lot, recovery"]];
     case "held-job":
       return [lot, ["Now at", "On hold", "The lot record does not say where"],
-        ["Held for", "Supervisor", "The lot is on hold"], ["Next", "Open the lot in New Lot", "Or leave it on hold"]];
+        ["Held for", "Supervisor", "The lot is on hold"], ["Next", "Plan it again in New Lot", "Or leave it on hold"]];
     case "replaced":
       return [lot, view.notCurrent === "replaced"
         ? ["Now at", "Replaced, read only", `${view.revisionNumber ? `Rev ${view.revisionNumber}` : "This revision"} was replaced. Plan the lot again.`]
@@ -247,7 +247,7 @@ function SidePanels({ view }: { view: FlowView }) {
         {detail("Why it stopped", "The lot is on hold. Its record does not say at which step or why.",
           [["Stored", ["The draft job for this lot"]]],
           <ButtonLink href={href("new-lot/order")} arrow>Open New Lot</ButtonLink>)}
-        {choices("Ways out of a hold", ["Continue the lot from New Lot.", "Leave the lot on hold."],
+        {choices("Ways out of a hold", ["Plan the lot again in New Lot.", "Leave the lot on hold."],
           "Approving saves a job card. Not a machine command.")}
       </>
     );

@@ -11,7 +11,7 @@ import { DEFECT_NAME, DEFECT_ORDER } from "../home/data";
 export function EvidenceTiles() {
   return (
     <div className="c4" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <NotConnected title="Software checks" missing="No stored test-run summary yet. A release will write one; until then no count is shown." />
+      <NotConnected title="Software checks" missing="No stored test-run summary yet, so no count is shown." />
       <NotConnected title="Photo diagnosis" missing="No stored accuracy run over the ten approved photos yet, so no match count is shown." />
       <NotConnected title="Approved job card" missing="The card check does not return a page count or file size yet." />
     </div>
@@ -40,7 +40,7 @@ export function MeasuredSavings() {
     <section className="cd c12" aria-labelledby="in-measured" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", columnGap: 40, rowGap: 16, alignItems: "center" }}>
       <div>
         <h2 className="t" id="in-measured" style={{ margin: 0 }}>Measured savings are not on this page.</h2>
-        <div className="lb" style={{ marginTop: 4, fontSize: 15 }}>Every figure is modeled, sample or from a software test.</div>
+        <div className="lb" style={{ marginTop: 4, fontSize: 15 }}>Every figure is modeled.</div>
       </div>
       <div>
         <h3 className="th" style={{ margin: "0 0 4px" }}>What a plant trial needs</h3>
@@ -85,7 +85,6 @@ export function NotConnectedYet() {
       <Card span={4} title="Delivery timeline">
         <ol style={{ listStyle: "none", margin: "6px 0 0", padding: 0 }}>
           {[
-            ["Supervisor job card", "Approval pending", false],
             ["Scheduled dispatch", "Needs a dispatch feed, not connected", false],
           ].map(([title, sub, done]) => (
             <li key={title as string} className={`in-tl${done ? " ok" : ""}`}><i aria-hidden="true" /><div style={{ fontSize: 15, fontWeight: 600 }}>{title}</div><div className="lb" style={{ fontSize: 13 }}>{sub}</div></li>

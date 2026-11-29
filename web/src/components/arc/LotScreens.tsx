@@ -255,6 +255,8 @@ export function LotConditions({ lotId, initial, problem }: {
   const [lot, setLot] = useState<{ record?: LotRecord; words?: string } | null>(lotId ? null : { words: arcWords("LOT_NOT_FOUND") });
   const [values, setValues] = useState<Values>(() => ({ ...blankValues(), ...valuesFrom(initial) }));
   const form = useId();
+  // The pre-filled moisture stays the example until the operator enters a value, even the same number.
+  const [ownMoisture, setOwnMoisture] = useState(() => initial?.paperMoistureSource === "confirmed");
   useEffect(() => {
     if (!lotId) return;
     const controller = new AbortController();
@@ -264,12 +266,17 @@ export function LotConditions({ lotId, initial, problem }: {
       // Values already stored on the lot fill the form unless this card was drawn from a turn's own values.
       if (read.ok && !initial) {
         setValues((current) => ({ ...current, ...Object.fromEntries(read.data.lot.draftConditions.map(({ field, value }) => [field, String(value)])) }));
+        if (read.data.lot.draftConditions.some(({ field, sourceDetail }) => field === "paperMoisturePct" && sourceDetail !== "example")) setOwnMoisture(true);
       }
     });
     return () => controller.abort();
   }, [lotId, initial]);
 
-  const set = (field: FieldKey, value: string) => setValues((current) => ({ ...current, [field]: value }));
+  const set = (field: FieldKey, value: string) => {
+    if (field === "paperMoisturePct") setOwnMoisture(true);
+    setValues((current) => ({ ...current, [field]: value }));
+  };
+  const exampleKept = !ownMoisture && values.paperMoisturePct === EXAMPLE_MOISTURE;
   const conditionsLeft = CONDITION_ROWS.filter(({ field }) => !valid(field, values[field])).length;
   const settingsLeft = LEVERS.filter(({ key }) => !valid(key, values[key])).length;
   const ready = Boolean(lotId && lot?.record) && conditionsLeft === 0 && settingsLeft === 0;
@@ -283,7 +290,7 @@ export function LotConditions({ lotId, initial, problem }: {
       params: {
         lotId, runDate: values.runDate.trim(), shift: values.shift.trim(),
         ambientRhPct: number("ambientRhPct"), ambientTempC: number("ambientTempC"), paperMoisturePct: moisture,
-        paperMoistureSource: moisture === Number(EXAMPLE_MOISTURE) ? "example" : "confirmed",
+        paperMoistureSource: exampleKept ? "example" : "confirmed",
         ...Object.fromEntries(LEVERS.map((lever) => [lever.key, "options" in lever ? values[lever.key].trim() : number(lever.key)])),
       },
     }, "Confirm conditions and plan the lot");
@@ -294,8 +301,10 @@ export function LotConditions({ lotId, initial, problem }: {
     const value = values[key];
     const bad = value.trim() !== "" && !valid(key, value);
     // The pre-filled moisture reads as a default: muted, and selected on entry so one key replaces or erases it.
-    const example = key === "paperMoisturePct" && value === EXAMPLE_MOISTURE;
+    const example = key === "paperMoisturePct" && exampleKept;
     const selectExample = example ? (event: { currentTarget: HTMLInputElement }) => event.currentTarget.select() : undefined;
+    // Releasing the pointer would otherwise drop the selection on a second click and append the typed digits.
+    const keepSelection = example ? (event: { preventDefault: () => void }) => event.preventDefault() : undefined;
     return (
       <div className={`fld${value.trim() === "" ? " rq" : ""}`}>
         {options
@@ -309,7 +318,7 @@ export function LotConditions({ lotId, initial, problem }: {
             <input id={id} value={value} disabled={busy} aria-invalid={bad} placeholder={placeholder}
               type={key === "runDate" ? "date" : "text"} inputMode={key === "runDate" ? undefined : "decimal"}
               className={example ? "dflt" : undefined} aria-description={example ? "Example value" : undefined}
-              onFocus={selectExample} onClick={selectExample} onChange={(event) => set(key, event.target.value)} />
+              onFocus={selectExample} onClick={selectExample} onMouseUp={keepSelection} onChange={(event) => set(key, event.target.value)} />
           )}
         {unit && <small>{unit}</small>}
       </div>

@@ -73,7 +73,7 @@ export function StageMap({ plan, selected, onSelect }: { plan?: PlanView; select
             })}
             {rh && (
               <div className="gl pe-floor">
-                <div className="lb">Floor conditions</div>
+                <div className="lb">Conditions on this job</div>
                 <div className="n">{rh.value}% humidity{rh.confirmed && <span> confirmed</span>}</div>
               </div>
             )}
