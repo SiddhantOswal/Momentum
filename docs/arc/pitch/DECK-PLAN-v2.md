@@ -1,7 +1,7 @@
 # AI Builder Cup deck: plan v2
 
 Date: 29 Nov 2026. Submission: 2 Dec 2026, 11:59 PM IST. Finale: 4 Dec 2026.
-Status: plan, plus one built example slide (template slide 8, `tools/pitch/build_example.py`) awaiting approval. The rest of the deck is not built. Replaces the kit's `docs/plan.md`.
+Status: the deck is built (24 slides, `docs/arc/pitch/out/`). This file is the plan it was built from; `out/QA_REPORT.md` is the record of what was checked and what is open. Section 4 below describes the first, shorter structure and is superseded by the QA report's structure table. Replaces the kit's `docs/plan.md`.
 Team: Nucleas. Leader: Siddhant Oswal. Member: Om Jain.
 Track: Manufacturing: Intelligent Operations and Industrial Efficiency.
 

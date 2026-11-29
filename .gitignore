@@ -36,3 +36,4 @@ docs/arc/reference/
 .claude/worktrees/
 
 __pycache__/
+docs/arc/pitch/out/.cache/
