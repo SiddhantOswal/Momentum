@@ -124,11 +124,20 @@ Results (NOT RUN)
 - Test plan: New `account-plan-index` test; `test/firestore-lot-store.test.js`; `test/arc-lot-parity.test.js`.
 - Rollback: Move traffic to the prior revision. R1 ignores the new collection.
 
-Results (NOT RUN)
+Results (built on branch `arc/ARC-FIN-INS-01-plan-index`; independent QA NOT RUN)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `56a13b2` | `node --test test/account-plan-index.test.js` | 9 pass, 0 fail | Backend engineer (builder) |
+| `3557a1f` | `node --test test/account-plan-capture.test.js` | 6 pass, 0 fail | Backend engineer (builder) |
+| `3557a1f` | 13 single changes to the new source lines, each run against the two files above | Each made at least one test fail | Backend engineer (builder) |
+| `e5094cf` | `npm test`, including `test/firestore-lot-store.test.js` and `test/arc-lot-parity.test.js` | 1418 tests: 1416 pass, 0 fail, 2 skip | Backend engineer (builder) |
+| `e5094cf` | `npm run eval:offline` | 215 pass, 0 fail; suites reported NOT BUILT are unchanged | Backend engineer (builder) |
+| `e5094cf` | `npm run build` in `web/`, `npm run test:ui` | NOT RUN (no file under `web/` changed) | |
+| | Live Firestore, TTL policy (`changes/2026-11-30-account-plans-ttl.md`) | NOT RUN | |
+
+- A planned order ID longer than 120 characters is now refused with a validation error: the index schema in ADR-0015 stops there, and the failure would otherwise come after planning.
+- Open: the live value of `USTAAD_ENABLE_DURABLE_PO_REVIEWS` was not read. With it off every entry reads `review_unavailable`.
 
 ### ARC-FIN-INS-02 Latest-lot cards (P0)
 - Goal: quantity, scrap, saving, changed settings, bars and settings card from the latest plan.
@@ -139,11 +148,18 @@ Results (NOT RUN)
 - Test plan: New `insights-page-http` test; browser spec with two accounts, extending `test/browser/home-insights.spec.js`; card-by-card check against `GET /jobs/:id` in both themes and phone width.
 - Rollback: Move traffic to the prior revision.
 
-Results (NOT RUN)
+Results (backend for `latestPlan` and `models` only; the ticket is not complete)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `e5094cf` | `node --test test/insights-page-http.test.js` | 10 pass, 0 fail | Backend engineer (builder) |
+| `e5094cf` | 12 single changes to the route, snapshot and registration, each run against that file | Each made at least one test fail | Backend engineer (builder) |
+| `e5094cf` | `npm test` and `npm run eval:offline` | 1416 of 1418 pass, 2 skip; evals 215 of 215 pass | Backend engineer (builder) |
+| | Web cards, browser spec, card check against `GET /jobs/:id` in both themes and phone width, `npm run test:ui` | NOT RUN | |
+
+- `history`, `softwareChecks`, `photoAccuracy`, `jobCard`, `delivery`, `planning` and `capacity` return `unavailable` with `not_connected`.
+- A request with any query parameter is refused with 400.
+- Arc does not read the snapshot yet (SUM-01).
 
 ### ARC-FIN-INS-03 Low-confidence warning (P0)
 - Goal: warn from model status, including for accounts with no lots.
