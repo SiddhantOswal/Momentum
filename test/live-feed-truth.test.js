@@ -126,3 +126,15 @@ test("an approved card is not retired", async () => {
   await context.liveStore.retire("JOB-APPROVED");
   assert.deepEqual(context.listed(), [["JOB-APPROVED", "approved"]]);
 });
+
+test("replaying a replaced draft retires an entry that an earlier failure left listed", async () => {
+  const context = await floor();
+  const { retire } = context.deps.liveStore;
+  context.deps.liveStore = { ...context.deps.liveStore, retire: async () => false };
+  await context.plan({ lotId: lotId(context) }, "feed-missed-one-01");
+  const second = await context.plan({ lotId: lotId(context), paperMoisturePct: "10.8" }, "feed-missed-two-01");
+  assert.equal(context.listed().length, 2);
+  context.deps.liveStore = { ...context.deps.liveStore, retire };
+  await context.plan({ lotId: lotId(context) }, "feed-missed-one-01");
+  assert.deepEqual(context.listed(), [[second.jobSheet.jobId, "planned"]]);
+});

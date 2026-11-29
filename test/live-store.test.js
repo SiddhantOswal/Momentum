@@ -148,3 +148,9 @@ test("a retired draft leaves the view and drops below every listed lot in Firest
   (await store.watch((snapshot) => { view = snapshot; }))();
   assert.deepEqual(view.lots.map((entry) => entry.lotId), ["JOB-WAITING"]);
 });
+
+test("retiring reports an unreachable store without throwing", async () => {
+  const unreachable = async () => { throw Object.assign(new Error("unavailable"), { code: 14 }); };
+  const store = createLiveStore({ enabled: true, firestore: async () => ({ collection: () => ({ doc: () => ({ get: unreachable, update: unreachable }) }) }) });
+  assert.equal(await store.retire("JOB-1"), false);
+});

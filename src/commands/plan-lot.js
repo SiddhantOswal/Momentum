@@ -348,6 +348,10 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
     ? await finishRevision({ result: planned, lot, identity: scopedIdentity, conditions: recorded, lotRevisions, liveStore, signal })
     : planned;
   // A replayed request can return a job that was approved or replaced since; only a waiting draft is listed.
+  // Replaying a replaced one also retires an entry an earlier failure left behind.
+  if (submissionResult.revision?.status === "SUPERSEDED" && submissionResult.jobSheet) {
+    await liveStore.retire(submissionResult.jobSheet.jobId);
+  }
   if (submissionResult.ok && submissionResult.jobSheet?.status === "DRAFT" && submissionResult.revision?.status !== "SUPERSEDED") {
     const sheet = submissionResult.jobSheet;
     await liveStore.publish({
