@@ -1,0 +1,326 @@
+# Finals: Insights, Gemini reliability and full access
+
+Tech lead, 30 November 2026. Source: `../finals-plan.md`, spec section 13 (`../02-product-spec.md`), requirements section 10. Architecture decisions ADR-0014 to ADR-0019 (access, latest lot, snapshot, Arc summary, photos, release evidence) are written separately by the architect.
+
+All tickets are P0: nothing is cut without the owner's decision. If a checkpoint slips, ask; the order to recommend protecting is access, photos, latest-lot cards, summary, Gemini reliability, remaining cards. Freeze: 2 December 2026, 23:59.
+
+Common to every ticket: follow `../WORKING-PROTOCOL.md`; branch per ticket; read cited lines again on the base commit; after the named tests run `npm test`, `npm run eval:offline`, `npm run build` in `web/` and `npm run test:ui`, and record the browser run here because CI does not run it; QA is independent of the builder and checks that new tests fail when the behaviour is broken. Tests marked "new" do not exist yet. Line numbers are approximate. "Std" cloud rollback is traffic to the prior revision; R2 to R1 is the normal path.
+
+Order: REL-00, REL-02, REL-01; ACC-01 before PHO; INS-01 before INS-02; INS-02 before the other cards and SUM-01; INS-06 last.
+
+Lanes: A access (only writer of `index.mjs`), B photos, C `src/insights/` and lot store, D Insights web files, E Arc, budget and prompts, F release tools and records. A change outside a lane's files goes to that lane's owner.
+
+### ARC-FIN-REL-00 Base and records (P0)
+- Goal: one integration branch from the finished QA work, with the finals records.
+- Acceptance criteria: `arc/ARC-FIN-integration` cut from the committed QA-05 work (decision log: `5eb3de6`); if that session stopped with uncommitted files, they are reviewed and committed as ARC-QA-05 and the owner is told; requirements, spec, ADR-0014 to ADR-0019, tickets and decision log written; branches pushed only after the reference-material check.
+- Files: `docs/arc/delivery/01-business-requirements.md`, `docs/arc/delivery/02-product-spec.md`, `docs/arc/delivery/tickets/ARC-FIN-finals.md`, `docs/arc/delivery/STATUS.md`, `docs/arc/delivery/WORKING-PROTOCOL.md`, `docs/arc/delivery/finals-plan.md`; new ADR files under `docs/arc/delivery/adr/`
+- Depends on: Nothing.
+- Owner role: Release manager, with business analyst, product manager and architects.
+- Test plan: Branch ancestry read with `git log`; `node scripts/quality/check.mjs` as the hooks run it; no path under `docs/arc/reference/` in the pushed range.
+- Rollback: Records only; revert the commit.
+
+Results (NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| | NOT RUN | | |
+
+### ARC-FIN-REL-02 Cloud inventory (P0)
+- Goal: record the live settings before relying on them.
+- Acceptance criteria: read-only record of serving revision, environment names, auth mode, plant ID, bucket access and lifecycle, TTL policies, IAM, Firebase authorized domains; no secret value read; anything not read is marked not checked. Plan section 3 of the inventory lists Firebase domains as not checked.
+- Files: `docs/arc/delivery/data/finals-cloud-inventory.md`
+- Depends on: REL-00.
+- Owner role: Release manager.
+- Test plan: Each statement re-read by the verification auditor against its command.
+- Rollback: Read-only; none.
+
+Results (NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| | NOT RUN | | |
+
+### ARC-FIN-REL-01 Release R1 (P0)
+- Goal: put the existing QA work live as the safe rollback target (ADR-0013).
+- Acceptance criteria: a change record before each cloud step; `--no-traffic` tag with a complete environment file; PO1 checked in New Lot and in Arc with two accounts; then traffic; `d67dc57` kept (F8.1, F8.4).
+- Files: `tools/prepare-release-snapshot.py`, `tools/release-preflight.mjs`, `Dockerfile`, `.dockerignore`; new record under `docs/arc/delivery/changes/`
+- Depends on: REL-00, REL-02.
+- Owner role: Release manager.
+- Test plan: Full local suite, offline evals, web build and browser tests on the R1 commit; signed-in PO1 run on the tag with two accounts; preflight (signed-in parts depend on GEM-02; mark NOT RUN if not available).
+- Rollback: Move traffic to `momentum-v3-d67dc57-prod`. Jobs created on newer code are then not readable.
+
+Results (NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| | NOT RUN | | |
+
+### ARC-FIN-ACC-01 Full access for every Google account (P0)
+- Goal: no feature is blocked by sign-in mode.
+- Acceptance criteria: F1.1 to F1.6 and F1.8. Sign-in and demo-mode conditions removed, domain check and reserve email restriction removed, metrics including catalog enabled, photo `lotId` ownership checked. Lot commands answer 404 to another Google account (today `src/commands/lot-access.js` answers 403).
+- Files: `src/service-ports.js` (about lines 566 to 677), `index.mjs` (about lines 1082 and 1209), `src/user-session-auth.js`, `src/pitch-claim.js`, `src/commands/lot-access.js`, `src/commands/plan-lot.js`, `src/commands/update-conditions.js`, `src/commands/photos.js`, `src/commands/authorize.js`, `README.md`, `site/index.html`
+- Depends on: REL-00. Precedes PHO.
+- Owner role: Backend engineer (lane A; only writer of `index.mjs`).
+- Test plan: New `test/google-full-access.test.js` route and port matrix with a second account; `test/user-session-auth.test.js`, `test/google-login-http.test.js`, `test/pitch-claim.test.js`; `evals/approval-bypass.test.js`; timed run of five samples with history evidence on against 60 s.
+- Rollback: Move traffic to the prior revision. History evidence has its flag as a kill switch.
+
+Results (NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| | NOT RUN | | |
+
+### ARC-FIN-ACC-02 Per-account limits (P0)
+- Goal: open access cannot drain the shared budget or BigQuery.
+- Acceptance criteria: F1.7. Per-account rate limit in addition to the address limit; tighter limit and bounded cache for BigQuery routes; byte caps kept. Values confirmed by the owner (F-Q4).
+- Files: `index.mjs` (about lines 205 to 262), `src/request-guardrails.js`; services under `src/google-cloud/` and new `src/insights/` that query BigQuery
+- Depends on: ACC-01; BigQuery routes from INS-04 and INS-05.
+- Owner role: Backend engineer.
+- Test plan: `test/rate-limit-http.test.js`; new `test/insights-query-cost.test.js`.
+- Rollback: Move traffic to the prior revision. A BigQuery daily quota, if set, is removed by removing the override.
+
+Results (NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| | NOT RUN | | |
+
+### ARC-FIN-PHO-01 Ten approved photos (P0)
+- Goal: show and classify each approved photo on the product path.
+- Acceptance criteria: F5.1 to F5.5. Update the provenance sentence in the photo list and the consent reference to the 30 November confirmation.
+- Files: `src/google-cloud/approved-photo-service.js`, `config/approved-photos.json`, `src/commands/photos.js`, `index.mjs` (registration, via lane A), new `src/photo-routes.js`, `web/src/pages/PhotoDiagnosis.tsx`, `web/src/pages/photo/api.ts`, `web/src/pages/photo/photo.css`, `web/src/pages/photo/example-specimen.jpg` (remove)
+- Depends on: ACC-01.
+- Owner role: Backend and frontend engineers (lane B).
+- Test plan: `test/approved-photo-service.test.js` (inline bytes, hash mismatch, no names or labels in responses), `test/browser/explorer-photo.spec.js`; recorded inspection of all ten.
+- Rollback: Move traffic to the prior revision. Classification flag off.
+
+Results (NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| | NOT RUN | | |
+
+### ARC-FIN-PHO-02 Upload with Gemini (P0)
+- Goal: accept a user photo safely and diagnose it.
+- Acceptance criteria: F6.1 to F6.8.
+- Files: new `src/photo-sanitize.js`, `src/google-cloud/defect-diagnosis-service.js`, `src/commands/photos.js`, `index.mjs` (via lane A), `prompts/photo/v1/diagnosis.txt`, `web/src/pages/PhotoDiagnosis.tsx`, `web/src/pages/photo/api.ts`
+- Depends on: PHO-01, ACC-01; F-Q3, F-Q4.
+- Owner role: Backend, AI and frontend engineers (lane B).
+- Test plan: New `test/photo-sanitize.test.js`; `test/defect-diagnosis-service.test.js`; new `evals/photo-injection.test.js` with six or more synthetic cases; live injection run recorded separately; acceptance step 7.
+- Rollback: Move traffic to the prior revision. Upload flag off. Reapply the exported bucket lifecycle config.
+
+Results (NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| | NOT RUN | | |
+
+### ARC-FIN-INS-01 Plan index and due date (P0)
+- Goal: know each account's latest planned lots.
+- Acceptance criteria: `account_plans/{sessionId}` written inside the `makeCurrent` transaction, at most 20 entries with lot, job, `plannedAt`, quantity, baseline and recommended settings, scrap and cost, saving, changes and due date; status read from `lot_revisions`; due date captured at planning; stored schemas stay readable by R1; both routes write the same entry (F2.5, F2.6, F3.8). TTL for the new collection recorded.
+- Files: `src/google-cloud/firestore-lot-store.js` (about line 283), `src/state-schemas.js`, `src/commands/plan-lot.js`, `src/purchase-order-review.js`, `src/arc/tools/plan-lot.js`, new files under `src/insights/`
+- Depends on: REL-00; ADR for latest lot.
+- Owner role: Data and backend engineers (lane C).
+- Test plan: New `account-plan-index` test; `test/firestore-lot-store.test.js`; `test/arc-lot-parity.test.js`.
+- Rollback: Move traffic to the prior revision. R1 ignores the new collection.
+
+Results (NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| | NOT RUN | | |
+
+### ARC-FIN-INS-02 Latest-lot cards (P0)
+- Goal: quantity, scrap, saving, changed settings, bars and settings card from the latest plan.
+- Acceptance criteria: F2.1 to F2.8. One snapshot builder serves the page and Arc. Held-out month totals leave the page; `/impact/summary` stays. `Sections.tsx` split into one file per card first.
+- Files: new `src/insights/snapshot.js`, `index.mjs` (via lane A), `web/src/pages/Insights.tsx`, `web/src/pages/insights/Impact.tsx`, `web/src/pages/insights/Sections.tsx`, `web/src/pages/insights/insights.css`
+- Depends on: INS-01.
+- Owner role: Backend (lane C) and frontend (lane D) engineers.
+- Test plan: New `insights-page-http` test; browser spec with two accounts, extending `test/browser/home-insights.spec.js`; card-by-card check against `GET /jobs/:id` in both themes and phone width.
+- Rollback: Move traffic to the prior revision.
+
+Results (NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| | NOT RUN | | |
+
+### ARC-FIN-INS-03 Low-confidence warning (P0)
+- Goal: warn from model status, including for accounts with no lots.
+- Acceptance criteria: F3.1; also F3.2 for the model chart and its reading notes.
+- Files: `web/src/pages/Insights.tsx`, `web/src/pages/Home.tsx`, `web/src/pages/home/data.ts`, `web/src/pages/insights/Sections.tsx`, `web/src/pages/insights/ModelFit.tsx`, `src/commands/status.js` (read)
+- Depends on: INS-02.
+- Owner role: Frontend engineer (lane D).
+- Test plan: Browser spec with no lots; `test/status-model-use.test.js`.
+- Rollback: Move traffic to the prior revision.
+
+Results (NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| | NOT RUN | | |
+
+### ARC-FIN-INS-04 What moved the estimate (P0)
+- Goal: explain the latest owned job without Gemini.
+- Acceptance criteria: F3.3 to F3.5.
+- Files: `index.mjs` (via lane A), new files under `src/insights/`, `sql/explain.sql`, `src/google-cloud/risk-evidence-service.js`, `web/src/pages/insights/Attribution.tsx`
+- Depends on: INS-02.
+- Owner role: Backend engineer (lane C), frontend engineer (lane D).
+- Test plan: New `insights-attribution-http` test: ownership, cache, zero budget reservations, BigQuery failure.
+- Rollback: Move traffic to the prior revision.
+
+Results (NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| | NOT RUN | | |
+
+### ARC-FIN-INS-05 Defect history and throughput (P0)
+- Goal: monthly modeled history.
+- Acceptance criteria: F3.6, F3.7. Share is by main defect (`primary_defect` is the column used by `sql/dash_top_items.sql`). Months May to November; October and November say no modeled lots (checked by query). Throughput by month replaces the weekday sketch.
+- Files: new `sql/insights/monthly_history.sql`, new files under `src/insights/`, `web/src/pages/insights/Sections.tsx` and its split files
+- Depends on: INS-02.
+- Owner role: Data engineer, frontend engineer.
+- Test plan: New `insights-history-service` test; one read-only reconciliation with job ID.
+- Rollback: Move traffic to the prior revision.
+
+Results (NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| | NOT RUN | | |
+
+### ARC-FIN-INS-06 Software checks and photo score (P0)
+- Goal: publish real results for the released commit.
+- Acceptance criteria: F3.13, F3.14. Both files written only by tools from real runs; added to `.dockerignore` and the release snapshot; README line 68 corrected.
+- Files: new `config/release-checks.json`, new `config/photo-accuracy.json`, new tool under `tools/`, `.dockerignore`, `tools/prepare-release-snapshot.py`, `README.md`, `web/src/pages/insights/Sections.tsx`, `web/src/pages/PhotoDiagnosis.tsx`
+- Depends on: PHO-01, INS-02; runs last, on the final code.
+- Owner role: Release manager (lane F).
+- Test plan: New `release-evidence` test; `test/release-config-files.test.js`, `test/release-snapshot-tool.test.js`, `test/container-build-context.test.js`; live ten-photo run.
+- Rollback: Move traffic to the prior revision; without matching files the cards show not connected.
+
+Results (NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| | NOT RUN | | |
+
+### ARC-FIN-INS-07 Approved job card (P0)
+- Goal: page count and size from the stored PDF.
+- Acceptance criteria: F3.15 and the empty and unreadable states in F3.
+- Files: `src/google-cloud/job-card-service.js`, new files under `src/insights/`, `web/src/pages/insights/Sections.tsx`
+- Depends on: INS-02.
+- Owner role: Backend engineer (lane C).
+- Test plan: `test/job-card-service.test.js`; compare with the downloaded file.
+- Rollback: Move traffic to the prior revision.
+
+Results (NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| | NOT RUN | | |
+
+### ARC-FIN-INS-08 Delivery timeline and planning (P0)
+- Goal: due, planned and approved dates with late state.
+- Acceptance criteria: F3.9, F3.10, F3.17.
+- Files: new files under `src/insights/`, `web/src/pages/insights/Sections.tsx`, `web/src/pages/Planning.tsx` (link and wording check)
+- Depends on: INS-02.
+- Owner role: Backend and frontend engineers (lane D).
+- Test plan: New `insights-planning` test: ties, missing dates, Asia/Kolkata day boundary; hand check.
+- Rollback: Move traffic to the prior revision.
+
+Results (NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| | NOT RUN | | |
+
+### ARC-FIN-INS-09 Capacity (P0)
+- Goal: stage hours that have a basis, and entered operator hours.
+- Acceptance criteria: F3.11, F3.12 and the stage table in spec 13.4. BLOCKED for printing hours until F-Q1 is answered; ask the owner before calling the card complete.
+- Files: new files under `src/insights/`, `index.mjs` (via lane A, `PUT /insights/capacity`), `src/state-schemas.js`, `web/src/pages/insights/Sections.tsx`
+- Depends on: INS-02; F-Q1; design gap G20.
+- Owner role: Backend and frontend engineers (lane D).
+- Test plan: New `insights-capacity` test: formula, no ink, unconfirmed state, ownership, invalid entry; hand check.
+- Rollback: Move traffic to the prior revision. Disable the TTL policy for `account_capacity` if set.
+
+Results (NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| | NOT RUN | | |
+
+### ARC-FIN-SUM-01 Ask Insights (P0)
+- Goal: a checked 5 to 10 sentence summary through Arc.
+- Acceptance criteria: F4.1 to F4.10.
+- Files: `config/arc.json`, `config/arc-models.json`, new `prompts/summary/v1/`, new tool under `src/arc/tools/`, `src/arc/tools/index.js`, `src/arc/answer-checks.js`, `src/arc/turn-runner.js`, `src/state-schemas.js`, new `src/insights/snapshot.js` (from INS-02), `web/src/components/Frame.tsx`, `web/src/components/arc/ArcPanel.tsx`, `web/src/components/arc/useArcConversation.ts`, `web/src/pages/Insights.tsx`
+- Depends on: INS-02; final coverage check after INS-03 to INS-09.
+- Owner role: AI engineer (lane E), frontend engineer.
+- Test plan: New `arc-page-summary` test with adversarial outputs; `test/tool-registry.test.js`; `evals/numeric-fidelity.test.js`; browser spec; acceptance step 6.
+- Rollback: Move traffic to the prior revision. The fallback summary covers Gemini-only trouble.
+
+Results (NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| | NOT RUN | | |
+
+### ARC-FIN-GEM-01 Limits and pitch reserve (P0)
+- Goal: protect the pitch path within budget.
+- Acceptance criteria: F7.1, F7.2. Re-measure cost per call including summary and photo before the cap changes; check the reserve window against the 02:30 Singapore day reset. The limit schema holds one day cost cap and no date range, so the end of the 3 to 5 December cap is a second recorded change.
+- Files: `src/gemini-budget-config.js`, `src/google-cloud/firestore-budget-store.js`, `src/pitch-claim.js`, `src/service-ports.js`; new record under `docs/arc/delivery/changes/`
+- Depends on: ACC-01, SUM-01, PHO-02; F-Q2, F-Q4; REL-02.
+- Owner role: AI engineer (lane E), release manager.
+- Test plan: `test/gemini-budget-config.test.js`, `test/firestore-budget-store.test.js`, `test/gemini-cost-cap-overshoot.test.js`, `test/pitch-claim.test.js`; counter read-back on preview.
+- Rollback: Move traffic to the prior revision with the prior limits.
+
+Results (NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| | NOT RUN | | |
+
+### ARC-FIN-GEM-02 Preflight and runbook (P0)
+- Goal: a preflight that works with Google sign-in and a demo runbook.
+- Acceptance criteria: F7.5, F7.6; replace the stale acceptance script in `docs/arc/delivery/00-plan.md` section 5.6.
+- Files: `tools/release-preflight.mjs`, new `docs/arc/delivery/demo-runbook.md`, `docs/arc/delivery/00-plan.md`
+- Depends on: REL-02.
+- Owner role: Release manager (lane F).
+- Test plan: Preflight run signed out and signed in (acceptance step 1); no cookie value in output or repository.
+- Rollback: Records and a local tool; revert the commit.
+
+Results (NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| | NOT RUN | | |
+
+### ARC-FIN-GEM-03 Vertex time-outs (P0)
+- Goal: no call waits without limit.
+- Acceptance criteria: F7.3.
+- Files: `src/google-cloud/vertex-gemini-client.js`, `config/arc-models.json`, `src/arc-model-settings.js`
+- Depends on: SUM-01; rehearsal timings.
+- Owner role: AI engineer (lane E).
+- Test plan: New cases beside `test/gemini-transient-retry.test.js` and `test/gemini-request-settings.test.js`; `evals/failure-handling.test.js`.
+- Rollback: Move traffic to the prior revision.
+
+Results (NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| | NOT RUN | | |
+
+### ARC-FIN-GEM-04 Reuse of stored results (P0)
+- Goal: a repeated summary or photo request costs nothing.
+- Acceptance criteria: F7.4 and F4.9.
+- Files: `src/google-cloud/defect-diagnosis-service.js`, `src/google-cloud/approved-photo-service.js`, `src/arc/turn-runner.js`, new store under `src/google-cloud/`
+- Depends on: SUM-01, PHO-02.
+- Owner role: AI and backend engineers (lane E).
+- Test plan: New reuse tests: same account and input, other account, changed input, original time, budget counter unchanged.
+- Rollback: Move traffic to the prior revision. Disable any new TTL policy.
+
+Results (NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| | NOT RUN | | |
