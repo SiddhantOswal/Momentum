@@ -312,10 +312,11 @@ export function createFirestoreLotStore({
           revisionWrite(current, revision, instant),
         ];
         // An edit may already have superseded it; that reason stays.
-        if (previous?.doc.status === "CURRENT") {
+        const replaced = previous?.doc.status === "CURRENT";
+        if (replaced) {
           writes.push(revisionWrite({ ...previous.doc, status: "SUPERSEDED", supersededBy: jobId }, previous, instant));
         }
-        return { writes, result: { ok: true, revision: current } };
+        return { writes, result: { ok: true, revision: current, ...(replaced ? { replacedJobId: previousId } : {}) } };
       });
     },
 

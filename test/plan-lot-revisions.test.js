@@ -56,7 +56,7 @@ function setup({ enabled = true, failReads = false, submit, account } = {}) {
   };
   const deps = {
     principal, signal: new AbortController().signal, submitJob,
-    liveStore: { publish: async () => {} },
+    liveStore: { publish: async () => {}, retire: async () => {} },
     hackathonAuth: { enabled: !account }, demoMode: false, executionMode: "offline",
     purchaseOrderPolicy: { acceptRealOrders: false, extractionAdapterConfigured: false, syntheticOnly: false },
     lotRevisions: { enabled, enforceGuard: false, store },

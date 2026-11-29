@@ -58,7 +58,7 @@ function provenanced({ field, value, source }) {
  * made with different values, the store supersedes it in the same commit, so
  * the old draft can no longer be approved (ADR-0003).
  */
-export async function updateLotConditions({ lotId, body } = {}, { principal, signal, lotRevisions }) {
+export async function updateLotConditions({ lotId, body } = {}, { principal, signal, lotRevisions, liveStore }) {
   const access = checkLotAccess(lotId, { principal, lotRevisions });
   if (!access.ok) return access;
   const request = validateWith(ConditionsRequestSchema, body, "Conditions failed validation.");
@@ -80,6 +80,7 @@ export async function updateLotConditions({ lotId, body } = {}, { principal, sig
       ? lotFailure(409, "APPROVAL_IN_PROGRESS", "This draft is being approved. Wait for the result before changing conditions.")
       : lotFailure(403, "DEMO_SCOPE_REQUIRED", "This lot does not belong to this session.");
   }
+  if (saved.superseded) await liveStore?.retire(saved.superseded.jobId);
   return {
     ok: true,
     lot: {

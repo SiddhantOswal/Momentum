@@ -4,7 +4,8 @@
 // tests) the same interface keeps records in memory.
 import { z } from "zod";
 
-const LOT_STATUSES = ["planned", "approved", "running", "done", "blocked"];
+// A replaced draft stays stored with this status and is left out of the view.
+const LOT_STATUSES = ["planned", "approved", "running", "done", "blocked", "replaced"];
 const EVENT_TYPES = ["order.read", "lot.planned", "lot.approved", "defect.logged", "feedback.saved"];
 const DEFECTS = ["WARP", "DELAM", "STRENGTH", "PRINT", "CRACK"];
 
@@ -50,6 +51,9 @@ export const LiveEventSchema = z.object({
 
 const LOT_LIMIT = 50;
 const EVENT_LIMIT = 40;
+const listed = (lot) => lot.status !== "replaced";
+// The Firestore client's code for an update to a document that does not exist.
+const FIRESTORE_NOT_FOUND = 5;
 const safeId = (value) => String(value).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 120);
 // Firestore rejects undefined values, so optional fields that are absent are dropped first.
 const defined = (record) => Object.fromEntries(Object.entries(record).filter(([, v]) => v !== undefined));
@@ -59,13 +63,14 @@ function memoryBackend() {
   const events = [];
   const listeners = new Set();
   const view = () => ({
-    lots: [...lots.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, LOT_LIMIT),
+    lots: [...lots.values()].filter(listed).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, LOT_LIMIT),
     events: events.slice(0, EVENT_LIMIT),
   });
   const emit = () => { const v = view(); for (const listener of listeners) listener(v); };
   return {
     kind: "memory",
     async upsertLot(lot) { lots.set(lot.lotId, { ...lots.get(lot.lotId), ...lot }); emit(); },
+    async retireLot(lotId) { if (lots.has(lotId)) { lots.set(lotId, { ...lots.get(lotId), status: "replaced" }); emit(); } },
     async addEvent(event) { events.unshift(event); events.length = Math.min(events.length, 200); emit(); },
     watch(listener) { listeners.add(listener); listener(view()); return () => listeners.delete(listener); },
   };
@@ -84,7 +89,7 @@ function firestoreBackend(db, ownerId) {
   const emit = () => { for (const listener of listeners) listener(current, ready()); };
   const start = () => {
     const stopLots = lotsRef.orderBy("updatedAt", "desc").limit(LOT_LIMIT).onSnapshot(
-      (snap) => { lotsReady = true; current = { ...current, lots: snap.docs.map((d) => d.data()) }; emit(); },
+      (snap) => { lotsReady = true; current = { ...current, lots: snap.docs.map((d) => d.data()).filter(listed) }; emit(); },
       () => { /* the listener retries on its own; subscribers keep the last view */ });
     const stopEvents = eventsRef.orderBy("at", "desc").limit(EVENT_LIMIT).onSnapshot(
       (snap) => { eventsReady = true; current = { ...current, events: snap.docs.map((d) => d.data()) }; emit(); },
@@ -95,6 +100,14 @@ function firestoreBackend(db, ownerId) {
     kind: "firestore",
     get ready() { return ready(); },
     async upsertLot(lot) { await lotsRef.doc(safeId(lot.lotId)).set(lot, { merge: true }); },
+    // updatedAt is left alone, so retiring a draft does not reorder the list.
+    async retireLot(lotId) {
+      try {
+        await lotsRef.doc(safeId(lotId)).update({ status: "replaced" });
+      } catch (error) {
+        if (error?.code !== FIRESTORE_NOT_FOUND) throw error;
+      }
+    },
     async addEvent(event) { await eventsRef.add(event); },
     watch(listener) {
       listeners.add(listener);
@@ -142,6 +155,11 @@ export function createLiveStore({ enabled = false, projectId, ownerId, firestore
     return opening;
   };
   const stamp = () => now().toISOString();
+  const failed = (event, error) => {
+    // Never blocks the request, but always leaves a trace in Cloud Logging.
+    console.warn(JSON.stringify({ event, mode: enabled ? "firestore" : "memory", message: String(error?.message ?? error).slice(0, 300) }));
+    return false;
+  };
   return {
     get mode() { return enabled ? "firestore" : "memory"; },
     get ready() { return !enabled || backend?.ready === true; },
@@ -154,9 +172,16 @@ export function createLiveStore({ enabled = false, projectId, ownerId, firestore
         if (event) await b.addEvent(defined(LiveEventSchema.parse({ ...event, at })));
         return true;
       } catch (error) {
-        // Never blocks the request, but always leaves a trace in Cloud Logging.
-        console.warn(JSON.stringify({ event: "momentum_live_store_publish_failed", mode: enabled ? "firestore" : "memory", message: String(error?.message ?? error).slice(0, 300) }));
-        return false;
+        return failed("momentum_live_store_publish_failed", error);
+      }
+    },
+    /** Takes a replaced draft out of the view. Never throws, for the same reason as publish. */
+    async retire(lotId) {
+      try {
+        await (await getBackend()).retireLot(lotId);
+        return true;
+      } catch (error) {
+        return failed("momentum_live_store_retire_failed", error);
       }
     },
     /** Calls listener with { lots, events } now and after every change. Returns an unsubscribe function. */

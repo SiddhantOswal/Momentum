@@ -91,7 +91,7 @@ async function registerRevision({ lotId: requestedLotId, identity, conditions, p
 }
 
 /** Makes the revision CURRENT once its draft is stored, or marks it FAILED when planning failed. */
-async function finishRevision({ result, lot, identity, conditions, lotRevisions, signal }) {
+async function finishRevision({ result, lot, identity, conditions, lotRevisions, liveStore, signal }) {
   const { store } = lotRevisions;
   const { lotId, registered } = lot;
   const done = (revision) => ({
@@ -116,6 +116,7 @@ async function finishRevision({ result, lot, identity, conditions, lotRevisions,
       }),
     });
     if (!made.ok) return lotFailure(409, "REVISION_CONFLICT", "The lot changed while this draft was being prepared. Plan the lot again.");
+    if (made.replacedJobId) await liveStore.retire(made.replacedJobId);
     return done(made.revision);
   } catch (error) {
     return lotStoreFailure(error);
@@ -344,9 +345,10 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
     signal,
   });
   const submissionResult = lot
-    ? await finishRevision({ result: planned, lot, identity: scopedIdentity, conditions: recorded, lotRevisions, signal })
+    ? await finishRevision({ result: planned, lot, identity: scopedIdentity, conditions: recorded, lotRevisions, liveStore, signal })
     : planned;
-  if (submissionResult.ok && submissionResult.jobSheet) {
+  // A replayed request can return a job that was approved or replaced since; only a waiting draft is listed.
+  if (submissionResult.ok && submissionResult.jobSheet?.status === "DRAFT" && submissionResult.revision?.status !== "SUPERSEDED") {
     const sheet = submissionResult.jobSheet;
     await liveStore.publish({
       lot: liveLot(sheet, "planned"),

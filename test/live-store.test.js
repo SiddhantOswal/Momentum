@@ -88,6 +88,10 @@ test("account feeds read and write under the verified account scope", async () =
       doc: (id) => ({
         collection: (name) => collectionAt(`${path}/${id}/${name}`),
         set: async (data) => rows.set(id, data),
+        update: async (data) => {
+          if (!rows.has(id)) throw Object.assign(new Error("No document to update."), { code: 5 });
+          rows.set(id, { ...rows.get(id), ...data });
+        },
       }),
       add: async (data) => rows.set(rows.size, data),
       orderBy: () => ({
@@ -116,4 +120,30 @@ test("account feeds read and write under the verified account scope", async () =
   const reopened = await read(createLiveStore({ ...options, ownerId }));
   assert.equal(reopened.lots[0].lotId, lot.lotId);
   assert.equal(reopened.events[0].type, "order.read");
+});
+
+test("a retired lot leaves the account's feed in Firestore and a missing one is left missing", async () => {
+  const rows = new Map();
+  const collection = (name) => ({
+    doc: (id) => ({
+      set: async (data) => rows.set(`${name}/${id}`, data),
+      update: async (data) => {
+        if (!rows.has(`${name}/${id}`)) throw Object.assign(new Error("No document to update."), { code: 5 });
+        rows.set(`${name}/${id}`, { ...rows.get(`${name}/${id}`), ...data });
+      },
+    }),
+    add: async () => {},
+    orderBy: () => ({ limit: () => ({ onSnapshot: (listener) => {
+      listener({ docs: [...rows.entries()].filter(([key]) => key.startsWith(`${name}/`)).map(([, data]) => ({ data: () => data })) });
+      return () => {};
+    } }) }),
+  });
+  const store = createLiveStore({ enabled: true, now: fixedNow, firestore: async () => ({ collection }) });
+  await store.publish({ lot });
+  assert.equal(await store.retire(lot.lotId), true);
+  assert.equal(await store.retire("JOB-MISSING"), true);
+  assert.deepEqual([...rows.keys()], [`lots/${lot.lotId}`]);
+  let view;
+  (await store.watch((snapshot) => { view = snapshot; }))();
+  assert.deepEqual(view.lots, []);
 });
