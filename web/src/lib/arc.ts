@@ -350,6 +350,7 @@ const WORDS: Record<string, string> = {
   VERTEX_EMPTY_RESPONSE: VERTEX_UNUSABLE,
   VERTEX_OUTPUT_TRUNCATED: VERTEX_UNUSABLE,
   GEMINI_SAFETY_BLOCKED: "Gemini blocked this message, so Arc did not act on it. Rephrase it, or use the buttons.",
+  GEMINI_RESPONSE_BLOCKED: "Gemini withheld its answer, so Arc did not act on it. Rephrase it, or use the buttons.",
   // 05 section 6 wrote "within 60 s", but a turn may run 120 s (config/arc.json requestTimeoutMs), so no figure is shown.
   REQUEST_TIMEOUT: "This step did not finish in time. Your confirmed inputs are kept. Try again.",
   BIGQUERY_UNAVAILABLE: "The data could not be read. Try again.",

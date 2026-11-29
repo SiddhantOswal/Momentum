@@ -1,4 +1,5 @@
 import { isApprovedSyntheticPurchaseOrder } from "../synthetic-po-allowlist.js";
+import { safeReasonCode } from "./model-call-failure.js";
 import {
   OrderExtractionInputSchema,
   OrderOperatorFieldsSchema,
@@ -91,15 +92,10 @@ function unavailable(stage, reasonCode = "INTEGRATION_ERROR") {
     ok: false,
     error: {
       code: "SERVICE_UNAVAILABLE",
+      reasonCode,
       message: `Purchase-order ${stage} failed (${reasonCode}); no extraction result was accepted.`,
     },
   };
-}
-
-function safeReasonCode(error) {
-  return typeof error?.code === "string" && /^[A-Z0-9_]{1,64}$/.test(error.code)
-    ? error.code
-    : "INTEGRATION_ERROR";
 }
 
 function safeErrorType(error) {
@@ -396,9 +392,11 @@ export function createPdfOrderExtractionService({ storage, gemini, itemCatalog, 
           : { validationIssues: safeValidationIssues(error) }),
         ...(cleanupFailure ? { cleanupFailure } : {}),
       }));
-      return cleanupFailure
-        ? unavailable("temporary document cleanup", cleanupFailure)
-        : geminiUsageFailure(error) ?? unavailable(stage, safeReasonCode(error));
+      if (!cleanupFailure) return geminiUsageFailure(error) ?? unavailable(stage, safeReasonCode(error));
+      const failed = unavailable("temporary document cleanup", cleanupFailure);
+      // Arc words the step from the reason code, and a Gemini failure stays the cause.
+      if (error instanceof VertexGeminiError) failed.error.reasonCode = safeReasonCode(error);
+      return failed;
     }
   };
 }

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { logModelCallFailure } from "./model-call-failure.js";
 import { z } from "zod";
 import { identifyPurchaseOrderMimeType } from "../purchase-order-file.js";
 import { geminiUsageFailure } from "../daily-gemini-call-cap.js";
@@ -9,7 +10,7 @@ const Label = z.enum(["WARP", "DELAM", "STRENGTH", "PRINT", "CRACK", "NONE"]);
 const Result = z.object({ label: Label }).strict();
 const responseSchema = { type: "OBJECT", properties: { label: { type: "STRING", enum: Label.options } }, required: ["label"] };
 const prompt = arcModelSettings.taskPrompt("photo", "classification");
-const unavailable = () => ({ ok: false, error: { code: "SERVICE_UNAVAILABLE", message: "Approved-photo classification could not be verified. No result has been substituted." } });
+const unavailable = (reasonCode) => ({ ok: false, error: { code: "SERVICE_UNAVAILABLE", ...(reasonCode ? { reasonCode } : {}), message: "Approved-photo classification could not be verified. No result has been substituted." } });
 
 export function createApprovedPhotoService({ storage, gemini, inventory, model, now = () => new Date() } = {}) {
   if (!storage?.getMetadata || !storage?.download || !gemini?.generateJson || inventory?.bucket !== "prepagent-hack-data" ||
@@ -41,7 +42,7 @@ export function createApprovedPhotoService({ storage, gemini, inventory, model, 
           ...(modelUsage ? {modelUsage} : {}),generation:arcModelSettings.generation("photo") };
       } catch(error) {
         if (error?.name==="AbortError") throw error;
-        return geminiUsageFailure(error) ?? unavailable();
+        return geminiUsageFailure(error) ?? unavailable(logModelCallFailure("approved_photo_failed", error, { photoId: photo.id }));
       }
     },
   });
