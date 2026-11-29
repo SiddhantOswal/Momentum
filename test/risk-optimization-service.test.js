@@ -345,7 +345,7 @@ test("optimization accepts a valid BEST result with zero changes", () => {
   assert.equal(result.savings.kg, 0);
   assert.equal(result.savings.inr, 0);
   assert.equal(result.savings.percent, 0);
-  assert.equal(result.note, "Your plan is already the best option we found");
+  assert.equal(result.note, "Your plan is already the best option we found.");
 });
 
 test("PKBX0041 rows recorded live before ARC-ML-03 replay under the all-five setting they were recorded with", async () => {

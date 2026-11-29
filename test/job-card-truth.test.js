@@ -65,7 +65,7 @@ test("symbols with a plain form are written in it, with no warning", async () =>
   sheet.explanation = "Cost \u20b9360 for a non\u2011stick roll at 165\u202f\u00b0C.";
   const text = pdfText(await renderJobSheetPdf(sheet));
   assert.match(text, /Cost INR 360 for a non-stick roll at 165 °C\./);
-  assert.doesNotMatch(text, /could not be printed/);
+  assert.doesNotMatch(text, /could not print/);
 });
 
 test("a card says when a character could not be printed", async () => {
@@ -74,5 +74,21 @@ test("a card says when a character could not be printed", async () => {
   const text = pdfText(await renderJobSheetPdf(sheet));
   assert.match(text, /\?-Mill/);
   assert.match(text, /A question mark stands for a character this card could not print\./);
-  assert.doesNotMatch(pdfText(await renderJobSheetPdf(jobSheetFixture)), /could not be printed|could not print/);
+  assert.doesNotMatch(pdfText(await renderJobSheetPdf(jobSheetFixture)), /could not print/);
+});
+
+test("a raised or circled number is not flattened into a different number", async () => {
+  const sheet = structuredClone(jobSheetFixture);
+  sheet.explanation = "Output of 10\u2074 boxes at step \u2460.";
+  const text = pdfText(await renderJobSheetPdf(sheet));
+  assert.match(text, /Output of 10\? boxes at step \?\./);
+  assert.match(text, /could not print/);
+});
+
+test("an ideograph outside the bundled font is reported, not left blank", async () => {
+  const sheet = structuredClone(jobSheetFixture);
+  sheet.order.paperSupplier = "SUP-\u{20000}";
+  const text = pdfText(await renderJobSheetPdf(sheet));
+  assert.match(text, /SUP-\?/);
+  assert.match(text, /could not print/);
 });

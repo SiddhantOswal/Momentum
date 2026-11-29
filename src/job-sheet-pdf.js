@@ -281,6 +281,8 @@ function formatLeverChangeValue(lever, value) {
 // A character no font draws, in its plain or compatibility form (a narrow space becomes a space).
 function plainForm(character, locale) {
   if (Object.hasOwn(PLAIN_FORMS, character)) return PLAIN_FORMS[character];
+  // The compatibility form of a raised or circled number reads as a different number.
+  if (/\p{No}/u.test(character)) return undefined;
   const compatible = character.normalize("NFKC");
   return [...compatible].every((part) => scriptForCharacter(part, locale) === "Helvetica") ? compatible : undefined;
 }
@@ -297,8 +299,15 @@ function textRuns(text, locale, configuredFonts) {
       character = plain ?? "?";
       script = "Helvetica";
     }
-    // Shared ideographs on a card in another language use the bundled Chinese font.
-    if (script === "cjk" && !configuredFonts.cjk) script = "chinese";
+    // Shared ideographs on a card in another language use the bundled Chinese font, which has none beyond U+1FFFF.
+    if (script === "cjk" && !configuredFonts.cjk) {
+      if (character.codePointAt(0) < 0x20000) script = "chinese";
+      else {
+        unprintable = true;
+        character = "?";
+        script = "Helvetica";
+      }
+    }
     let fontName = "Helvetica";
     if (script !== "Helvetica") {
       const fontPath = configuredFonts[script];
