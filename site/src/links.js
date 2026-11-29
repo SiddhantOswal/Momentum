@@ -1,14 +1,13 @@
 // Every outbound link lives here. Leave a value empty and the page degrades cleanly:
 // buttons fall back to their on-page target, footer text links render as plain, dimmed text.
-// The demo video, blog and team profile URLs stay empty until the founders supply them.
 export const LINKS = {
   app: '/login',     // "Open Momentum": the sign-in page, which hands over to the dashboard
   dashboard: '/app/', // where people land after signing in
   demoVideo: '',
-  blog: '',
+  blog: 'https://medium.com/@oswalsiddhant2001/we-own-a-factory-so-we-started-building-its-intelligence-e78de371b210',
   team: [
-    { name: 'Siddhant Oswal', linkedin: '', x: '' },
-    { name: 'Om Jain', linkedin: '', x: '' },
+    { name: 'Siddhant Oswal', linkedin: 'https://www.linkedin.com/in/siddhant-oswal/', x: 'https://x.com/Siddhos' },
+    { name: 'Om Jain', linkedin: 'https://www.linkedin.com/in/omjain23/', x: 'https://x.com/omjain23' },
   ],
 };
 
