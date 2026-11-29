@@ -12,6 +12,7 @@ import { createHackathonDemoAuthenticator } from "../src/hackathon-demo-auth.js"
 import { createJobCoordinator } from "../src/job-coordinator.js";
 import { createPersistableJobCreator } from "../src/job-draft-persistence.js";
 import { renderJobSheetPdf } from "../src/job-sheet-pdf.js";
+import { revisionFingerprint } from "../src/revision-fingerprint.js";
 import { JobSheetSchema } from "../src/schemas.js";
 import { createTraceRegistry } from "../src/trace-registry.js";
 import { createConfiguredServicePorts } from "../src/service-ports.js";
@@ -284,6 +285,12 @@ test("a retried plan sends the sources its revision was registered with", async 
   const retried = await plan(NOW + 2 * 60 * 60 * 1000, false);
   assert.equal(retried.ok, true, JSON.stringify(retried.error));
   assert.deepEqual(sent, ["public_weather_record", "public_weather_record"]);
+  const [name] = [...firestore.docs.keys()].filter((key) => key.includes("/lot_revisions/"));
+  const stored = fromFirestoreFields(firestore.docs.get(name).fields);
+  assert.equal(stored.revisionFingerprint, revisionFingerprint({
+    jobSheet: { ...structuredClone(jobSheetFixture), jobId: stored.jobId }, lotId: stored.lotId, number: stored.number,
+    requestFingerprint: stored.requestFingerprint, conditions: stored.conditions,
+  }), "the fingerprint covers the conditions the lot holds");
 });
 
 test("a source that cannot be read leaves the value as the operator's", async () => {
@@ -312,4 +319,22 @@ test("weather readings are stored where lot records are enabled", () => {
   assert.equal(typeof configured({ USTAAD_ENABLE_LOT_REVISIONS: "true" }).weatherObservations?.create, "function");
   assert.equal(configured({}).weatherObservations, undefined);
   assert.equal(typeof configured({}).weatherProvider, "function");
+});
+
+test("the configured weather provider writes each reading it fetches", async () => {
+  const written = [];
+  const ports = createConfiguredServicePorts({
+    env: { PROJECT_ID: "prepagent-hack", WEATHER_API_KEY: "test-key", USTAAD_ENABLE_LOT_REVISIONS: "true" },
+    tokenProvider: async () => "token",
+    fetchImpl: async (url, options = {}) => {
+      if (String(url).startsWith("https://weather.")) {
+        return Response.json({ currentTime: OBSERVED_AT, relativeHumidity: 64, temperature: { degrees: 26, unit: "CELSIUS" } });
+      }
+      written.push(`${options.method} ${new URL(url).pathname}`);
+      return Response.json({ error: { status: "UNAVAILABLE" } }, { status: 503 });
+    },
+  });
+  assert.equal((await ports.weatherProvider()).ok, true);
+  assert.equal(written.length, 1);
+  assert.match(written[0], /^POST .*\/weather_observations$/);
 });

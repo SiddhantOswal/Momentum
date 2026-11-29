@@ -23,6 +23,7 @@ Added 2026-11-29. These tickets close faults found in end-to-end testing of the 
 - Depends on: ARC-QA-02. Owner: backend engineer, frontend engineer. Design: ADR-0013.
 - Test plan: `test/job-card-truth.test.js`, `test/condition-provenance.test.js`, `test/order-line-difference.test.js`, the New Lot and Arc browser specs, then approved cards for typed, example, weather and stored-reading values on the test service (the month typical value cannot be produced from the screens).
 - Rollback: the previous release cannot open jobs that carry the new fields (ADR-0013).
+- Known limit: an ideograph below U+20000 that the bundled Chinese font does not hold (for example U+FA6E) leaves a gap on the card without a note.
 - Open: an example note beside the pre-filled moisture on the Arc conditions screen needs a founder decision, because screens carry no source captions (ARC-M6-23).
 
 ### Related tickets, written in full when they start
