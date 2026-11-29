@@ -6,9 +6,12 @@ import { z } from "zod";
 import { geminiUsageFailure } from "../daily-gemini-call-cap.js";
 import { arcModelSettings } from "../arc-model-settings.js";
 import { logModelCallFailure } from "./model-call-failure.js";
+import { identifyPhotoMimeType } from "../photo-sanitize.js";
 
 export const DIAGNOSIS_LABELS = ["WARP", "DELAM", "STRENGTH", "PRINT", "CRACK", "NONE"];
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
+
+export { identifyPhotoMimeType };
 
 const DiagnosisSchema = z.object({
   isCorrugatedBoard: z.boolean(),
@@ -31,15 +34,6 @@ const responseSchema = {
 };
 
 const prompt = arcModelSettings.taskPrompt("photo", "diagnosis");
-
-/** Recognises JPEG, PNG and WebP by their first bytes; anything else is refused. */
-export function identifyPhotoMimeType(bytes) {
-  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 12) return undefined;
-  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
-  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "image/png";
-  if (String.fromCharCode(...bytes.subarray(0, 4)) === "RIFF" && String.fromCharCode(...bytes.subarray(8, 12)) === "WEBP") return "image/webp";
-  return undefined;
-}
 
 const unavailable = (reasonCode) => ({ ok: false, error: { code: "SERVICE_UNAVAILABLE", ...(reasonCode ? { reasonCode } : {}), message: "The photo could not be diagnosed right now. Nothing was substituted; please try again." } });
 
