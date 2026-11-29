@@ -3,8 +3,8 @@ import { send } from "../../lib/session";
 
 export type Label = Defect | "NONE";
 
-/** `GET /evidence/approved-photos`: IDs and labels only; the image bytes stay on the server. */
-export type ApprovedPhotos = { photos: { id: string; label: string }[]; provenance?: string };
+/** `GET /evidence/approved-photos`: each photo's ID, number and image route. */
+export type ApprovedPhotos = { photos: { id: string; label: string; imageUrl: string }[]; provenance?: string };
 
 /** `POST /evidence/classify-photo`: one label for one approved photo. */
 export type Classification = { source: string; photoId: string; label: Label; model?: string; classifiedAt?: string };

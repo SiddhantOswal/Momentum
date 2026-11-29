@@ -27,7 +27,11 @@ const JOB = { ok: true, jobSheet: {
 const STATUS = { ok: true, modelUse: { PRINT: 'optimizer', CRACK: 'advisory' }, modelAcceptance: { status: 'accepted', requiredR2: { PRINT: 0.6 }, models: [
   { defect: 'PRINT', r2: 0.6404, sampleCount: 219 }, { defect: 'CRACK', r2: 0.1081, sampleCount: 219 },
 ] } };
-const PHOTOS = { ok: true, photos: Array.from({ length: 10 }, (_, i) => ({ id: `photo-${String(i + 1).padStart(2, '0')}`, label: `Approved photo ${i + 1}` })) };
+const PHOTO_IDS = Array.from({ length: 10 }, (_, i) => `photo-${String(i + 1).padStart(2, '0')}`);
+const imagePath = id => `/evidence/approved-photos/${id}/image`;
+const PHOTOS = { ok: true, photos: PHOTO_IDS.map((id, i) => ({ id, label: `Approved photo ${i + 1}`, imageUrl: imagePath(id) })) };
+// A drawn stand-in for each photo, a different width each so a test can tell which one is on screen.
+const standIn = i => ({ status: 200, contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" width="${101 + i}" height="80"><rect width="100%" height="100%" fill="#888"/></svg>` });
 
 // Answers every backend call so this file never reaches the per-IP limit or a real service.
 // `overrides` maps a path to a response (or a function of the route); every request is recorded.
@@ -40,6 +44,7 @@ async function mockBackend(page, overrides = {}) {
     '/api/lots': json(200, { ok: true, mode: 'memory', lots: [OLDER, FLOOR_LOT], events: [] }),
     '/jobs/JOB-TEST-1': json(200, JOB),
     '/evidence/approved-photos': json(200, PHOTOS),
+    ...Object.fromEntries(PHOTO_IDS.map((id, i) => [imagePath(id), standIn(i)])),
     '/conditions/weather': json(200, { ok: true, source: 'google-maps-weather', ambientRhPct: 52, ambientTempC: 22, observedAt: '2026-11-25T04:30:00Z', location: 'Pune' }),
     ...overrides,
   };
@@ -136,8 +141,10 @@ for (const theme of ['dark', 'light']) {
     const thumbs = page.getByRole('group', { name: 'Approved photos' }).getByRole('button');
     await expect(thumbs).toHaveCount(10);
     await expect(thumbs.first()).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('img', { name: /^Example side view of a corrugated board cross-section, not the selected approved photo$/ })).toBeVisible();
-    await expect(page.getByText('Example image, not the approved photo')).toHaveCount(0);
+    await expect(page.getByRole('img', { name: 'Approved photo 1', exact: true })).toHaveAttribute('src', imagePath('photo-01'));
+    await expect(page.locator('main img[src*="example"]')).toHaveCount(0);
+    await expect(thumbs.locator('img')).toHaveCount(10);
+    await expect.poll(() => thumbs.locator('img').evaluateAll(images => new Set(images.map(image => image.naturalWidth)).size)).toBe(10);
 
     const diagnosis = page.locator('section', { has: page.getByRole('heading', { name: 'Diagnosis' }) });
     await expect(diagnosis.getByText('Not run yet')).toBeVisible();
@@ -243,6 +250,32 @@ test('Model watch never prints a missing sample count', async ({ page }) => {
   await open(page, '#/explorer');
   await expect(page.getByText('0.64 on modeled lots', { exact: true })).toBeVisible();
   await expect(page.locator('main')).not.toContainText('null');
+});
+
+test('each approved photo is shown as itself when chosen', async ({ page }) => {
+  await mockBackend(page);
+  await open(page, '#/photo');
+  for (const [index, id] of PHOTO_IDS.entries()) {
+    await page.getByRole('button', { name: `Approved photo ${index + 1}`, exact: true }).click();
+    const shown = page.getByRole('img', { name: `Approved photo ${index + 1}`, exact: true });
+    await expect(shown).toHaveAttribute('src', imagePath(id));
+    await expect.poll(() => shown.evaluate(image => image.naturalWidth)).toBe(101 + index);
+  }
+});
+
+test('a photo the server will not serve is not shown, and can be asked for again', async ({ page }) => {
+  let serve = false;
+  await mockBackend(page, { [imagePath('photo-01')]: route => route.fulfill(serve ? standIn(0) : json(503, { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'The photo could not be shown.' } })) });
+  await open(page, '#/photo');
+  await expect(page.getByRole('alert')).toHaveText('This photo could not be shown.');
+  await expect(page.getByRole('img', { name: 'Approved photo 1', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Approved photo 2', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'Approved photo 2', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Approved photo 1', exact: true }).click();
+  serve = true;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('img', { name: 'Approved photo 1', exact: true })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('an approved photo result shows the label from the response and no source chips', async ({ page }) => {

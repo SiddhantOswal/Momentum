@@ -475,7 +475,7 @@ export type LotRecord = {
   };
 };
 
-export type ApprovedPhoto = { id: string; label: string };
+export type ApprovedPhoto = { id: string; label: string; imageUrl: string };
 export type SettingsSummary = {
   lots: number; avgRatePct: number; sfSpeedMpm: number; rollTempC: number; gumApplication: string;
   gumViscositySec: number; pastingPressure: string; dryingHours: number; printSpeedSpm: number;
