@@ -57,7 +57,7 @@ export type FlowSources = {
   trace: TraceEvent[] | null;
   /** Set when a source could not be read, so the page can say which. */
   failure?: string;
-  /** The listed lots are all other sessions' own, so this reader has no lot to show. */
+  /** None of the newest listed lots can be read by this session. */
   othersOnly?: boolean;
 };
 
@@ -198,7 +198,7 @@ export function deriveFlow(sources: FlowSources): FlowView {
       : sources.lot
         ? "This lot has no stored job yet, so no step can be shown."
         : sources.othersOnly
-          ? "No lot of yours yet. Plan a lot in New Lot to see its steps."
+          ? "None of the newest lots is yours. Plan a lot in New Lot to see its steps."
           : "No lot has been planned yet. Steps show here once a lot has a stored job."),
   };
 }

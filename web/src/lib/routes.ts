@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 export type NavKey = "home" | "new-lot" | "explorer" | "prep-flow" | "insights" | "photo" | "planning" | "settings";
 
@@ -32,6 +32,14 @@ export const approvalHref = (jobId?: string) =>
 
 /** A value from the query after the route, as in "#/new-lot/approve?job=X". */
 export const hashParam = (name: string) => new URLSearchParams(location.hash.split("?")[1]).get(name);
+
+const onHashChange = (listener: () => void) => {
+  addEventListener("hashchange", listener);
+  return () => removeEventListener("hashchange", listener);
+};
+
+/** hashParam that follows a change of the query alone, which does not change the route. */
+export const useHashParam = (name: string) => useSyncExternalStore(onHashChange, () => hashParam(name));
 
 // "#/new-lot" alone opens the first step; anything unknown falls back to Home. A query after the
 // path ("#/operator?job=X") belongs to the page, so it is not part of the route.

@@ -222,7 +222,7 @@ test('Prep Flow reads at most five jobs when the newest lots belong to other ses
     '/jobs/*': json(403, { ok: false, error: { code: 'DEMO_SCOPE_REQUIRED', message: 'x' } }),
   });
   await open(page, '/app/#/prep-flow');
-  await expect(page.getByText('No lot of yours yet.')).toBeVisible();
+  await expect(page.getByText('None of the newest lots is yours.')).toBeVisible();
   expect(requests.filter((request) => new URL(request.url).pathname.startsWith('/jobs/'))).toHaveLength(5);
 });
 
@@ -434,7 +434,7 @@ test('Prep Flow skips lots from other demo sessions and shows this session\'s ne
   });
   await open(page, '/app/#/prep-flow');
   expect(await stepStates(page)).toEqual(['done', 'done', 'done', 'done', 'done', 'done', 'now', 'idle', 'idle']);
-  await expect(page.locator('li[data-step="8"] a')).toHaveAttribute('href', `#/new-lot/approve?job=${JOB_ID}`);
+  for (const step of [7, 8, 9]) await expect(page.locator(`li[data-step="${step}"] a`)).toHaveAttribute('href', `#/new-lot/approve?job=${JOB_ID}`);
 });
 
 test('when every listed lot belongs to another session, Prep Flow says so and shows no step done', async ({ page }) => {
@@ -443,7 +443,7 @@ test('when every listed lot belongs to another session, Prep Flow says so and sh
     [`/jobs/${OTHER}`]: DEMO_SCOPE,
   });
   await open(page, '/app/#/prep-flow');
-  await expect(page.getByText('No lot of yours yet.')).toBeVisible();
+  await expect(page.getByText('None of the newest lots is yours.')).toBeVisible();
   expect(await stepStates(page)).toEqual(Array(9).fill('idle'));
   await expect(page.locator('main')).not.toContainText('Not connected');
 });

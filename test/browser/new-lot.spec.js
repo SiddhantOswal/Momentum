@@ -365,6 +365,35 @@ test('a replaced card opened by its ID cannot be approved', async ({ page }) => 
   await expect(page.getByRole('button', { name: /Approve/ })).toHaveCount(0);
 });
 
+test('the approval page follows a change of card in the address and returns to the lot in this tab', async ({ page }) => {
+  await mockBackend(page);
+  await openStep(page, `#/new-lot/approve?job=${JOB_ID}`, OTHER_LOT());
+  await expect(page.getByRole('heading', { name: 'Job card, PKBX0041, Rev 1' })).toBeVisible();
+  await page.evaluate(() => { location.hash = '#/new-lot/approve'; });
+  await expect(page.getByRole('heading', { name: 'No draft yet' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Job card, PKBX0041, Rev 1' })).toBeVisible();
+});
+
+test('a card opened by its ID that the guard refuses as replaced cannot be approved again', async ({ page }) => {
+  await mockBackend(page, { 'POST /jobs/:job/approve': json(409, { ok: false, error: { code: 'REVISION_SUPERSEDED', message: 'Replaced.' } }) });
+  await openStep(page, `#/new-lot/approve?job=${JOB_ID}`, OTHER_LOT());
+  await page.getByLabel('I reviewed the settings and limits on this card.').check();
+  await page.getByRole('button', { name: 'Approve Rev 1' }).click();
+  await expect(page.getByRole('heading', { name: 'This draft was replaced' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Approve/ })).toHaveCount(0);
+});
+
+test('a lot approved elsewhere is replaced by a new one when a sample starts', async ({ page }) => {
+  const approved = { ...SHEET, status: 'APPROVED', approvedAt: '2026-11-25T09:00:00Z', cardUri: 'gs://prepagent-hack-data/jobcards/test.pdf' };
+  await mockBackend(page, { 'GET /jobs/:job': json(200, { ok: true, jobSheet: approved, revision: { ...REVISION, status: 'APPROVED' } }) });
+  await openStep(page, '#/new-lot/approve', filled());
+  await expect(page.getByRole('link', { name: 'Open the job card PDF' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
+  await page.locator('main').getByRole('link', { name: 'Try a sample order' }).last().click();
+  await expect(page.getByRole('group', { name: 'Lot' })).toContainText('No order read');
+});
+
 for (const [name, state, item] of [
   ['an approved lot', () => filled({ approved: { jobSheet: { ...SHEET, status: 'APPROVED' }, revision: REVISION } }), 'No order read'],
   ['a lot still in progress', OTHER_LOT, 'PKBX0089'],

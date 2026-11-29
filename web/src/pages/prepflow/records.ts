@@ -1,3 +1,4 @@
+import { hashParam } from "../../lib/routes";
 import { getJson, type Defect, type Result } from "../../lib/api";
 import type { LeverKey, Levers } from "../../lib/session";
 
@@ -114,6 +115,5 @@ export async function readTrace(runId: string, signal: AbortSignal): Promise<Res
 export function pageParam(name: string): string | null {
   const fromSearch = new URLSearchParams(location.search).get(name);
   if (fromSearch) return fromSearch;
-  const hashQuery = location.hash.split("?")[1];
-  return hashQuery ? new URLSearchParams(hashQuery).get(name) : null;
+  return hashParam(name);
 }

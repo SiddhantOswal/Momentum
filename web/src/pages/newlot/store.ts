@@ -59,7 +59,7 @@ export type LotState = {
 const blankConditions = (): ConditionValues => ({ ambientRhPct: "", paperMoisturePct: "", ambientTempC: "", runDate: "", shift: "" });
 const blankLevers = () => Object.fromEntries(LEVERS.map((lever) => [lever.key, ""])) as Record<LeverKey, string>;
 
-export const emptyLot = (): LotState => ({
+const emptyLot = (): LotState => ({
   context: { orderId: "", paperType: "", paperSupplier: "" },
   itemCode: "", quantity: "", checks: [false, false, false], orderConfirmed: false,
   conditions: blankConditions(), sources: {}, levers: blankLevers(),
@@ -93,9 +93,12 @@ export function clearLocalLot() {
 
 export function getLot() { return state; }
 
-/** A sample started after an approval is a new lot. A lot still in progress is kept. */
-export function startSampleLot() {
-  if (state.approved) clearLocalLot();
+/**
+ * A sample started after an approval is a new lot. A lot still in progress is kept, and so is
+ * this tab's lot when the link opens elsewhere.
+ */
+export function startSampleLot(click: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }) {
+  if (state.approved && !click.metaKey && !click.ctrlKey && !click.shiftKey) clearLocalLot();
 }
 
 /** A stored card as the approval page reads it, without touching the lot in progress in this tab. */
