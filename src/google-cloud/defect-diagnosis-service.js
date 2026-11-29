@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { geminiUsageFailure } from "../daily-gemini-call-cap.js";
 import { arcModelSettings } from "../arc-model-settings.js";
+import { logModelCallFailure } from "./model-call-failure.js";
 
 export const DIAGNOSIS_LABELS = ["WARP", "DELAM", "STRENGTH", "PRINT", "CRACK", "NONE"];
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
@@ -40,7 +41,7 @@ export function identifyPhotoMimeType(bytes) {
   return undefined;
 }
 
-const unavailable = () => ({ ok: false, error: { code: "SERVICE_UNAVAILABLE", message: "The photo could not be diagnosed right now. Nothing was substituted; please try again." } });
+const unavailable = (reasonCode) => ({ ok: false, error: { code: "SERVICE_UNAVAILABLE", ...(reasonCode ? { reasonCode } : {}), message: "The photo could not be diagnosed right now. Nothing was substituted; please try again." } });
 
 export function createDefectDiagnosisService({ storage, gemini, bucket, model, now = () => new Date(), id = randomUUID } = {}) {
   if (!storage?.upload || !gemini?.generateJson || typeof bucket !== "string" || !bucket) {
@@ -80,7 +81,7 @@ export function createDefectDiagnosisService({ storage, gemini, bucket, model, n
         };
       } catch (error) {
         if (error?.name === "AbortError") throw error;
-        return geminiUsageFailure(error) ?? unavailable();
+        return geminiUsageFailure(error) ?? unavailable(logModelCallFailure("defect_diagnosis_failed", error));
       }
     },
   });
