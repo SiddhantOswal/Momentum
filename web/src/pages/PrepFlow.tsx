@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { ButtonLink, Card, Icon, IdleMark, NotConnected, PageHeader } from "../components/m";
 import { DEFECTS, formatNumber } from "../lib/api";
-import { href, type RouteId } from "../lib/routes";
+import { approvalHref, href, type RouteId } from "../lib/routes";
 import { useNotificationHistory } from "../components/Notifications";
 import { deriveFlow, EDGES, edgeTone, STEPS, ZONES, type FlowSources, type FlowView, type StepState, type ZoneStatus } from "./prepflow/flow";
 import { findReadableJob, pageParam, readJob, readLotHead, readLots, readTrace, type LotHead } from "./prepflow/records";
@@ -50,7 +50,7 @@ function useFlowSources(): { loading: boolean; sources: FlowSources } {
         else {
           const found = await findReadableJob(lots.data.lots, signal);
           if (found.ok) Object.assign(sources, { lot: found.lot, job: found.job });
-          else if (found.reason === "other-sessions") sources.failure = "The newest lots belong to other sessions. Plan a lot in New Lot to see its steps.";
+          else if (found.reason === "other-sessions") sources.othersOnly = true;
           else if (found.reason === "failed") sources.failure = JOB_FAILURES[found.status ?? 0] ?? "The stored job could not be read, so no step can be shown.";
         }
       }
@@ -107,6 +107,9 @@ const STEP_ROUTES: RouteId[] = [
   "new-lot/settings", "new-lot/approve", "new-lot/approve", "new-lot/approve",
 ];
 
+// The approval steps open this lot's card; the earlier steps open the lot in progress.
+const stepHref = (route: RouteId, jobId?: string) => (route === "new-lot/approve" ? approvalHref(jobId) : href(route));
+
 function operatorCard(jobId: string) {
   return `?job=${encodeURIComponent(jobId)}${href("operator")}`;
 }
@@ -128,7 +131,7 @@ function FlowDrawing({ view }: { view: FlowView }) {
                   const { state, sub } = view.steps[step.n - 1];
                   const destination = step.n === 9 && view.kind === "approved" && view.jobId
                     ? operatorCard(view.jobId)
-                    : href(STEP_ROUTES[step.n - 1]);
+                    : stepHref(STEP_ROUTES[step.n - 1], view.jobId);
                   return (
                     <li key={step.n} className={`nd s${step.n} ${NODE_CLASS[state]}`.trim()} data-step={step.n} data-state={state}>
                       <div className="nr"><span>{step.n}</span><StateMark state={state} /></div>
@@ -292,7 +295,7 @@ function SidePanels({ view }: { view: FlowView }) {
     <>
       {detail("Selected: Review plan", "Recommended settings beside your plan.",
         [["Inputs", ["Entered plan and recommended plan", "Five modeled risks and how far to trust them", "Similar past lots"]], ["Output", ["Your decision: approve, or keep as draft"]]],
-        <ButtonLink href={href("new-lot/approve")} arrow>Open this step in New Lot</ButtonLink>)}
+        <ButtonLink href={approvalHref(view.jobId)} arrow>Open this step in New Lot</ButtonLink>)}
       {choices("What you are deciding", [
         changes === 0 ? "Does the plan make sense for today's floor?" : `Do the ${COUNT_WORDS[changes]} change${changes === 1 ? "" : "s"} make sense for today's floor?`,
         lowConfidence.length ? `Trust the models? ${lowConfidence.join(" and ")} ${lowConfidence.length === 1 ? "is" : "are"} low confidence.` : "Trust the models?",

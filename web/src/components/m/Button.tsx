@@ -16,6 +16,6 @@ export function Button({ variant, small, arrow, children, className, type = "but
 }
 
 /** The same look for navigation, such as moving to another page. */
-export function ButtonLink({ variant, small, arrow, children, href }: Common & { href: string }) {
-  return <a className={classes({ variant, small })} href={href}>{children}{arrow && <Icon name="arrow" />}</a>;
+export function ButtonLink({ variant, small, arrow, children, href, onClick }: Common & { href: string; onClick?: () => void }) {
+  return <a className={classes({ variant, small })} href={href} onClick={onClick}>{children}{arrow && <Icon name="arrow" />}</a>;
 }

@@ -26,6 +26,13 @@ Added 2026-11-29. These tickets close faults found in end-to-end testing of the 
 - Known limit: an ideograph below U+20000 that the bundled Chinese font does not hold (for example U+FA6E) leaves a gap on the card without a note.
 - Open: an example note beside the pre-filled moisture on the Arc conditions screen needs a founder decision, because screens carry no source captions (ARC-M6-23).
 
+### ARC-QA-04 The right record on every page (P0)
+- Goal: every page that names a lot shows that lot's stored record.
+- AC: "Open job card" on Home and the approval steps in Preparation Flow open the named stored card, with the same tick and revision check before approval, and leave a lot in progress in the tab unchanged; a replaced or unreadable card offers no approval; the live lot list holds only drafts that still wait and approved cards, so a draft replaced by a new plan or an edited condition leaves it and a replayed request does not list an approved or replaced job again; Preparation Flow shows "not started", not "not connected", when there is no lot to show; starting a sample after an approval opens a new lot and keeps one still in progress.
+- Depends on: ARC-QA-03. Owner: backend engineer, frontend engineer.
+- Operator's phone: with Google sign-in a job belongs to the account, so a second device signed in to the same account reads it and another account is refused (`test/user-session-auth.test.js`, `test/plan-lot-revisions.test.js`). Not yet proven on a live service with two devices.
+- Test plan: `test/live-feed-truth.test.js`, `test/live-store.test.js`, the New Lot, Home and Preparation Flow browser specs, then both journeys on the test service with two accounts.
+
 ### Related tickets, written in full when they start
 - ARC-QA-07 Arc answers and behaviour (P0): in-scope questions are answered consistently, and safety blocks use the wording J11 sets for each path.
 - ARC-QA-10 Limits and API rules (P2): paid queries, uploads and feedback are bounded, including contention between parallel budget reservations.

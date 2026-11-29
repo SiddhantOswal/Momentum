@@ -222,7 +222,7 @@ test('Prep Flow reads at most five jobs when the newest lots belong to other ses
     '/jobs/*': json(403, { ok: false, error: { code: 'DEMO_SCOPE_REQUIRED', message: 'x' } }),
   });
   await open(page, '/app/#/prep-flow');
-  await expect(page.getByText('The newest lots belong to other sessions.')).toBeVisible();
+  await expect(page.getByText('No lot of yours yet.')).toBeVisible();
   expect(requests.filter((request) => new URL(request.url).pathname.startsWith('/jobs/'))).toHaveLength(5);
 });
 
@@ -233,8 +233,15 @@ test('an approved job with no stored card leaves the job record not connected', 
   expect(states[8]).toBe('nc');
 });
 
+test('with no lots, the steps read as not started', async ({ page }) => {
+  await mockBackend(page, { '/api/lots': json(200, { ok: true, mode: 'memory', lots: [], events: [] }) });
+  await open(page, '/app/#/prep-flow');
+  await expect(page.getByText('No lot has been planned yet.')).toBeVisible();
+  expect(await stepStates(page)).toEqual(Array(9).fill('idle'));
+  await expect(page.locator('main')).not.toContainText('Not connected');
+});
+
 for (const [name, routes, message] of [
-  ['no lots', { '/api/lots': json(200, { ok: true, mode: 'memory', lots: [], events: [] }) }, 'No lot has been planned yet.'],
   ['the lot list failing', { '/api/lots': json(503, { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'x' } }) }, 'The lot list could not be read'],
   ['a lot whose job is not stored', { '/api/lots': json(200, { ok: true, mode: 'memory', lots: [liveLot('planned')], events: [] }) }, 'No stored job has this ID'],
 ]) {
@@ -427,6 +434,7 @@ test('Prep Flow skips lots from other demo sessions and shows this session\'s ne
   });
   await open(page, '/app/#/prep-flow');
   expect(await stepStates(page)).toEqual(['done', 'done', 'done', 'done', 'done', 'done', 'now', 'idle', 'idle']);
+  await expect(page.locator('li[data-step="8"] a')).toHaveAttribute('href', `#/new-lot/approve?job=${JOB_ID}`);
 });
 
 test('when every listed lot belongs to another session, Prep Flow says so and shows no step done', async ({ page }) => {
@@ -435,8 +443,9 @@ test('when every listed lot belongs to another session, Prep Flow says so and sh
     [`/jobs/${OTHER}`]: DEMO_SCOPE,
   });
   await open(page, '/app/#/prep-flow');
-  await expect(page.getByText('The newest lots belong to other sessions.')).toBeVisible();
-  expect(await stepStates(page)).toEqual(Array(9).fill('nc'));
+  await expect(page.getByText('No lot of yours yet.')).toBeVisible();
+  expect(await stepStates(page)).toEqual(Array(9).fill('idle'));
+  await expect(page.locator('main')).not.toContainText('Not connected');
 });
 
 test('the operator page skips approved cards from other demo sessions', async ({ page }) => {

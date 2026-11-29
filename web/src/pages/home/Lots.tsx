@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { Card, Icon, IdleMark, Table } from "../../components/m";
 import { formatNumber, type Result } from "../../lib/api";
 import { timeAgo, type LiveEvent, type LiveLot } from "../../lib/live";
-import { href } from "../../lib/routes";
+import { approvalHref, href } from "../../lib/routes";
+import { startSampleLot } from "../newlot/store";
 import { DEFECT_NAME, STATUS_VIEW, leverChange, leverLabel, sheetFor, type JobResponse } from "./data";
 
 const ReadyMark = () => (
@@ -83,14 +84,14 @@ export function JobCardSummary({ lot, job }: { lot?: LiveLot; job?: Result<JobRe
             </div>
             <div style={{ flex: 1, minHeight: 10 }} />
             <div style={{ fontSize: 14, color: "var(--mu)", marginBottom: 10 }}>Draft. A supervisor approves it.</div>
-            <a className="bt hm-open" href={href("new-lot/approve")}>Open job card<Icon name="arrow" /></a>
+            <a className="bt hm-open" href={approvalHref(lot.jobId)}>Open job card<Icon name="arrow" /></a>
           </>
         )
         : (
           <>
             <div style={{ fontSize: 15, color: "var(--mu)", marginTop: 14 }}>No draft is waiting for approval.</div>
             <div style={{ flex: 1, minHeight: 10 }} />
-            <a className="bt hm-open" href={href("new-lot/order")}>Try a sample order<Icon name="arrow" /></a>
+            <a className="bt hm-open" href={href("new-lot/order")} onClick={startSampleLot}>Try a sample order<Icon name="arrow" /></a>
           </>
         )}
     </section>

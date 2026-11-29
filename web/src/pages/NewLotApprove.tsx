@@ -4,7 +4,8 @@ import { call, type JobSheet, type PlanResult, type Revision } from "./newlot/ap
 import { cardPdfHref, readJob, REPLACED_MESSAGE } from "./newlot/actions";
 import { CardSettings, RouteOnCard, cardSummary } from "./newlot/card-view";
 import { IdsBar, NewLotPage, StatusIcon, StatusRow, Toasts, kg, useToasts } from "./newlot/parts";
-import { inputsChanged, markStale, updateLot, useLot, type LotState } from "./newlot/store";
+import { emptyLot, inputsChanged, lotFromRecord, markStale, updateLot, useLot, type LotState } from "./newlot/store";
+import { hashParam, href } from "../lib/routes";
 import { NewLotStale } from "./NewLotStale";
 
 type Stored = { jobSheet: JobSheet; revision?: Revision };
@@ -29,7 +30,11 @@ function useStoredDraft(jobId: string | undefined) {
   return { ...state, reload: load };
 }
 
-function ApproveView({ lot, plan }: { lot: LotState; plan: PlanResult }) {
+type Outcomes = { onApproved: (approved: NonNullable<LotState["approved"]>) => void; onStale: typeof markStale };
+
+const keepOnLot: Outcomes = { onApproved: (approved) => updateLot({ approved }), onStale: markStale };
+
+function ApproveView({ lot, plan, onApproved, onStale }: { lot: LotState; plan: PlanResult } & Outcomes) {
   const jobId = plan.jobSheet.jobId;
   const { loading, stored, error, reload } = useStoredDraft(jobId);
   const { toasts, show, dismiss } = useToasts();
@@ -41,8 +46,8 @@ function ApproveView({ lot, plan }: { lot: LotState; plan: PlanResult }) {
     const read = stored?.revision;
     if (read?.status === "CURRENT") show({ id: "saved", tone: "ok", title: "Draft saved", text: `Rev ${read.number} is stored and read back.` });
     // The draft can be replaced from elsewhere, such as an edit made through Arc.
-    if (read?.status === "SUPERSEDED") markStale({ jobId, number: read.number, message: REPLACED_MESSAGE });
-  }, [stored, show, jobId]);
+    if (read?.status === "SUPERSEDED") onStale({ jobId, number: read.number, message: REPLACED_MESSAGE });
+  }, [stored, show, jobId, onStale]);
 
   const approved = lot.approved?.jobSheet.jobId === jobId ? lot.approved : stored?.jobSheet.status === "APPROVED" ? stored : undefined;
   const sheet = approved?.jobSheet ?? stored?.jobSheet ?? plan.jobSheet;
@@ -64,12 +69,12 @@ function ApproveView({ lot, plan }: { lot: LotState; plan: PlanResult }) {
     });
     setBusy(false);
     if (result.ok) {
-      updateLot({ approved: { jobSheet: result.data.jobSheet, revision: result.data.revision } });
+      onApproved({ jobSheet: result.data.jobSheet, revision: result.data.revision });
       show({ id: "approved", tone: "ok", title: "Job card approved", text: "The PDF is stored." });
       return;
     }
     if (result.status === 409 && result.code && REPLACED.has(result.code)) {
-      markStale({ jobId, number, message: result.message });
+      onStale({ jobId, number, message: result.message });
       return;
     }
     setApproveError(result.message);
@@ -166,9 +171,38 @@ function ApproveView({ lot, plan }: { lot: LotState; plan: PlanResult }) {
   );
 }
 
+/** A stored card shown instead of the lot in this tab: opened by its ID, as from Home. */
+function RecordApprove({ jobId }: { jobId: string }) {
+  const { stored, error, reload } = useStoredDraft(jobId);
+  const [approved, setApproved] = useState<LotState["approved"]>();
+  const [replaced, setReplaced] = useState(false);
+  const markReplaced = useCallback(() => setReplaced(true), []);
+  const lot = stored && { ...lotFromRecord(stored), approved };
+  if (lot?.plan && !replaced) return <ApproveView lot={lot} plan={lot.plan} onApproved={setApproved} onStale={markReplaced} />;
+  const title = replaced ? "This draft was replaced" : error ? "The job card could not be read" : "Reading the job card";
+  return (
+    <NewLotPage step={4} sub="Review the job card. Approving issues it."
+      ids={<IdsBar lot={lot ?? emptyLot()} status={replaced ? "Replaced" : error ? "Not read" : "Reading the draft back"} next={replaced ? "Open the newest card" : "Supervisor approval"} />}>
+      <div className="g">
+        <Card span={12} title={title}>
+          <p className="lb" style={{ margin: "0 0 14px", fontSize: 15 }} role={error ? "alert" : "status"}>
+            {replaced ? "It cannot be approved. The newest card is on Home." : error ?? "One moment."}
+          </p>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            {error && <Button small variant="secondary" onClick={reload}>Try again</Button>}
+            <ButtonLink href={href("home")} arrow>Go to Home</ButtonLink>
+          </div>
+        </Card>
+      </div>
+    </NewLotPage>
+  );
+}
+
 export function NewLotApprove() {
   const lot = useLot();
   const plan = lot.plan;
+  const wanted = hashParam("job");
+  if (wanted && wanted !== plan?.jobSheet.jobId) return <RecordApprove key={wanted} jobId={wanted} />;
   if (!plan) {
     return (
       <NewLotPage step={4} sub="Review the job card. Approving issues it." ids={<IdsBar lot={lot} status="No draft yet" next="Operator: plan this lot" />}>
@@ -182,5 +216,5 @@ export function NewLotApprove() {
     );
   }
   if (lot.stale && lot.stale.jobId === plan.jobSheet.jobId) return <NewLotStale lot={lot} plan={plan} />;
-  return <ApproveView lot={lot} plan={plan} />;
+  return <ApproveView lot={lot} plan={plan} {...keepOnLot} />;
 }
