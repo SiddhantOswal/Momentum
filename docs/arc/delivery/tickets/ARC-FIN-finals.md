@@ -64,11 +64,34 @@ Results (NOT RUN)
 - Test plan: New `test/google-full-access.test.js` route and port matrix with a second account; `test/user-session-auth.test.js`, `test/google-login-http.test.js`, `test/pitch-claim.test.js`; `evals/approval-bypass.test.js`; timed run of five samples with history evidence on against 60 s.
 - Rollback: Move traffic to the prior revision. History evidence has its flag as a kill switch.
 
-Results (NOT RUN)
+Results (built and tested offline on 30 November 2026; F1.6 NOT RUN; independent review NOT RUN)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `fc324cf` | `npm test` | 1417 tests: 1415 pass, 0 fail, 2 skipped | Backend engineer |
+| `9ce70fd` | `npm run eval:offline` | 215 pass, 0 fail; approval-bypass 40 of 40; suites T4, T5, T11 and T13 are reported NOT BUILT | Backend engineer |
+| `9ce70fd` | `npm run build` in `web/` | Built | Backend engineer |
+| `9ce70fd` | `PLAYWRIGHT_PORT=4393 PLAYWRIGHT_CHANNEL=chrome npm run test:ui` | 238 passed | Backend engineer |
+| `fc324cf` | `node scripts/quality/check.mjs tree` | Passed | Backend engineer |
+| base `e8c2f42` with the new and changed tests | `node --test` on the five affected test files | 61 tests: 23 fail, 38 pass | Backend engineer |
+| | F1.6, five samples with history evidence on, timed against 60 s | NOT RUN: needs live BigQuery and Vertex AI | |
+| | Real Google sign-in on another domain; Firebase settings on the deployed project | NOT RUN: tests use a stand-in for Firebase | |
+
+Kept or changed against the ticket text:
+
+- Feedback that names a `lotId` is still refused (404) for Google accounts, on the design review instruction (ADR-0014 on `arc/ARC-FIN-integration`, `027a1e5`). `sql/similar_runs.sql` and `sql/seen_before.sql` show operator notes joined on `lot_id` to every account. It stays until the owner decides.
+- `GET /impact/summary` needs a session when Google sign-in is on. With it off the route is unchanged, because `/classic` calls it without one (`src/ui/workflow.js`).
+- `USTAAD_ENABLE_HISTORICAL_EVIDENCE` off: history routes answer unavailable, and Google accounts still plan, with no past lots.
+- Approved photos still need `USTAAD_SYNTHETIC_ONLY=true` besides their own switch.
+- `getInsights` and `prepareJob` have no adapter in any sign-in mode; `GET /insights/summary` answers unavailable.
+- The catalog metric was already enabled in `config/arc-metrics.json`.
+- `site/index.html` needed no change. `public/site/login.html` was rebuilt without the domain message.
+
+Existing operator notes can reach these places once history is on (contents not read; no cloud call was made):
+
+- `POST /evidence/seen-before` (`notes`), also inside the upload diagnosis response (`pastCases`). `/classic` prints them (`src/ui/components.js`).
+- `POST /risk/similar-runs` and the `evidence` of a planned draft (`operatorNote`), stored with the job and returned by `POST /jobs` and `GET /jobs/:id`. `/classic` prints them (`src/ui/workflow.js`).
+- No use of either field was found in `web/src`. The explanation prompt leaves notes out (`src/google-cloud/risk-evidence-service.js`), the PDF prints only lot, order, date and defect, and Arc answers drop them.
 
 ### ARC-FIN-ACC-02 Per-account limits (P0)
 - Goal: open access cannot drain the shared budget or BigQuery.
