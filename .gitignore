@@ -34,3 +34,5 @@ docs/arc/reference/
 
 # Agent worktrees, one per ticket branch
 .claude/worktrees/
+
+__pycache__/
