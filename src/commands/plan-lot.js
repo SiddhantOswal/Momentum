@@ -205,8 +205,7 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
     }], "The selected PO line has not been confirmed.");
   }
   const shift = fields.shift;
-  // A blank humidity or temperature field is "missing", not 0; the condition
-  // guard then falls back to weather or the seasonal typical value.
+  // A blank humidity or temperature field is "missing", not 0, so the request identity refuses it.
   const conditionNumber = (value) => value === undefined || value === null ||
     (typeof value === "string" && value.trim() === "")
     ? undefined
@@ -320,6 +319,8 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
     : undefined;
   if (lot && !lot.ok) return lot;
 
+  // A retried revision keeps the sources it was registered with, so the lot and the card agree.
+  const recorded = lot?.registered.reused ? lot.registered.revision.conditions : conditions;
   const planned = await submitJob({
     identity: scopedIdentity,
     request: {
@@ -337,13 +338,13 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
       shift,
       levers: levers.data,
       manualConditions: manualConditions.data,
-      conditionProvenance: conditions.filter(({ field }) => PROVENANCE_FIELDS.includes(field)),
+      conditionProvenance: recorded.filter(({ field }) => PROVENANCE_FIELDS.includes(field)),
       conditionsConfirmed,
     },
     signal,
   });
   const submissionResult = lot
-    ? await finishRevision({ result: planned, lot, identity: scopedIdentity, conditions, lotRevisions, signal })
+    ? await finishRevision({ result: planned, lot, identity: scopedIdentity, conditions: recorded, lotRevisions, signal })
     : planned;
   if (submissionResult.ok && submissionResult.jobSheet) {
     const sheet = submissionResult.jobSheet;

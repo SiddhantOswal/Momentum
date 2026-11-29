@@ -1,5 +1,5 @@
-import { jobConditionProvenance } from "./condition-provenance.js";
 import { randomUUID } from "node:crypto";
+import { jobConditionProvenance } from "./condition-provenance.js";
 import {
   countedDefects,
   LeversSchema,
@@ -84,18 +84,18 @@ function optimizerMatchesPlan(optimization, plannedLevers) {
       change.to === optimization.best.levers[change.lever]);
 }
 
+// The stored explanation says who wrote it, so the card and the PDF do too.
+const EXPLANATION_AUTHORS = Object.freeze({
+  "bigquery-ml-and-gemini": "Gemini wrote the explanation that follows. ",
+  "bigquery-ml-attribution-summary": "Gemini did not write this explanation; it summarizes the model attributions. ",
+});
+const explanationAuthor = (source) => (Object.hasOwn(EXPLANATION_AUTHORS, source) ? EXPLANATION_AUTHORS[source] : "");
+
 /**
  * Runs the source-defined workflow stages in a fixed order. Integrations are
  * injected so missing Om-owned query tools remain explicit unavailable steps;
  * this coordinator never substitutes sample values or creates persistent data.
  */
-// The stored explanation says who wrote it, so the card and the PDF do too.
-const EXPLANATION_AUTHORS = Object.freeze({
-  "bigquery-ml-and-gemini": "Gemini wrote the explanation that follows. ",
-  "bigquery-ml-attribution-summary": "Gemini did not write this explanation; it summarises the model attributions. ",
-});
-const explanationAuthor = (source) => (Object.hasOwn(EXPLANATION_AUTHORS, source) ? EXPLANATION_AUTHORS[source] : "");
-
 export function createJobCoordinator({
   services,
   traceRegistry,

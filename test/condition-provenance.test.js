@@ -10,9 +10,11 @@ import { fromFirestoreFields } from "../src/google-cloud/firestore-rest.js";
 import { createFirestoreWeatherStore } from "../src/google-cloud/firestore-weather-store.js";
 import { createHackathonDemoAuthenticator } from "../src/hackathon-demo-auth.js";
 import { createJobCoordinator } from "../src/job-coordinator.js";
+import { createPersistableJobCreator } from "../src/job-draft-persistence.js";
 import { renderJobSheetPdf } from "../src/job-sheet-pdf.js";
 import { JobSheetSchema } from "../src/schemas.js";
 import { createTraceRegistry } from "../src/trace-registry.js";
+import { createConfiguredServicePorts } from "../src/service-ports.js";
 import { recordWeatherObservations } from "../src/weather-observations.js";
 import { createFakeFirestore } from "./fixtures/fake-firestore.js";
 import { fakeFirestore } from "./fixtures/fake-firestore-transactions.js";
@@ -50,7 +52,7 @@ function jobFields(overrides = {}) {
   };
 }
 
-async function planned(fields, { observation = storedReading, reading } = {}) {
+async function planned(fields, { observation = storedReading, reading, servicePorts } = {}) {
   const firestore = fakeFirestore();
   const store = createFirestoreLotStore({ projectId: "prepagent-hack", fetchImpl: firestore.fetchImpl, tokenProvider: async () => "token" });
   const seen = [];
@@ -64,7 +66,7 @@ async function planned(fields, { observation = storedReading, reading } = {}) {
     liveStore: { publish: async () => {} }, hackathonAuth: { enabled: true }, demoMode: false, executionMode: "offline",
     purchaseOrderPolicy: { acceptRealOrders: false, extractionAdapterConfigured: false, syntheticOnly: false },
     lotRevisions: { enabled: true, enforceGuard: false, store },
-    servicePorts: {
+    servicePorts: servicePorts ?? {
       weatherObservations: { get: async (id) => (observation && id === observation.observationId ? observation : null) },
       currentConditions: async () => reading ?? { ok: false },
     },
@@ -188,7 +190,7 @@ test("the stored explanation says whether Gemini wrote it", async () => {
   assert.match((await prepared({ explanationSource: "bigquery-ml-and-gemini" })).explanation,
     /Gemini wrote the explanation that follows\. Synthetic explanation/);
   assert.match((await prepared({ explanationSource: "bigquery-ml-attribution-summary" })).explanation,
-    /Gemini did not write this explanation; it summarises the model attributions\. Synthetic explanation/);
+    /Gemini did not write this explanation; it summarizes the model attributions\. Synthetic explanation/);
 });
 
 const sheetWith = (conditionProvenance) => ({
@@ -255,4 +257,56 @@ test("a weather reading is still used when it cannot be stored", async () => {
   const reading = await provider();
   assert.deepEqual([reading.ok, reading.ambientRhPct, typeof reading.observationId], [true, 64, "string"]);
   assert.equal(recordWeatherObservations(undefined, {}), undefined);
+});
+
+test("a retried plan sends the sources its revision was registered with", async () => {
+  const firestore = fakeFirestore();
+  const store = createFirestoreLotStore({ projectId: "prepagent-hack", fetchImpl: firestore.fetchImpl, tokenProvider: async () => "token" });
+  const principal = authenticator.authenticate(authenticator.issue(AUDIENCE), AUDIENCE).principal;
+  const sent = [];
+  const plan = (at, fail) => planLot({ fields: jobFields({ ambientRhPctObservationId: OBSERVATION_ID }), idempotencyKey: "source-retry-01" }, {
+    principal, signal: new AbortController().signal,
+    submitJob: async (input) => {
+      sent.push(sources(input.request.conditionProvenance).ambientRhPct);
+      return fail ? { ok: false, error: { code: "SERVICE_UNAVAILABLE", message: "No model." } }
+        : { ok: true, durable: true, jobSheet: { ...structuredClone(jobSheetFixture), jobId: input.identity.jobId } };
+    },
+    liveStore: { publish: async () => {} }, hackathonAuth: { enabled: true }, demoMode: false, executionMode: "offline",
+    purchaseOrderPolicy: { acceptRealOrders: false, extractionAdapterConfigured: false, syntheticOnly: false },
+    lotRevisions: { enabled: true, enforceGuard: false, store },
+    servicePorts: { weatherObservations: { get: async () => storedReading } },
+    now: () => at,
+  });
+  assert.equal((await plan(NOW, true)).ok, false);
+  const retried = await plan(NOW + 2 * 60 * 60 * 1000, false);
+  assert.equal(retried.ok, true, JSON.stringify(retried.error));
+  assert.deepEqual(sent, ["public_weather_record", "public_weather_record"]);
+});
+
+test("a source that cannot be read leaves the value as the operator's", async () => {
+  const unreadable = async () => { throw new Error("offline"); };
+  const { sent } = await planned(
+    { ambientRhPctObservationId: OBSERVATION_ID, paperMoisturePctReadingId: "READ-1" },
+    { servicePorts: { weatherObservations: { get: unreadable }, currentConditions: unreadable } },
+  );
+  assert.deepEqual(sources(sent), ALL_OPERATOR);
+});
+
+test("the draft creator hands the sources to the coordinator", async () => {
+  let received;
+  const create = createPersistableJobCreator({
+    prepareJob: async (input) => { received = input.conditionProvenance; return { ok: false }; },
+    createDraftJobSheet: async () => ({}), draftPersistenceEnabled: true, plantId: "PLANT-01",
+  });
+  await create({ jobId: "JOB-1", request: { conditionProvenance: [example] } });
+  assert.deepEqual(received, [example]);
+});
+
+test("weather readings are stored where lot records are enabled", () => {
+  const configured = (env) => createConfiguredServicePorts({
+    env: { PROJECT_ID: "prepagent-hack", WEATHER_API_KEY: "test-key", ...env }, tokenProvider: async () => "token",
+  });
+  assert.equal(typeof configured({ USTAAD_ENABLE_LOT_REVISIONS: "true" }).weatherObservations?.create, "function");
+  assert.equal(configured({}).weatherObservations, undefined);
+  assert.equal(typeof configured({}).weatherProvider, "function");
 });
