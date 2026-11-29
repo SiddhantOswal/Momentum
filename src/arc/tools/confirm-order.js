@@ -33,7 +33,7 @@ export const confirmOrderTool = {
     // Checked before the lot exists, so a review of any other file never opens one.
     const sample = await reviewSample(loaded.review);
     if (!sample.ok) return sample;
-    const lotId = lotIdForEffect(principal.sessionId, key);
+    const lotId = lotIdForEffect(principal, key);
     let saved;
     try {
       saved = await deps.lotRevisions.store.saveConditions({

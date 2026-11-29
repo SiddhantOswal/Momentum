@@ -1,3 +1,4 @@
+import { createPitchReserveEligibility } from "./pitch-claim.js";
 import approvedPhotos from "../config/approved-photos.json" with { type: "json" };
 import { createApprovedPhotoService } from "./google-cloud/approved-photo-service.js";
 import vertexConfig from "../config/gcp-vertex-ai.json" with { type: "json" };
@@ -459,6 +460,7 @@ export function configureGeminiUsage({ env, projectId, fetchImpl = fetch, tokenP
       callsPermitted: configured,
       store: configured ? budgetCapStore(createFirestoreBudgetStore({
         projectId, fetchImpl, tokenProvider, limits: budget.limits, ...(now ? { now } : {}),
+        hasPitchClaim: createPitchReserveEligibility(env.USTAAD_PITCH_RESERVE_ACCOUNTS),
       })) : undefined,
     });
   }
@@ -552,7 +554,7 @@ export function createConfiguredServicePorts({
       store: projectId ? createFirestoreLotStore({ projectId, fetchImpl, tokenProvider }) : undefined,
     });
   }
-  if (projectId && env.USTAAD_ENABLE_ARC_METRICS === "true") {
+  if (!firebaseSession && projectId && env.USTAAD_ENABLE_ARC_METRICS === "true") {
     adapters.queryMetric = createMetricQueryService({
       projectId, location: region, fetchImpl, tokenProvider, modelAcceptance,
     }).queryMetric;
@@ -563,7 +565,7 @@ export function createConfiguredServicePorts({
       adapters.getImpactSummary = createImpactSummaryService({ bigquery });
     }
   }
-  if (env.USTAAD_PLANT_ID) {
+  if (!firebaseSession && env.USTAAD_PLANT_ID) {
     adapters.currentConditions = createCurrentConditionsService({
       bigquery,
       projectId,
@@ -656,7 +658,7 @@ export function createConfiguredServicePorts({
   if (!firebaseSession && env.USTAAD_ENABLE_DEFECT_DIAGNOSIS === "true") {
     adapters.diagnoseDefectPhoto = createDefectDiagnosisService({ storage, gemini, bucket, model }).diagnose;
   }
-  if (env.USTAAD_ENABLE_APPROVED_PHOTO_CLASSIFICATION === "true" && env.USTAAD_AUTHORIZATION_MODE === "HACKATHON_DEMO" && env.USTAAD_SYNTHETIC_ONLY === "true") {
+  if (!firebaseSession && env.USTAAD_ENABLE_APPROVED_PHOTO_CLASSIFICATION === "true" && env.USTAAD_AUTHORIZATION_MODE === "HACKATHON_DEMO" && env.USTAAD_SYNTHETIC_ONLY === "true") {
     const photos = createApprovedPhotoService({ storage, gemini, inventory: approvedPhotos, model });
     adapters.getApprovedPhotos = photos.list;
     adapters.classifyApprovedPhoto = photos.classify;

@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { File } from "node:buffer";
 import { readFile } from "node:fs/promises";
 import { LeversSchema } from "../schemas.js";
+import { arcSessionNamespace } from "../state-schemas.js";
 import { SAMPLE_DOCUMENTS } from "../synthetic-po-allowlist.js";
 import { failure, unavailable } from "./tools/policy.js";
 
@@ -61,8 +62,8 @@ export function reviewIdForEffect(sessionId, key) {
   return `${digest.slice(0, 8)}-${digest.slice(8, 12)}-8${digest.slice(13, 16)}-8${digest.slice(17, 20)}-${digest.slice(20, 32)}`;
 }
 
-export function lotIdForEffect(sessionId, key) {
-  return `LOT-HACK-${sessionId}-${sha256(`arc-lot-v1:${sessionId}:${key}`).slice(0, 12)}`;
+export function lotIdForEffect({ sessionId, authorizationMode }, key) {
+  return `LOT-${arcSessionNamespace(authorizationMode)}-${sessionId}-${sha256(`arc-lot-v1:${sessionId}:${key}`).slice(0, 12)}`;
 }
 
 /**

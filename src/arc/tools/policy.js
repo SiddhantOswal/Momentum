@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { demoOwnsLot } from "../../hackathon-demo-auth.js";
+import { arcOwnsLot } from "../session-principal.js";
 
 export const noArgs = z.strictObject({});
 
@@ -12,7 +12,7 @@ export function unavailable(message) {
 }
 
 export function needLot({ principal, lot, lotIds }) {
-  if (!demoOwnsLot(principal, lot?.lotId) || lot.ownerSessionId !== principal.sessionId ||
+  if (!arcOwnsLot(principal, lot?.lotId) || lot.ownerSessionId !== principal.sessionId ||
       !lotIds.includes(lot.lotId)) {
     return failure(409, "LOT_NOT_FOUND", "Choose a lot in this session.");
   }

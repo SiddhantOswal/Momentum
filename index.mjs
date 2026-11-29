@@ -58,8 +58,7 @@ import { planLot } from "./src/commands/plan-lot.js";
 import { getJob } from "./src/commands/get-job.js";
 import { getLot } from "./src/commands/get-lot.js";
 import { updateLotConditions } from "./src/commands/update-conditions.js";
-import { approveJob } from "./src/commands/approve-job.js";
-import { getCard } from "./src/commands/get-card.js";
+import { registerJobCardRoutes } from "./src/job-card-routes.js";
 import { createWeatherCache, readWeather } from "./src/commands/read-weather.js";
 import { classifyApprovedPhoto, diagnoseUploadedPhoto, listApprovedPhotos } from "./src/commands/photos.js";
 import { findSeenBefore } from "./src/commands/history.js";
@@ -89,7 +88,7 @@ const demoMode = !isCloudRun && process.env.USTAAD_AUTHORIZATION_MODE !== "HACKA
 const executionMode = demoMode ? "demo" : isCloudRun ? "live-service" : "offline";
 const supervisorAuthenticator = await initializeFirebaseSupervisorAuthenticator(process.env);
 const supervisorWebConfig = firebaseWebClientConfig(process.env);
-// Production sign-in (USTAAD_AUTH_MODE=FIREBASE_SESSION): Google accounts, session cookie, roles by email.
+// Firebase sign-in grants each eligible Google account access to its own records.
 const userSessionAuth = await initializeUserSessionAuth(process.env);
 const sessionWebConfig = userSessionAuth ? firebaseWebClientConfig({ ...process.env, USTAAD_FIREBASE_AUTH_ENABLED: "true" }) : undefined;
 // On Cloud Run sessions are bound only to a configured public origin, never to the request host.
@@ -653,7 +652,7 @@ app.route("/api/arc", createArcRoutes({
     taskRunStore: arcTaskRunStore,
     eventStore: createArcEventStore(arcFirestore),
     lotStore: arcLotStore,
-    deps: { ...commandDeps, runWriteEffect: createArcWriteEffects({ servicePorts }) },
+    deps: { ...commandDeps, liveStoreFor, runWriteEffect: createArcWriteEffects({ servicePorts }) },
     ...createArcModelPorts(servicePorts, { log: (entry) => console.error(JSON.stringify(entry)) }),
   })),
 }));
@@ -805,8 +804,8 @@ app.get("/api/status", async (c) => {
   const session = hackathonAuth.configured ? demoSession(c) : undefined;
   const userSession = userSessionAuth ? await userSessionAuth.authenticate(getCookie(c, SESSION_COOKIE)) : undefined;
   return c.json(await getStatusWithBudget({}, {
-    ...commandDeps, principal: session?.ok ? session.principal : undefined,
-    sessionVerified: session?.ok === true || userSession?.ok === true,
+    ...commandDeps, principal: userSessionAuth ? userSession?.principal : session?.principal,
+    sessionVerified: userSessionAuth ? userSession?.ok === true : session?.ok === true,
     budgetViewCache: statusBudgetViews, signal: c.req.raw.signal,
   }), 200, { "Cache-Control": "no-store" });
 });
@@ -1048,35 +1047,7 @@ app.put("/lots/:lotId/conditions", async (c) => {
   return commandResponse(c, await updateLotConditions({ lotId: c.req.param("lotId"), body: request.body }, commandContext(c)));
 });
 
-app.post("/jobs/:id/approve", async (c) => {
-  const authorizationFailure = await requireSupervisor(c);
-  if (authorizationFailure) return authorizationFailure;
-  return commandResponse(c, await approveJob({
-    jobId: c.req.param("id"),
-    lang: c.req.query("lang"),
-    currency: c.req.query("currency"),
-    // Read only by the approve guard; with the guard off the body stays ignored, as before.
-    body: await c.req.json().catch(() => undefined),
-  }, commandContext(c)));
-});
-
-app.get("/jobs/:id/card.pdf", async (c) => {
-  const authorizationFailure = await requireSupervisor(c);
-  if (authorizationFailure) return authorizationFailure;
-  const result = await getCard({
-    jobId: c.req.param("id"),
-    lang: c.req.query("lang"),
-    currency: c.req.query("currency"),
-  }, commandContext(c));
-  if (result.ok && result.bytes instanceof Uint8Array) {
-    return c.body(result.bytes, 200, {
-      "Content-Type": result.contentType,
-      "Content-Disposition": `inline; filename="${result.filename}"`,
-      "Cache-Control": "private, no-store",
-    });
-  }
-  return commandResponse(c, result);
-});
+registerJobCardRoutes(app, { requireSupervisor, commandResponse, commandContext });
 
 app.post("/jobs/:id/feedback", async (c) => {
   const authorizationFailure = await requireSupervisor(c);
@@ -1236,6 +1207,9 @@ app.post("/evidence/seen-before", async (c) => {
 app.post("/risk/similar-runs", async (c) => {
   const authorizationFailure = await requireSupervisor(c);
   if (authorizationFailure) return authorizationFailure;
+  if (isSessionPrincipal(c.get(SUPERVISOR_PRINCIPAL_CONTEXT_KEY))) {
+    return c.json({ ok: false, error: { code: "SERVICE_UNAVAILABLE", message: "Historical lots are unavailable for this account." } }, 503);
+  }
   const request = await readJsonBody(c);
   if (!request.ok) return request.response;
   const validated = validateInput(

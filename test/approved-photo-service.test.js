@@ -37,3 +37,27 @@ test('counter outage blocks the provider and no per-process fallback exists in h
  const env={PROJECT_ID:'prepagent-hack',BUCKET:'prepagent-hack-data',USTAAD_AUTHORIZATION_MODE:'HACKATHON_DEMO',USTAAD_SYNTHETIC_ONLY:'true',USTAAD_ENABLE_APPROVED_PHOTO_CLASSIFICATION:'true',USTAAD_ENABLE_LIVE_MODEL_CALLS:'true'};
  const ports=createConfiguredServicePorts({env,modelConfig:{modelCallsEnabled:true,testModel:'test',location:'asia-south1'}});assert.equal(ports.availability.classifyApprovedPhoto,false);
 });
+
+test("Firebase accounts cannot inherit shared plant ports from demo flags", async () => {
+  const env = {
+    PROJECT_ID: "prepagent-hack", BUCKET: "prepagent-hack-data", USTAAD_PLANT_ID: "PLANT-01",
+    USTAAD_AUTHORIZATION_MODE: "HACKATHON_DEMO", USTAAD_SYNTHETIC_ONLY: "true",
+    USTAAD_ENABLE_APPROVED_PHOTO_CLASSIFICATION: "true", USTAAD_ENABLE_DEFECT_DIAGNOSIS: "true",
+    USTAAD_ENABLE_ARC_METRICS: "true", USTAAD_ENABLE_IMPACT_SUMMARY: "true",
+    USTAAD_ENABLE_HISTORICAL_EVIDENCE: "true", USTAAD_ENABLE_RISK_PREDICTION: "true",
+    USTAAD_ENABLE_LIVE_MODEL_CALLS: "true", USTAAD_GEMINI_BUDGET_POLICY: "budget-v2",
+    GEMINI_BUDGET_LIMITS: JSON.stringify({
+      pool: "live", dayLimit: 300, sessionDayLimit: 40, ipDayLimit: 120, minuteLimit: 20, sessionMinuteLimit: 6,
+    }),
+  };
+  const modelConfig = { modelCallsEnabled: true, testModel: "test", location: "asia-south1" };
+  const fetchImpl = () => assert.fail("Configuration and account isolation must not query cloud services.");
+  const demo = createConfiguredServicePorts({ env, modelConfig, fetchImpl });
+  const account = createConfiguredServicePorts({ env: { ...env, USTAAD_AUTH_MODE: "FIREBASE_SESSION" }, modelConfig, fetchImpl });
+  for (const port of ["getApprovedPhotos", "classifyApprovedPhoto", "queryMetric", "getImpactSummary", "findSeenBefore", "currentConditions"]) {
+    assert.equal(demo.availability[port], true, port);
+    assert.equal(account.availability[port], false, port);
+  }
+  assert.equal((await account.diagnoseDefectPhoto({})).ok, false);
+  assert.deepEqual(await account.findSimilarRuns({}), { ok: true, evidence: [] });
+});

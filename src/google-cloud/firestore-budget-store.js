@@ -85,7 +85,7 @@ export function createFirestoreBudgetStore({
       windowActive({ start: limits.reserve.windowStart, end: limits.reserve.windowEnd }, instant);
     const demo = isDemoPrincipal(principal);
     const sessionId = demo || isSessionPrincipal(principal) ? principal.sessionId : null;
-    const pitch = reserveWindowActive && demo && hasPitchClaim(principal) === true;
+    const pitch = reserveWindowActive && sessionId !== null && hasPitchClaim(principal) === true;
     const caps = {
       day: pitch ? limits.dayLimit : limits.dayLimit - reserveUnits,
       session: pitch ? limits.reserve.sessionDayLimit : limits.sessionDayLimit,
