@@ -5,6 +5,7 @@ import { JobIdSchema } from "../schemas.js";
 import { authorizeApproval } from "./authorize.js";
 import { liveActor, liveLot } from "./live-events.js";
 import { Sha256HexSchema } from "../state-schemas.js";
+import { accountOwnsJob, isSessionPrincipal } from "../user-session-auth.js";
 import { lotFailure } from "./lot-access.js";
 import { validateDisplayPrefs, validateWith } from "./validation.js";
 
@@ -26,7 +27,7 @@ const GUARD_MESSAGES = {
  * It fails closed: no store, or a Firestore fault, approves nothing.
  */
 async function guardApproval({ jobId, body }, { lotRevisions, signal }) {
-  const store = lotRevisions.store;
+  const store = lotRevisions?.store;
   if (typeof store?.beginApproval !== "function") {
     return lotFailure(503, "SERVICE_UNAVAILABLE", "Approval is unavailable until lot records are reachable.");
   }
@@ -58,7 +59,10 @@ async function guardApproval({ jobId, body }, { lotRevisions, signal }) {
  * Arc tool may reach it, because approval stays a human step.
  */
 export async function approveJob(input = {}, deps) {
-  if (deps.lotRevisions?.enforceGuard !== true) return approveStoredDraft(input, deps);
+  if (isSessionPrincipal(deps.principal) && !accountOwnsJob(deps.principal, input.jobId)) {
+    return lotFailure(404, "NOT_FOUND", "The job sheet was not found.");
+  }
+  if (deps.lotRevisions?.enforceGuard !== true && !isSessionPrincipal(deps.principal)) return approveStoredDraft(input, deps);
   const approver = authorizeApproval(deps.principal, deps);
   if (!approver.ok) return approver;
   const guard = await guardApproval(input, deps);

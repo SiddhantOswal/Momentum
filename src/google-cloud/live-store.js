@@ -71,33 +71,42 @@ function memoryBackend() {
   };
 }
 
-function firestoreBackend(db) {
-  const lotsRef = db.collection("lots");
-  const eventsRef = db.collection("events");
+function firestoreBackend(db, ownerId) {
+  const root = ownerId ? db.collection("account_live").doc(ownerId) : db;
+  const lotsRef = root.collection("lots");
+  const eventsRef = root.collection("events");
   const listeners = new Set();
   let current = { lots: [], events: [] };
   let unsubscribe;
-  const emit = () => { for (const listener of listeners) listener(current); };
+  let lotsReady = false;
+  let eventsReady = false;
+  const ready = () => lotsReady && eventsReady;
+  const emit = () => { for (const listener of listeners) listener(current, ready()); };
   const start = () => {
     const stopLots = lotsRef.orderBy("updatedAt", "desc").limit(LOT_LIMIT).onSnapshot(
-      (snap) => { current = { ...current, lots: snap.docs.map((d) => d.data()) }; emit(); },
+      (snap) => { lotsReady = true; current = { ...current, lots: snap.docs.map((d) => d.data()) }; emit(); },
       () => { /* the listener retries on its own; subscribers keep the last view */ });
     const stopEvents = eventsRef.orderBy("at", "desc").limit(EVENT_LIMIT).onSnapshot(
-      (snap) => { current = { ...current, events: snap.docs.map((d) => d.data()) }; emit(); },
+      (snap) => { eventsReady = true; current = { ...current, events: snap.docs.map((d) => d.data()) }; emit(); },
       () => {});
     unsubscribe = () => { stopLots(); stopEvents(); };
   };
   return {
     kind: "firestore",
+    get ready() { return ready(); },
     async upsertLot(lot) { await lotsRef.doc(safeId(lot.lotId)).set(lot, { merge: true }); },
     async addEvent(event) { await eventsRef.add(event); },
     watch(listener) {
       listeners.add(listener);
       if (!unsubscribe) start();
-      listener(current);
+      listener(current, ready());
       return () => {
         listeners.delete(listener);
-        if (listeners.size === 0 && unsubscribe) { unsubscribe(); unsubscribe = undefined; }
+        if (listeners.size === 0 && unsubscribe) {
+          unsubscribe();
+          unsubscribe = undefined;
+          lotsReady = eventsReady = false;
+        }
       };
     },
   };
@@ -113,19 +122,29 @@ async function defaultFirestore(projectId) {
 }
 
 /**
- * @param {{ enabled?: boolean, projectId?: string, firestore?: () => Promise<any>, now?: () => Date }} options
+ * @param {{ enabled?: boolean, projectId?: string, ownerId?: string, firestore?: () => Promise<any>, now?: () => Date }} options
  * No cloud call is made until the first write or watch.
  */
-export function createLiveStore({ enabled = false, projectId, firestore, now = () => new Date() } = {}) {
+export function createLiveStore({ enabled = false, projectId, ownerId, firestore, now = () => new Date() } = {}) {
+  if (ownerId !== undefined && (typeof ownerId !== "string" || !/^[a-f0-9]{32}$/.test(ownerId))) throw new TypeError("Invalid account owner.");
   let backend;
+  let opening;
   const getBackend = async () => {
     if (backend) return backend;
-    backend = enabled ? firestoreBackend(await (firestore ?? (() => defaultFirestore(projectId)))()) : memoryBackend();
-    return backend;
+    if (!enabled) {
+      backend = memoryBackend();
+      return backend;
+    }
+    opening ??= Promise.resolve()
+      .then(() => (firestore ?? (() => defaultFirestore(projectId)))())
+      .then((db) => { backend = firestoreBackend(db, ownerId); return backend; })
+      .finally(() => { opening = undefined; });
+    return opening;
   };
   const stamp = () => now().toISOString();
   return {
     get mode() { return enabled ? "firestore" : "memory"; },
+    get ready() { return !enabled || backend?.ready === true; },
     /** Records a lot change and its floor event. Never throws: the live view must not block planning. */
     async publish({ lot, event }) {
       try {

@@ -200,7 +200,7 @@ test("root serves the landing page, /login the sign-in page, and /classic serves
     assert.match(await root.text(), /href="\/login"/);
     const signIn = await fetch(`http://127.0.0.1:${PORT}/login`);
     assert.equal(signIn.status, 200);
-    assert.match(await signIn.text(), /Sign in with Google/);
+    assert.match(await signIn.text(), /Continue with Google/);
     const response = await fetch(`http://127.0.0.1:${PORT}/classic`);
     assert.equal(response.status, 200);
     assert.match(response.headers.get("content-type"), /text\/html/);

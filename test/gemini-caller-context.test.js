@@ -72,11 +72,12 @@ test("the middleware sets the caller from the request for everything the handler
   const seen = [];
   const app = new Hono();
   app.use("*", createGeminiCallerMiddleware({
-    getPrincipal: (c) => ({ sessionId: c.req.header("x-test-session") }),
+    getPrincipal: (c) => c.get("principal"),
     getIpKey: (c) => c.req.header("x-test-ip") ?? null,
   }));
   app.get("/probe", async (c) => {
     await new Promise((resolve) => setTimeout(resolve, 1));
+    c.set("principal", { sessionId: c.req.header("x-test-session") });
     seen.push(currentGeminiCaller());
     return c.text("ok");
   });

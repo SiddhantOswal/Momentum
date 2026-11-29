@@ -1,5 +1,6 @@
 import { FirestoreRestError } from "../google-cloud/firestore-rest.js";
 import { demoOwnsLot } from "../hackathon-demo-auth.js";
+import { accountOwnsLot } from "../user-session-auth.js";
 import { LotIdSchema } from "../state-schemas.js";
 import { validateWith } from "./validation.js";
 
@@ -18,7 +19,7 @@ export function checkLotAccess(lotId, { principal, lotRevisions }) {
   if (!principal) return lotFailure(403, "DEMO_SCOPE_REQUIRED", "A session is required for lot records.");
   const validated = validateWith(LotIdSchema, lotId, "Lot ID failed validation.");
   if (!validated.ok) return validated.failure;
-  if (!demoOwnsLot(principal, validated.data)) {
+  if (!demoOwnsLot(principal, validated.data) && !accountOwnsLot(principal, validated.data)) {
     return lotFailure(403, "DEMO_SCOPE_REQUIRED", "This lot does not belong to this session.");
   }
   return { ok: true, lotId: validated.data, store: lotRevisions.store };

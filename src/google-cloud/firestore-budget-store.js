@@ -22,6 +22,7 @@ import {
 } from "./firestore-rest.js";
 import { attemptCostMicroInr, istWindows, windowActive } from "../gemini-budget-config.js";
 import { isDemoPrincipal } from "../hackathon-demo-auth.js";
+import { isSessionPrincipal } from "../user-session-auth.js";
 import { hasPitchReserveClaim } from "../pitch-claim.js";
 import {
   BASE_TIMESTAMP_FIELDS,
@@ -82,9 +83,9 @@ export function createFirestoreBudgetStore({
     const windows = istWindows(instant);
     const reserveWindowActive = limits.reserve !== undefined &&
       windowActive({ start: limits.reserve.windowStart, end: limits.reserve.windowEnd }, instant);
-    // Only a verified demo principal names a session; a plain object cannot pick one.
-    const sessionId = isDemoPrincipal(principal) ? principal.sessionId : null;
-    const pitch = reserveWindowActive && sessionId !== null && hasPitchClaim(principal) === true;
+    const demo = isDemoPrincipal(principal);
+    const sessionId = demo || isSessionPrincipal(principal) ? principal.sessionId : null;
+    const pitch = reserveWindowActive && demo && hasPitchClaim(principal) === true;
     const caps = {
       day: pitch ? limits.dayLimit : limits.dayLimit - reserveUnits,
       session: pitch ? limits.reserve.sessionDayLimit : limits.sessionDayLimit,
@@ -300,8 +301,9 @@ export function createFirestoreBudgetStore({
      * request for a plan already counted passes without counting again.
      */
     async admitPlan({ principal, planKey, signal } = {}) {
-      if (!isDemoPrincipal(principal) || typeof planKey !== "string" || !RESERVATION_KEY.test(planKey)) {
-        throw new TypeError("A demo session and a plan key are required.");
+      if (!(isDemoPrincipal(principal) || isSessionPrincipal(principal)) ||
+          typeof planKey !== "string" || !RESERVATION_KEY.test(planKey)) {
+        throw new TypeError("A verified session and a plan key are required.");
       }
       const instant = now();
       if (!Number.isFinite(instant)) return unavailable(signal);

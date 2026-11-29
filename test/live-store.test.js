@@ -78,3 +78,42 @@ test("a live lot names its low-confidence targets and may omit an abstain target
   const legacy = liveLot({ jobId: "JOB-3", order: { orderId: "PO-3", itemCode: "SKU-3", quantity: 10 }, recommended: { risk: legacyRisk } }, "planned");
   assert.equal("lowConfidence" in legacy, false, "sheets stored before use classes add nothing");
 });
+
+test("account feeds read and write under the verified account scope", async () => {
+  const collections = new Map();
+  const collectionAt = (path) => {
+    if (!collections.has(path)) collections.set(path, new Map());
+    const rows = collections.get(path);
+    return {
+      doc: (id) => ({
+        collection: (name) => collectionAt(`${path}/${id}/${name}`),
+        set: async (data) => rows.set(id, data),
+      }),
+      add: async (data) => rows.set(rows.size, data),
+      orderBy: () => ({
+        limit: () => ({
+          onSnapshot: (listener) => {
+            listener({ docs: [...rows.values()].map((data) => ({ data: () => data })) });
+            return () => {};
+          },
+        }),
+      }),
+    };
+  };
+  const options = { enabled: true, now: fixedNow, firestore: async () => ({ collection: collectionAt }) };
+  const ownerId = "a".repeat(32);
+  const owner = createLiveStore({ ...options, ownerId });
+  await owner.publish({ lot, event: { type: "order.read", text: "Order read" } });
+
+  const read = async (store) => {
+    let view;
+    const stop = await store.watch((snapshot) => { view = snapshot; });
+    stop();
+    return view;
+  };
+  assert.deepEqual(await read(createLiveStore({ ...options, ownerId: "b".repeat(32) })), { lots: [], events: [] });
+  assert.deepEqual(await read(createLiveStore(options)), { lots: [], events: [] });
+  const reopened = await read(createLiveStore({ ...options, ownerId }));
+  assert.equal(reopened.lots[0].lotId, lot.lotId);
+  assert.equal(reopened.events[0].type, "order.read");
+});

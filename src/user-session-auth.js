@@ -1,13 +1,16 @@
 // Production sign-in: Google accounts through Firebase Authentication, held in an HttpOnly
 // Firebase session cookie (works for page requests and the live event stream alike).
-// Access is by role, from an email allowlist the plant owner controls:
+// Verified Google accounts on supported domains default to manager.
 //   manager    - everything
 //   supervisor - plan lots, approve job cards, log defects and actual scrap
 //   operator   - plan lots, log defects and actual scrap (cannot approve)
+import { createHash } from "node:crypto";
+
 export const SESSION_COOKIE = "__Host-momentum-session";
 export const SESSION_DAYS = 5;
 const ROLES = ["manager", "supervisor", "operator"];
 const verified = new WeakSet();
+const GOOGLE_EMAIL = /^[^\s@]+@(?:gmail|google)\.com$/i;
 
 export const isSessionPrincipal = (p) => p !== null && typeof p === "object" && verified.has(p);
 export const canApprove = (p) => p?.role === "manager" || p?.role === "supervisor";
@@ -25,20 +28,41 @@ export function parseUserRoles(raw = "") {
   return map;
 }
 
+export function accountOwnsJob(principal, jobId) {
+  return isSessionPrincipal(principal) && typeof jobId === "string" &&
+    new RegExp(`^JOB-USER-${principal.sessionId}-[a-f0-9]{40}$`).test(jobId);
+}
+
+export function accountOwnsLot(principal, lotId) {
+  return isSessionPrincipal(principal) && typeof lotId === "string" &&
+    new RegExp(`^LOT-USER-${principal.sessionId}-[a-f0-9]{12}$`).test(lotId);
+}
+
+export function accountJobIdentity(principal, identity) {
+  if (!isSessionPrincipal(principal)) throw new TypeError("Verified Google session required.");
+  const keyHash = createHash("sha256").update(JSON.stringify([principal.sessionId, identity.keyHash])).digest("hex");
+  const jobNamespace = `USER-${principal.sessionId}`;
+  return { ...identity, keyHash, jobNamespace, jobId: `JOB-${jobNamespace}-${keyHash.slice(0, 40)}` };
+}
+
 const fail = (status, code, message) => ({ ok: false, status, error: { code, message } });
 
 export function createUserSessionAuth({ auth, projectId, roles = new Map(), now = () => Date.now() } = {}) {
   const ready = !!auth && typeof auth.verifyIdToken === "function" && typeof auth.createSessionCookie === "function" &&
-    typeof auth.verifySessionCookie === "function" && typeof projectId === "string" && roles instanceof Map && roles.size > 0;
+    typeof auth.verifySessionCookie === "function" && typeof projectId === "string" && roles instanceof Map;
 
   const principalFrom = (decoded) => {
     const email = typeof decoded?.email === "string" ? decoded.email.toLowerCase() : undefined;
-    if (!decoded || decoded.aud !== projectId || decoded.firebase?.sign_in_provider !== "google.com" || decoded.email_verified !== true || !email) {
+    if (!decoded || decoded.aud !== projectId || decoded.firebase?.sign_in_provider !== "google.com" || decoded.email_verified !== true ||
+        typeof decoded.uid !== "string" || !/^[A-Za-z0-9:_-]{1,128}$/.test(decoded.uid) || !email) {
       return fail(401, "INVALID_AUTHENTICATION", "Sign in again with your Google account.");
     }
-    const role = roles.get(email);
-    if (!role) return fail(403, "ACCOUNT_NOT_APPROVED", "This Google account doesn't have access to Momentum. Ask the plant manager to add it.");
-    const principal = Object.freeze({ uid: decoded.uid, email, name: typeof decoded.name === "string" ? decoded.name : email, role, provider: "google.com", authorizationMode: "FIREBASE_SESSION" });
+    if (!GOOGLE_EMAIL.test(email)) {
+      return fail(403, "EMAIL_DOMAIN_NOT_SUPPORTED", "Choose a Google account with a gmail.com or google.com address.");
+    }
+    const role = roles.get(email) ?? "manager";
+    const sessionId = createHash("sha256").update(JSON.stringify([projectId, decoded.uid])).digest("hex").slice(0, 32);
+    const principal = Object.freeze({ uid: decoded.uid, sessionId, email, name: typeof decoded.name === "string" ? decoded.name : email, role, provider: "google.com", authorizationMode: "FIREBASE_SESSION" });
     verified.add(principal);
     return { ok: true, principal };
   };

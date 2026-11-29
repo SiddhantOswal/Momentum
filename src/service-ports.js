@@ -542,6 +542,7 @@ export function createConfiguredServicePorts({
     });
   }
   // 7a writes revisions; 7b enforces the approve guard. Both need the store, and neither falls back to memory.
+  const firebaseSession = env.USTAAD_AUTH_MODE === "FIREBASE_SESSION";
   const lotRevisionsEnabled = env.USTAAD_ENABLE_LOT_REVISIONS === "true";
   const approveGuardEnforced = env.USTAAD_ENFORCE_APPROVE_GUARD === "true";
   if (lotRevisionsEnabled || approveGuardEnforced) {
@@ -558,7 +559,7 @@ export function createConfiguredServicePorts({
   }
   if (projectId) {
     adapters.getLotOrder = createLotAssociationService({ bigquery, projectId });
-    if (env.USTAAD_ENABLE_IMPACT_SUMMARY === "true") {
+    if (!firebaseSession && env.USTAAD_ENABLE_IMPACT_SUMMARY === "true") {
       adapters.getImpactSummary = createImpactSummaryService({ bigquery });
     }
   }
@@ -588,7 +589,10 @@ export function createConfiguredServicePorts({
         maximumBytesBilled: optimizerMaximumBytesBilled, fetchImpl, tokenProvider });
       adapters.optimizeRisk = createRiskOptimizationService({ bigquery: optimizerBigquery, projectId, modelAcceptance });
     }
-    if (env.USTAAD_ENABLE_HISTORICAL_EVIDENCE === "true") {
+    if (firebaseSession) {
+      // Account plans have no access to the plant's historical run records.
+      adapters.findSimilarRuns = async () => ({ ok: true, evidence: [] });
+    } else if (env.USTAAD_ENABLE_HISTORICAL_EVIDENCE === "true") {
       adapters.findSeenBefore = createSeenBeforeService({ bigquery });
       adapters.findSimilarRuns = createSimilarRunsService({ bigquery });
     }
@@ -649,7 +653,7 @@ export function createConfiguredServicePorts({
     // sql/explain.sql runs ML.EXPLAIN_PREDICT on the same m2_* models.
     if (adapters.modelVersions) adapters.explainRisk = adapters.modelVersions.guard(adapters.explainRisk, "Explanation");
   }
-  if (env.USTAAD_ENABLE_DEFECT_DIAGNOSIS === "true") {
+  if (!firebaseSession && env.USTAAD_ENABLE_DEFECT_DIAGNOSIS === "true") {
     adapters.diagnoseDefectPhoto = createDefectDiagnosisService({ storage, gemini, bucket, model }).diagnose;
   }
   if (env.USTAAD_ENABLE_APPROVED_PHOTO_CLASSIFICATION === "true" && env.USTAAD_AUTHORIZATION_MODE === "HACKATHON_DEMO" && env.USTAAD_SYNTHETIC_ONLY === "true") {
@@ -658,7 +662,8 @@ export function createConfiguredServicePorts({
     adapters.classifyApprovedPhoto = photos.classify;
   }
   const extractOrder = createPdfOrderExtractionService({ storage, gemini, itemCatalog,
-    allowTestOrderNamespace: env.USTAAD_AUTHORIZATION_MODE === "HACKATHON_DEMO" && env.USTAAD_SYNTHETIC_ONLY === "true" });
+    allowTestOrderNamespace: env.USTAAD_SYNTHETIC_ONLY === "true" &&
+      (env.USTAAD_AUTHORIZATION_MODE === "HACKATHON_DEMO" || firebaseSession) });
   // Off: reviews stay in this instance's memory. On: they live in po_reviews and fail closed.
   const review = createPurchaseOrderReviewService({
     extractOrder,

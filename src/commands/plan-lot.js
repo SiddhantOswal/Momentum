@@ -8,6 +8,7 @@ import {
 } from "../schemas.js";
 import { revisionFingerprint } from "../revision-fingerprint.js";
 import { LotIdSchema } from "../state-schemas.js";
+import { accountJobIdentity, accountOwnsLot, isSessionPrincipal } from "../user-session-auth.js";
 import { liveActor, liveLot } from "./live-events.js";
 import { lotFailure, lotStoreFailure } from "./lot-access.js";
 import { readPurchaseOrderUpload } from "./purchase-order-upload.js";
@@ -37,12 +38,12 @@ function frozenConditions(manualConditions, { moistureSource }) {
 
 /**
  * The per-session daily plan limit, checked before anything is written or planned. It applies
- * where the budget store is configured and the caller is a demo session; the request identity is
+ * where the budget store is configured and the caller has a verified session; the request identity is
  * the key, so a replay of a plan already counted is not counted again. Returns a refusal or nothing.
  */
 async function admitPlan({ principal, identity, servicePorts, signal }) {
   const admit = servicePorts?.geminiUsage?.admitPlan;
-  if (typeof admit !== "function" || !isDemoPrincipal(principal)) return undefined;
+  if (typeof admit !== "function" || !(isDemoPrincipal(principal) || isSessionPrincipal(principal))) return undefined;
   let result;
   try {
     result = await admit({ principal, planKey: identity.keyHash, signal });
@@ -66,8 +67,9 @@ async function admitPlan({ principal, identity, servicePorts, signal }) {
  * revision for the approve guard to check.
  */
 async function registerRevision({ lotId: requestedLotId, identity, conditions, principal, lotRevisions, signal }) {
-  const lotId = requestedLotId ?? `LOT-HACK-${principal.sessionId}-${identity.keyHash.slice(0, 12)}`;
-  if (!demoOwnsLot(principal, lotId)) {
+  const account = isSessionPrincipal(principal);
+  const lotId = requestedLotId ?? `LOT-${account ? "USER" : "HACK"}-${principal.sessionId}-${identity.keyHash.slice(0, 12)}`;
+  if (!(account ? accountOwnsLot(principal, lotId) : demoOwnsLot(principal, lotId))) {
     return lotFailure(403, "DEMO_SCOPE_REQUIRED", "This lot does not belong to this session.");
   }
   try {
@@ -286,11 +288,16 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
     return validationFailure(identity.error.issues ?? [], identity.error.message);
   }
 
-  const scopedIdentity = hackathonAuth.enabled ? demoJobIdentity(principal, identity.identity) : identity.identity;
+  const account = isSessionPrincipal(principal);
+  if (account && (lotRevisions?.enabled !== true || !lotRevisions.store)) {
+    return lotFailure(503, "SERVICE_UNAVAILABLE", "Planning is unavailable until lot records are reachable.");
+  }
+  const scopedIdentity = account ? accountJobIdentity(principal, identity.identity)
+    : hackathonAuth.enabled ? demoJobIdentity(principal, identity.identity) : identity.identity;
   const admitted = await admitPlan({ principal, identity: scopedIdentity, servicePorts, signal });
   if (admitted) return admitted;
   const conditions = frozenConditions(manualConditions.data, { moistureSource });
-  const lot = lotRevisions?.enabled === true && isDemoPrincipal(principal)
+  const lot = lotRevisions?.enabled === true && (account || isDemoPrincipal(principal))
     ? await registerRevision({ lotId, identity: scopedIdentity, conditions, principal, lotRevisions, signal })
     : undefined;
   if (lot && !lot.ok) return lot;

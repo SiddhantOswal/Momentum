@@ -14,7 +14,7 @@ export const BASE_TIMESTAMP_FIELDS = Object.freeze(["createdAt", "updatedAt", "e
 
 export const Sha256HexSchema = z.string().regex(/^[a-f0-9]{64}$/);
 export const SessionIdSchema = z.string().regex(/^[a-f0-9]{32}$/);
-export const LotIdSchema = z.string().regex(/^LOT-HACK-[a-f0-9]{32}-[a-f0-9]{12}$/);
+export const LotIdSchema = z.string().regex(/^LOT-(?:HACK|USER)-[a-f0-9]{32}-[a-f0-9]{12}$/);
 // demoJobIdentity in hackathon-demo-auth.js builds this format.
 export const DemoJobIdSchema = z.string().regex(/^JOB-HACK-[a-f0-9]{32}-[a-f0-9]{40}$/);
 export const StepIdSchema = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/);

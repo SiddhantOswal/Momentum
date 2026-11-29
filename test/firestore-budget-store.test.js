@@ -7,6 +7,7 @@ import { hasPitchReserveClaim } from "../src/pitch-claim.js";
 import { BudgetCounterDocSchema, BudgetReservationDocSchema } from "../src/state-schemas.js";
 import { parseDocument } from "../src/google-cloud/firestore-rest.js";
 import { fakeFirestore } from "./fixtures/fake-firestore-transactions.js";
+import { createUserSessionAuth } from "../src/user-session-auth.js";
 const AUDIENCE = "https://momentum.example";
 
 const IP_A = "0123456789abcdef";
@@ -303,4 +304,32 @@ test("admitPlan defaults to 10 plans and fails closed when Firestore cannot be r
   assert.equal((await store.admitPlan({ principal, planKey: "plan-10" })).code, "PLAN_DAILY_LIMIT_REACHED");
   const down = setup({ fake: fakeFirestore({ failReads: true }) });
   assert.deepEqual(await down.store.admitPlan({ principal, planKey: "plan-0" }), { ok: false, code: "BUDGET_UNAVAILABLE" });
+});
+
+test("verified Google accounts have separate model and plan limits", async () => {
+  const projectId = "prepagent-hack";
+  const firebase = createUserSessionAuth({
+    projectId,
+    auth: {
+      verifyIdToken: async () => assert.fail("No token exchange expected."),
+      createSessionCookie: async () => assert.fail("No session creation expected."),
+      verifySessionCookie: async (uid) => ({
+        uid, aud: projectId, email: `${uid}@gmail.com`, email_verified: true,
+        firebase: { sign_in_provider: "google.com" },
+      }),
+    },
+  });
+  const { principal: first } = await firebase.authenticate("first");
+  const { principal: reopened } = await firebase.authenticate("first");
+  const { principal: second } = await firebase.authenticate("second");
+  const { store, reserve } = setup({ limits: {
+    ...LIMITS, sessionDayLimit: 1, lotPlans: { perSessionPerDay: 1 },
+  } });
+
+  assert.equal((await reserve(first)).remaining.session, 0);
+  assert.equal((await reserve(reopened)).code, "BUDGET_SESSION_EXHAUSTED");
+  assert.equal((await reserve(second)).ok, true);
+  assert.equal((await store.admitPlan({ principal: first, planKey: "plan-one" })).ok, true);
+  assert.equal((await store.admitPlan({ principal: reopened, planKey: "plan-two" })).code, "PLAN_DAILY_LIMIT_REACHED");
+  assert.equal((await store.admitPlan({ principal: second, planKey: "plan-two" })).ok, true);
 });
