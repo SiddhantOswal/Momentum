@@ -12,7 +12,7 @@ Track: Manufacturing: Intelligent Operations and Industrial Efficiency.
 3. **Provenance.** The app no longer shows source tags (ARC-M6-23), so the deck is where provenance lives. Synthetic data is called synthetic. Modeled results are called modeled. A passing software test is not plant validation. A model estimate is not a saving.
 4. **Template.** Same slide order, exact template labels, the three cover fields, the three Opportunities questions and the three link items. Canvas 13.333 x 7.5 in, as in the 18 October submission. No slides added between template slides.
 5. **Look.** Light theme, the app's own tokens (`web/src/index.css`, `web/src/m.css`), Inter, one accent. Native shapes for diagrams. Real screenshots only.
-6. **Repo boundary.** The kit's `docs/knowledge-bank.md` and any reference material stay out of git. Deck files are committed only when the founders say so.
+6. **Repo boundary.** The kit's `docs/knowledge-bank.md` and any reference material stay out of git. Deck files go to the session branch only, never to `main` or `v3`.
 
 ## 1. Facts verified in the repo (v3 at `b226e15`, 28 Nov)
 

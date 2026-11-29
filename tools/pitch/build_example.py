@@ -22,10 +22,9 @@ def semibold(s, size=16, color=INK):
     return [(s, {"size": size, "bold": True, "color": color})]
 
 
-def build(template, out):
-    prs = open_template(template)
-    s = new_slide(prs)
-    frame(s, LABEL, HEADLINE, SOURCE, page=7)
+def draw(s, page):
+    """Draw the architecture slide on an existing blank slide."""
+    frame(s, LABEL, HEADLINE, SOURCE, page=page)
 
     ax, aw = 0.6, 2.4
     bx, bw = 3.85, 3.3
@@ -93,6 +92,10 @@ def build(template, out):
     link(bx + bw, 4.4, cx, 4.4, "query", 4.07)
     link(bx + bw, 5.9, cx, 5.9, "read, write", 5.57)
 
+
+def build(template, out):
+    prs = open_template(template)
+    draw(new_slide(prs), page=7)
     prs.save(out)
 
 

@@ -57,6 +57,8 @@ def text(slide, name, x, y, w, h, runs, size=14, color=INK, bold=False, align=PP
     tf.vertical_anchor = anchor
     tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
     paras = runs if isinstance(runs, list) else [runs]
+    if paras and isinstance(paras[0], tuple):
+        paras = [paras]  # a single paragraph given as a list of runs
     for i, para in enumerate(paras):
         p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
         p.alignment = align
@@ -100,7 +102,7 @@ def arrow(slide, name, x1, y1, x2, y2, color=LINE2, width=1.5):
 
 def frame(slide, label, headline, source, page, team="Nucleas"):
     """The fixed anatomy: small label, headline, source line, footer, page number."""
-    dot = card(slide, "label_mark", MARGIN, 0.42, 0.09, 0.09, fill=ACCENT, line=ACCENT, line_w=0, radius=0.02)
+    dot = card(slide, "accent_dot", MARGIN, 0.42, 0.09, 0.09, fill=ACCENT, line=ACCENT, line_w=0, radius=0.02)
     dot.shadow.inherit = False
     text(slide, "label", MARGIN + 0.2, 0.34, 11.5, 0.25, label, size=12, color=MUTED)
     text(slide, "headline", MARGIN, 0.75, W - 2 * MARGIN, 0.95, headline, size=24, color=INK, line_spacing=1.05)
