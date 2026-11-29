@@ -14,6 +14,7 @@
   "providerRequests": {
     "cap_reached": 0,
     "default": 1,
+    "routerTransient": 3,
     "explanationRetry": 2
   },
   "paths": {
@@ -21,6 +22,7 @@
       "rule": "J11: no tool runs. The turn fails with the mapped code; nothing from Gemini is shown. Every attempt that reached Vertex AI counts.",
       "event": "run.failed",
       "attempts": 1,
+      "retried": { "faults": ["http_429", "http_503"], "rule": "ADR-0012: sent three times and charged three times; the turn counts one call." },
       "cap_reached": { "event": "answer", "attempts": 0, "rule": "J11: checked before any model call, so no call is made; typed messages are blocked." }
     },
     "extraction": {

@@ -31,14 +31,17 @@ const paths = {
   async router(fault) {
     const ok = vertexFunctionCallResponse([{ name: "get_status" }]);
     const capped = fault === "cap_reached";
-    const arc = arcTurns({ router: capped ? [ok] : [VERTEX_FAULTS[fault]], ...(capped && { budgetLimits: { sessionDayLimit: 1 } }) });
+    const arc = arcTurns({ router: capped ? [ok] : Array(expected.providerRequests.routerTransient).fill(VERTEX_FAULTS[fault]), ...(capped && { budgetLimits: { sessionDayLimit: 1 } }) });
     if (capped) await arc.post(text("How reliable is the warp model?"));
     const before = arc.vertexRequests.length;
     const reservationsBefore = arc.reservations.length;
     const { frames, turn, body } = await arc.post(text("Which defect costs the most?"));
+    const retried = expected.paths.router.retried.faults.includes(fault);
     const rule = capped ? expected.paths.router.cap_reached : expected.paths.router;
-    assert.equal(arc.vertexRequests.length - before, requestsFor(fault), "provider requests");
-    assert.equal(arc.reservations.length - reservationsBefore, rule.attempts, "attempts counted");
+    assert.equal(arc.vertexRequests.length - before,
+      retried ? expected.providerRequests.routerTransient : requestsFor(fault), "provider requests");
+    assert.equal(arc.reservations.length - reservationsBefore,
+      retried ? expected.providerRequests.routerTransient : rule.attempts, "requests charged to the budget");
     assert.ok(!frames.some(({ type }) => type.startsWith("step.")), "no tool runs");
     assert.equal(frames.at(-1).type, rule.event);
     assert.ok(!body.includes(refusal), "a failure is never shown as the off-topic refusal");

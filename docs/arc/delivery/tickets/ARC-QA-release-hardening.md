@@ -1,0 +1,15 @@
+# Release hardening before the finals
+
+Added 2026-11-29. These tickets close faults found in end-to-end testing of the build before release. Owner role in brackets.
+
+### ARC-QA-01 Recover from refused Gemini requests (P0)
+- Goal: a short capacity refusal from Vertex AI does not fail an order read, a photo check, an explanation or an Arc message, and a failure that remains is reported as what it is.
+- AC: AC11.13 in the product spec. Every request is charged to the budget; Arc's limits on calls in a turn are unchanged by a retry; Arc reports a Vertex or safety failure under its Gemini code, not as a records failure; a failed photo call is logged with its code and HTTP status and no provider text.
+- Depends on: ADR-0012. Owner: AI engineer.
+- Test plan: `test/gemini-transient-retry.test.js`, `test/arc-gemini-retry-turn.test.js`, `test/arc-gemini-failure.test.js`, the failure-handling eval; then a live set of order reads, photo calls and Arc turns on the test service.
+- Not covered here: storing and showing who wrote an explanation (ARC-QA-03), contention between parallel budget reservations (ARC-QA-10), the project's Vertex AI quota, and the separate safety wording per path that J11 sets (ARC-QA-07).
+
+### Related tickets, written in full when they start
+- ARC-QA-03 Truthful records (P0): job records, cards and PDFs state the real source of every value, including who wrote the explanation.
+- ARC-QA-07 Arc answers and behaviour (P0): in-scope questions are answered consistently, and safety blocks use the wording J11 sets for each path.
+- ARC-QA-10 Limits and API rules (P2): paid queries, uploads and feedback are bounded, including contention between parallel budget reservations.

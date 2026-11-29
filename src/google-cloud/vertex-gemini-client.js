@@ -197,10 +197,14 @@ export function createVertexGeminiClient({
     try {
       payload = await response.json();
     } catch {
+      // A refusal with an unreadable body is still a refusal, and the caller needs its status.
+      if (!response.ok) {
+        throw new VertexGeminiError("VERTEX_GENERATION_FAILED", "The Vertex AI request failed.", { status: response.status });
+      }
       throw new VertexGeminiError("VERTEX_INVALID_RESPONSE", "Vertex AI returned an invalid response.");
     }
     if (!response.ok || payload?.error) {
-      throw new VertexGeminiError("VERTEX_GENERATION_FAILED", "The Vertex AI request failed.");
+      throw new VertexGeminiError("VERTEX_GENERATION_FAILED", "The Vertex AI request failed.", { status: response.status });
     }
     return payload;
   }
