@@ -31,7 +31,8 @@ Added 2026-11-29. These tickets close faults found in end-to-end testing of the 
 - AC: "Open job card" on Home and the approval steps in Preparation Flow open the named stored card, with the same tick and revision check before approval, and leave a lot in progress in the tab unchanged; a replaced or unreadable card offers no approval; the live lot list holds only drafts that still wait and approved cards, so a draft replaced by a new plan or an edited condition leaves it and a replayed request does not list an approved or replaced job again; Preparation Flow shows its steps as not reached, not "not connected", when there is no lot to show; starting a sample after an approval opens a new lot and keeps one still in progress.
 - Depends on: ARC-QA-03. Owner: backend engineer, frontend engineer.
 - Operator's phone: with Google sign-in a job belongs to the account, so a second device signed in to the same account reads it and another account is refused (`test/user-session-auth.test.js`, `test/plan-lot-revisions.test.js`). Not yet proven on a live service with two devices.
-- Known limits: a replaced draft stays listed if the write that retires it fails, or if it was being approved when the new plan landed and that approval then failed; the approve guard still refuses it, and replaying its request removes it.
+- Known limits: a replaced draft stays listed if the write that retires it fails; replaying its request removes it. The approve guard refuses it.
+- Follow-up for ARC-QA-11: a card that could not be read still marks the earlier steps done; an unregistered or changed draft opened by ID is titled "replaced"; failed and approving cards give no reason for the disabled button; two Preparation Flow link cases.
 - Test plan: `test/live-feed-truth.test.js`, `test/live-store.test.js`, the New Lot, Home and Preparation Flow browser specs, then both journeys on the test service with two accounts.
 
 ### Related tickets, written in full when they start

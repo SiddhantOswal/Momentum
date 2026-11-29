@@ -98,14 +98,14 @@ export function getLot() { return state; }
  * this tab's lot when the link opens elsewhere.
  */
 export function startSampleLot(
-  click: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean },
+  click: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean },
   listed: readonly { jobId?: string; status: string }[],
 ) {
   const jobId = state.plan?.jobSheet.jobId;
   // The lot list also shows an approval made on another screen or device.
   const finished = state.approved !== undefined ||
     (jobId !== undefined && listed.some((lot) => lot.jobId === jobId && lot.status === "approved"));
-  if (finished && !click.metaKey && !click.ctrlKey && !click.shiftKey) clearLocalLot();
+  if (finished && !click.metaKey && !click.ctrlKey && !click.shiftKey && !click.altKey) clearLocalLot();
 }
 
 /** A stored card as the approval page reads it, without touching the lot in progress in this tab. */

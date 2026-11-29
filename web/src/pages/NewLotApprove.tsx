@@ -43,12 +43,14 @@ function ApproveView({ lot, plan, record, onApproved, onStale }: { lot: LotState
   const [approveError, setApproveError] = useState<string>();
 
   useEffect(() => {
-    const read = stored?.revision;
+    // After the card changes, the first pass still holds the previous card's record.
+    if (stored?.jobSheet.jobId !== jobId) return;
+    const read = stored.revision;
     if (read?.status === "CURRENT") show({ id: "saved", tone: "ok", title: "Draft saved", text: `Rev ${read.number} is stored and read back.` });
     // The draft can be replaced from elsewhere, such as an edit made through Arc.
     if (read?.status === "SUPERSEDED") onStale({ jobId, number: read.number, message: REPLACED_MESSAGE });
     // Approved on another device or screen: the lot in this tab is finished too.
-    if (stored?.jobSheet.status === "APPROVED") onApproved(stored);
+    if (stored.jobSheet.status === "APPROVED") onApproved(stored);
   }, [stored, show, jobId, onApproved, onStale]);
 
   const approved = lot.approved?.jobSheet.jobId === jobId ? lot.approved : stored?.jobSheet.status === "APPROVED" ? stored : undefined;

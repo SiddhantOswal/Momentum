@@ -435,6 +435,42 @@ test('a lot approved elsewhere is replaced by a new one when a sample starts', a
   await expect(page.getByRole('group', { name: 'Lot' })).toContainText('No order read');
 });
 
+test('an approval read for the previous card is not recorded on a newer plan', async ({ page }) => {
+  const approved = { ...SHEET, status: 'APPROVED', approvedAt: '2026-11-25T09:00:00Z', cardUri: 'gs://prepagent-hack-data/jobcards/test.pdf' };
+  const newer = 'JOB-NEWER-PLAN';
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await mockBackend(page, { 'GET /jobs/:job': json(200, { ok: true, jobSheet: approved, revision: { ...REVISION, status: 'APPROVED' } }) });
+  await page.route('**/jobs', async (route) => {
+    await held;
+    await route.fulfill(json(200, { ...PLAN, jobId: newer, jobSheet: { ...SHEET, jobId: newer }, revision: { ...REVISION, number: 2 } }));
+  });
+  await page.route(`**/jobs/${newer}`, (route) => route.fulfill(json(200, { ok: true, jobSheet: { ...SHEET, jobId: newer }, revision: { ...REVISION, number: 2 } })));
+  await openStep(page, '#/new-lot/conditions', filled());
+  await page.getByRole('button', { name: 'Plan this lot' }).click();
+  await page.evaluate(() => { location.hash = '#/new-lot/approve'; });
+  await expect(page.getByRole('link', { name: 'Open the job card PDF' })).toBeVisible();
+  release();
+  await page.evaluate(() => { location.hash = '#/new-lot/approve'; });
+  await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('momentum-new-lot')).plan?.jobSheet.jobId)).toBe(newer);
+  await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('momentum-new-lot')).approved?.jobSheet.jobId ?? null)).toBeNull();
+});
+
+test('opening the sample link elsewhere keeps the approved lot in this tab', async ({ page }) => {
+  await mockBackend(page);
+  await openStep(page, '#/new-lot/order', filled({ approved: { jobSheet: { ...SHEET, status: 'APPROVED' }, revision: REVISION } }));
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
+  await page.locator('main').getByRole('link', { name: 'Try a sample order' }).first().click({ modifiers: ['Alt'] });
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('momentum-new-lot'))?.itemCode)).toBe('PKBX0041');
+});
+
+test('a card opened by its ID without a revision sends the reader Home, not to another lot', async ({ page }) => {
+  await mockBackend(page, { 'GET /jobs/:job': json(200, { ok: true, jobSheet: SHEET }) });
+  await openStep(page, `#/new-lot/approve?job=${JOB_ID}`, OTHER_LOT());
+  await expect(page.getByRole('link', { name: 'Go to Home' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Plan this lot again' })).toHaveCount(0);
+});
+
 for (const [name, state, item] of [
   ['an approved lot', () => filled({ approved: { jobSheet: { ...SHEET, status: 'APPROVED' }, revision: REVISION } }), 'No order read'],
   ['a lot still in progress', OTHER_LOT, 'PKBX0089'],
