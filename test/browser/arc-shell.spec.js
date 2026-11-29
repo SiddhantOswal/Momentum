@@ -114,7 +114,7 @@ test('Arc is centered in the area beside the sidebar without covering the header
 
     for (const neighbor of [
       page.locator('.bc'),
-      page.getByRole('button', { name: 'Menu' }),
+      page.locator('button.menu'),
       page.getByRole('button', { name: 'Notifications' }),
       status,
     ]) {

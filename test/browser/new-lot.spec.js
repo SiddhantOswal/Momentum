@@ -199,7 +199,7 @@ test('the manual route reads the order, plans the lot and approves through the b
   await expect(page.getByLabel('Humidity')).toHaveValue('61');
   await expect(page.locator('#nl-ambientRhPct-src')).toHaveText('');
   await expect(page.locator('main')).not.toContainText(/Weather record|Entered by operator/);
-  await expect(page.getByText('10 fields left to confirm')).toBeVisible();
+  await expect(page.getByRole('main').getByText('10 fields left to confirm')).toBeVisible();
   await expect(page.getByRole('group', { name: 'Lot' })).toContainText('Operator: confirm 10 fields');
   await page.getByLabel('Paper moisture').fill('8.1');
   await page.getByLabel('Run date').fill('2026-11-25');
@@ -236,7 +236,7 @@ test('the manual route reads the order, plans the lot and approves through the b
 
   await page.getByRole('link', { name: 'Review job card' }).click();
   await expect(page).toHaveURL(/#\/new-lot\/approve$/);
-  await expect(page.getByText('Rev 1 is stored and read back.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Rev 1 is stored and read back.')).toBeVisible();
   const settings = page.getByRole('table', { name: 'Settings on the card' });
   await expect(settings.getByRole('row').filter({ hasText: 'Roll temperature' })).toContainText('was 162');
   await expect(settings.getByRole('row').filter({ hasText: 'Drying time' })).toContainText('Entered value');
@@ -303,7 +303,7 @@ test('editing a condition after planning records it on the lot and the replaced 
   await page.getByLabel('Paper moisture').blur();
   await expect.poll(() => calls.filter((call) => call.key === 'PUT /lots/:lot/conditions').length).toBe(1);
   expect(calls.find((call) => call.key === 'PUT /lots/:lot/conditions').json).toEqual({ conditions: [{ field: 'paperMoisturePct', value: 9, source: 'typed' }] });
-  await expect(page.getByText('The draft is out of date')).toBeVisible();
+  await expect(page.getByRole('main').getByText('The draft is out of date')).toBeVisible();
   await page.goto('/app/#/new-lot/approve');
   await expect(page.getByText('Out of date. Nothing has been approved.')).toBeVisible();
 });

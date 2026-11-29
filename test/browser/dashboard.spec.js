@@ -150,9 +150,12 @@ test('model and approval failures preserve the job and inputs without manufactur
 });
 
 
-test('root, dashboard bookmarks and the old Impact link open the app under /app',async({page})=>{
+test('root opens the landing page and dashboard bookmarks still open /app',async({page})=>{
   await boot(page,false);
-  for(const path of ['/','/dashboard#dashboard-job-review','/dashboard/#screen-job-card-approval','/dasboard#dashboard-job-review']){
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('link',{name:'Open Momentum'}).first()).toHaveAttribute('href','/login');
+  for(const path of ['/dashboard#dashboard-job-review','/dashboard/#screen-job-card-approval','/dasboard#dashboard-job-review']){
     await page.goto(path);expect(new URL(page.url()).pathname).toBe('/app/');
     await expect(page.getByRole('navigation',{name:'Main'})).toBeVisible();
   }
