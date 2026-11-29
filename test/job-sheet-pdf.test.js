@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { PdfFontUnavailableError, renderJobSheetPdf } from "../src/job-sheet-pdf.js";
 import { jobSheetFixture } from "./fixtures/job-sheet.js";
+import { pdfText } from "./helpers/pdf-text.js";
 
 const demoApproval = Object.freeze({
   actorType: "HACKATHON_DEMO_PARTICIPANT",
@@ -13,16 +14,11 @@ const demoApproval = Object.freeze({
 const DEMO_LABEL = "Demo session, simulated";
 const DEMO_NOTE = "This approval came from a demo session. It is simulated.";
 
-function extractBuiltInFontText(pdf) {
-  return [...pdf.toString("latin1").matchAll(/<([0-9a-f]{2,})>/gi)]
-    .map((match) => Buffer.from(match[1], "hex").toString("latin1"))
-    .join("");
-}
 
 test("JobSheet renderer creates a valid PDF containing supplied order and production data", async () => {
   const pdf = await renderJobSheetPdf(jobSheetFixture);
   const content = pdf.toString("latin1");
-  const renderedText = extractBuiltInFontText(pdf);
+  const renderedText = pdfText(pdf);
 
   assert.equal(pdf.subarray(0, 8).toString("ascii"), "%PDF-1.3");
   assert.ok(content.includes("%%EOF"));
@@ -71,7 +67,7 @@ test("JobSheet renderer prints the selected PO source line using the operator-fa
       purchaseOrderSourcePage: 3,
     },
   });
-  const renderedText = extractBuiltInFontText(pdf);
+  const renderedText = pdfText(pdf);
 
   assert.match(renderedText, /Source PO line \(1-based\): 3/);
   assert.match(renderedText, /Source PO page \(1-based\): 3/);
@@ -79,7 +75,7 @@ test("JobSheet renderer prints the selected PO source line using the operator-fa
 
 test("JobSheet renderer omits absent optional plant and evidence without inventing values", async () => {
   const pdf = await renderJobSheetPdf({ ...jobSheetFixture, changes: [] });
-  const content = extractBuiltInFontText(pdf);
+  const content = pdfText(pdf);
 
   assert.doesNotMatch(content, /Plant ID:/);
   assert.doesNotMatch(content, /Historical evidence supplied/);
@@ -140,7 +136,7 @@ test("JobSheet renderer paginates long explanation text without dropping its end
     explanation: `Long explanation supplied for layout verification. ${"Additional supplied text. ".repeat(1_500)}${ending}`,
   });
   const content = pdf.toString("latin1");
-  const renderedText = extractBuiltInFontText(pdf);
+  const renderedText = pdfText(pdf);
   const pageCount = [...content.matchAll(/\/Type \/Page\b/g)].length;
 
   assert.ok(pageCount > 1);
@@ -156,7 +152,7 @@ test("JobSheet renderer rejects invalid input instead of producing a success-sha
 
 test("JobSheet renderer reports approval only when the supplied status says APPROVED", async () => {
   const pdf = await renderJobSheetPdf({ ...jobSheetFixture, status: "APPROVED" });
-  const renderedText = extractBuiltInFontText(pdf);
+  const renderedText = pdfText(pdf);
 
   assert.match(renderedText, /Status: APPROVED/);
 });
@@ -165,22 +161,22 @@ test("session-scoped cards print the approval status and no demonstration discla
   const { HACKATHON_APPROVAL_NOTE } = await import("../src/hackathon-demo-auth.js");
   const jobId = `JOB-HACK-${"a".repeat(32)}-${"b".repeat(40)}`;
   const pdf = await renderJobSheetPdf({ ...jobSheetFixture, jobId, status: "APPROVED" }, { approval: demoApproval });
-  const text = extractBuiltInFontText(pdf);
+  const text = pdfText(pdf);
   assert.ok(!text.includes(HACKATHON_APPROVAL_NOTE));
   assert.match(text, /Status: APPROVED/);
 });
 
 test("local synthetic cards disclose mock approval before the job identity; default cloud rendering does not opt in", async () => {
- const text=extractBuiltInFontText(await renderJobSheetPdf(jobSheetFixture,{localSyntheticDemo:true}));
+ const text=pdfText(await renderJobSheetPdf(jobSheetFixture,{localSyntheticDemo:true}));
  assert.ok(text.includes("LOCAL MOCK BACKUP"));
  assert.ok(text.indexOf("LOCAL MOCK BACKUP")<text.indexOf("Job ID:"));
- const normal=extractBuiltInFontText(await renderJobSheetPdf(jobSheetFixture));
+ const normal=pdfText(await renderJobSheetPdf(jobSheetFixture));
  assert.doesNotMatch(normal,/LOCAL MOCK BACKUP/);
 });
 
 test("estimate heading is labelled as a model estimate and never as savings (AC1.22)", async () => {
   for (const status of ["DRAFT", "APPROVED"]) {
-    const text = extractBuiltInFontText(await renderJobSheetPdf({ ...jobSheetFixture, status }));
+    const text = pdfText(await renderJobSheetPdf({ ...jobSheetFixture, status }));
     assert.ok(text.includes("Model estimate: scrap reduction against the entered plan"));
     assert.doesNotMatch(text, /Savings estimate/i);
   }
@@ -190,7 +186,7 @@ test("a demo-session approval prints no simulated-approval wording whatever the 
   const jobIds = [`JOB-HACK-${"a".repeat(32)}-${"b".repeat(40)}`, "JOB-TEST-42", "JOB-HACK-not-a-session-id"];
   for (const approval of [demoApproval, { authenticatedHuman: false }]) {
     for (const jobId of jobIds) {
-      const text = extractBuiltInFontText(await renderJobSheetPdf({ ...jobSheetFixture, jobId, status: "APPROVED" }, { approval }));
+      const text = pdfText(await renderJobSheetPdf({ ...jobSheetFixture, jobId, status: "APPROVED" }, { approval }));
       assert.ok(!text.includes(DEMO_LABEL), jobId);
       assert.ok(!text.includes(DEMO_NOTE), jobId);
       assert.match(text, /Status: APPROVED/, jobId);
@@ -201,18 +197,18 @@ test("a demo-session approval prints no simulated-approval wording whatever the 
 test("no approval record prints demo wording on a JOB-HACK job ID", async () => {
   const hackId = `JOB-HACK-${"a".repeat(32)}-${"b".repeat(40)}`;
   for (const approval of [undefined, {}]) {
-    const text = extractBuiltInFontText(await renderJobSheetPdf({ ...jobSheetFixture, jobId: hackId, status: "APPROVED" }, { approval }));
+    const text = pdfText(await renderJobSheetPdf({ ...jobSheetFixture, jobId: hackId, status: "APPROVED" }, { approval }));
     assert.doesNotMatch(text, /Demo session, simulated|demo session\. It is simulated/);
     assert.doesNotMatch(text, /Hackathon Demonstration Mode/);
   }
 });
 
 test("the Explanation heading carries Generated by Gemini only when Gemini wrote the explanation (AC1.23)", async () => {
-  const gemini = extractBuiltInFontText(await renderJobSheetPdf(jobSheetFixture, { explanationSource: "bigquery-ml-and-gemini" }));
+  const gemini = pdfText(await renderJobSheetPdf(jobSheetFixture, { explanationSource: "bigquery-ml-and-gemini" }));
   assert.ok(gemini.includes("Explanation (Generated by Gemini)"));
 
   for (const explanationSource of ["bigquery-ml-attribution-summary", undefined]) {
-    const text = extractBuiltInFontText(await renderJobSheetPdf(jobSheetFixture, { explanationSource }));
+    const text = pdfText(await renderJobSheetPdf(jobSheetFixture, { explanationSource }));
     assert.ok(text.includes("Explanation"), String(explanationSource));
     assert.doesNotMatch(text, /Generated by Gemini/, String(explanationSource));
   }
@@ -234,7 +230,7 @@ function withTargetUse(targetUse, ratesPct = { WARP: 2, DELAM: 1, STRENGTH: 1, P
 const crackAdvisory = JSON.parse(readFileSync(new URL("../config/model-acceptance.json", import.meta.url), "utf8")).targetUse;
 
 test("job card shows the use class per defect and labels advisory crack as low confidence", async () => {
-  const renderedText = extractBuiltInFontText(await renderJobSheetPdf(withTargetUse(crackAdvisory)));
+  const renderedText = pdfText(await renderJobSheetPdf(withTargetUse(crackAdvisory)));
   assert.equal(renderedText.match(/CRACK 0\.4% \(advisory, low confidence\)/g)?.length, 2);
   assert.doesNotMatch(renderedText, /low confidence in monsoon|under monsoon conditions/);
   assert.equal(renderedText.match(/\(covers WARP, DELAM, STRENGTH, PRINT\)/g)?.length, 3, "both totals and the savings");
@@ -247,7 +243,7 @@ test("job card shows the use class per defect and labels advisory crack as low c
 test("job card prints no number for an abstain target", async () => {
   const { CRACK: _crack, ...fourRates } = { WARP: 2, DELAM: 1, STRENGTH: 1, PRINT: 1, CRACK: 0.4 };
   const abstain = { ...crackAdvisory, CRACK: { useClass: "abstain", reason: "No skill." } };
-  const renderedText = extractBuiltInFontText(await renderJobSheetPdf(withTargetUse(abstain, fourRates)));
+  const renderedText = pdfText(await renderJobSheetPdf(withTargetUse(abstain, fourRates)));
   assert.equal(renderedText.match(/CRACK not shown/g)?.length, 2);
   assert.doesNotMatch(renderedText, /CRACK [\d.]+%|undefined/);
   assert.match(renderedText, /CRACK: not shown and not used\. No skill\./);

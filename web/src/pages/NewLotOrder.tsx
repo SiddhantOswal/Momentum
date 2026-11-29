@@ -77,7 +77,7 @@ function PurchaseOrderCard({ lot, onToast }: { lot: LotState; onToast: ReturnTyp
         </div>
         <div className="ctx" role="group" aria-label="Order context, entered by the operator">
           <label>Order ID
-            <FieldInput id="nl-order-id" label="Order ID" value={lot.context.orderId} placeholder="As on the order" required
+            <FieldInput id="nl-order-id" label="Order ID" value={lot.context.orderId} placeholder="TEST- and the PO number" required
               onChange={(value) => changeContext("orderId", value)} />
           </label>
           <label>Paper type
