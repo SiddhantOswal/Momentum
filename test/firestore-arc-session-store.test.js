@@ -324,3 +324,35 @@ test("claimTurn with createIfAbsent false writes nothing for an unknown turn", a
   assert.deepEqual(await store.claimTurn(claimRequest({ createIfAbsent: false })), { outcome: "absent" });
   assert.equal(JSON.stringify([...fake.documents.entries()]), before);
 });
+
+test("Google sessions retain their own lot and job references when a newer cookie is used", async () => {
+  const fake = createFakeFirestore();
+  const store = storeOver(fake);
+  const input = { sessionId: SID, sessionExpiresAt: SESSION_EXPIRES, authorizationMode: "FIREBASE_SESSION" };
+  const created = await store.getOrCreate(input);
+  assert.equal(created.identityLabel, "Google account");
+  const own = `JOB-USER-${SID}-${"c".repeat(40)}`;
+  const lotId = `LOT-USER-${SID}-${"c".repeat(12)}`;
+  await store.recordJob({ sessionId: SID, jobId: own });
+  await store.recordLot({ sessionId: SID, lotId });
+  await assert.rejects(store.recordJob({ sessionId: SID, jobId: jobId(1) }), TypeError);
+  await assert.rejects(store.recordLot({ sessionId: SID, lotId: `LOT-USER-${OTHER_SID}-${"c".repeat(12)}` }), TypeError);
+  await assert.rejects(store.getOrCreate({ ...input, authorizationMode: "HACKATHON_DEMO" }), FirestoreRestError);
+  const renewed = await store.getOrCreate({ ...input, sessionExpiresAt: "2026-11-25T11:00:00.000Z" });
+  assert.equal(renewed.sessionExpiresAt, "2026-11-25T11:00:00.000Z");
+  assert.deepEqual(renewed.jobIds, [own]);
+  assert.deepEqual(renewed.activeLotIds, [lotId]);
+  assert.deepEqual(await store.getOrCreate(input), renewed);
+});
+
+test("a finished turn cannot be replayed after its retention date", async () => {
+  const clock = { now: NOW };
+  const store = await startedSession(createFakeFirestore(), clock);
+  const input = claimRequest();
+  const { turn } = await store.claimTurn(input);
+  await store.failTurn({ ...input, ownerToken: turn.ownerToken, errorCode: "SERVICE_UNAVAILABLE" });
+  assert.equal((await store.claimTurn(input)).outcome, "replay");
+  clock.now = Date.parse(turn.expiresAt);
+  assert.equal(await store.getTurn(SID, TURN_A), null);
+  assert.deepEqual(await store.claimTurn(input), { outcome: "expired" });
+});

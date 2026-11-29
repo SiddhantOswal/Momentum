@@ -20,7 +20,7 @@ export type RunView = {
 };
 
 export type ArcSession = {
-  authorizationMode: "HACKATHON_DEMO";
+  authorizationMode: "HACKATHON_DEMO" | "FIREBASE_SESSION";
   identityLabel: string;
   expiresAt: string;
   activeLots: { lotId: string; stage: LotStage; currentJobId: string | null; currentRevision: number }[];

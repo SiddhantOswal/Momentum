@@ -5,7 +5,8 @@ import { createHackathonDemoAuthenticator } from "../src/hackathon-demo-auth.js"
 import { readGeminiBudgetConfig } from "../src/gemini-budget-config.js";
 import { createFirestoreBudgetStore } from "../src/google-cloud/firestore-budget-store.js";
 import { fakeFirestore } from "./fixtures/fake-firestore-transactions.js";
-import { createPitchClaimExchange, hasPitchReserveClaim, PITCH_RESERVE_GRANT } from "../src/pitch-claim.js";
+import { createPitchClaimExchange, createPitchReserveEligibility, hasPitchReserveClaim, PITCH_RESERVE_GRANT } from "../src/pitch-claim.js";
+import { createUserSessionAuth } from "../src/user-session-auth.js";
 
 const KEY = "a".repeat(64);
 const SECRET = "c0de".repeat(16);
@@ -134,4 +135,45 @@ test("the exchange never exposes the secret", () => {
   const exchange = createPitchClaimExchange(SECRET);
   assert.equal(JSON.stringify(exchange).includes(SECRET), false);
   assert.equal(Object.getOwnPropertyNames(exchange).some((name) => exchange[name] === SECRET), false);
+});
+
+test("only an eligible Google account can use the reserve during its window", async () => {
+  const projectId = "prepagent-hack";
+  let now = Date.parse("2026-12-04T04:00:00Z");
+  const config = readGeminiBudgetConfig({
+    USTAAD_GEMINI_BUDGET_POLICY: "budget-v2",
+    GEMINI_BUDGET_LIMITS: JSON.stringify({
+      pool: "live", dayLimit: 3, sessionDayLimit: 3, ipDayLimit: 3, minuteLimit: 10, sessionMinuteLimit: 10,
+      reserve: { units: 2, windowStart: "2026-12-04T11:00:00+08:00", windowEnd: "2026-12-04T13:00:00+08:00", grant: "pitch_reserve", sessionDayLimit: 2 },
+    }),
+  });
+  const eligible = createPitchReserveEligibility(" Presenter@Gmail.com ");
+  const google = createUserSessionAuth({
+    projectId, now: () => now,
+    auth: {
+      verifyIdToken: async () => assert.fail("Expected a session cookie."),
+      createSessionCookie: async () => assert.fail("Expected an existing session."),
+      verifySessionCookie: async (uid) => ({
+        uid, exp: Math.floor(now / 1000) + 86400, aud: projectId,
+        email: `${uid}@gmail.com`, email_verified: true, firebase: { sign_in_provider: "google.com" },
+      }),
+    },
+  });
+  const { principal: presenter } = await google.authenticate("presenter");
+  const { principal: attendee } = await google.authenticate("attendee");
+  assert.equal(presenter.role, attendee.role);
+  assert.equal(eligible({ ...presenter }), false);
+  const store = createFirestoreBudgetStore({
+    projectId, fetchImpl: fakeFirestore().fetchImpl, tokenProvider: async () => "t",
+    limits: config.limits, now: () => now, hasPitchClaim: eligible,
+  });
+  let keys = 0;
+  const reserve = (principal) => store.reserve({ principal, ipKey: "0123456789abcdef", purpose: "order_extraction", reservationKey: `google-${++keys}` });
+  assert.equal((await reserve(attendee)).ok, true);
+  assert.equal((await reserve(attendee)).code, "BUDGET_RESERVED_FOR_PITCH");
+  assert.equal((await reserve(presenter)).usedPitchReserve, true);
+  now += 3601_000;
+  const after = await reserve(presenter);
+  assert.equal(after.reserveWindowActive, false);
+  assert.equal(after.ok, false);
 });

@@ -1,5 +1,6 @@
 import { readDailyGeminiCallCapConfig } from "../daily-gemini-call-cap.js";
 import { isDemoPrincipal } from "../hackathon-demo-auth.js";
+import { isSessionPrincipal } from "../user-session-auth.js";
 import { getModelAcceptanceSummary, isModelSetAccepted } from "../model-acceptance.js";
 import { SUPPORTED_CURRENCIES, SUPPORTED_LANGUAGES } from "../schemas.js";
 import { getJobLifecycleAvailability } from "../service-ports.js";
@@ -92,7 +93,8 @@ export function getStatus(_input, {
     mode,
     executionMode,
     backendReachable: true,
-    authorizationMode: hackathonAuth.enabled ? "HACKATHON_DEMO" : "FIREBASE_SUPERVISOR",
+    authorizationMode: env.USTAAD_AUTH_MODE === "FIREBASE_SESSION" ? "FIREBASE_SESSION"
+      : hackathonAuth.enabled ? "HACKATHON_DEMO" : "FIREBASE_SUPERVISOR",
     demoSessionConfigured: hackathonAuth.configured,
     syntheticOnlyModeRequired: executionMode === "live-service",
     syntheticOnlyModeEnabled: env.USTAAD_SYNTHETIC_ONLY === "true",
@@ -224,9 +226,9 @@ export async function getStatusWithBudget(input, deps) {
     available: false,
   };
   const principal = deps.principal;
-  if (isDemoPrincipal(principal) && typeof usage.peek === "function") {
+  if ((isDemoPrincipal(principal) || isSessionPrincipal(principal)) && typeof usage.peek === "function") {
     const peek = () => usage.peek({ principal, signal: deps.signal });
-    const key = `${principal.sessionId}:${principal.grants.join(",")}`;
+    const key = `${principal.sessionId}:${principal.role}:${principal.grants?.join(",") ?? ""}`;
     const read = deps.budgetViewCache ? deps.budgetViewCache.read(key, peek) : Promise.resolve().then(peek);
     const view = await read.catch(() => ({ ok: false }));
     if (view.ok) geminiBudget = { ...geminiBudget, available: true, callsLeftToday: callsLeftToday(view) };

@@ -314,7 +314,7 @@ test("verified Google accounts have separate model and plan limits", async () =>
       verifyIdToken: async () => assert.fail("No token exchange expected."),
       createSessionCookie: async () => assert.fail("No session creation expected."),
       verifySessionCookie: async (uid) => ({
-        uid, aud: projectId, email: `${uid}@gmail.com`, email_verified: true,
+        uid, exp: Math.floor(Date.now() / 1000) + 3600, aud: projectId, email: `${uid}@gmail.com`, email_verified: true,
         firebase: { sign_in_provider: "google.com" },
       }),
     },

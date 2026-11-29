@@ -3,7 +3,7 @@ import { z } from "zod";
 import { validateWith } from "../../commands/validation.js";
 import { runAsGeminiCaller } from "../../gemini-caller-context.js";
 import { PhotoClassificationRequestSchema } from "../../google-cloud/approved-photo-service.js";
-import { demoOwnsJob, demoOwnsLot, isDemoPrincipal } from "../../hackathon-demo-auth.js";
+import { arcOwnsJob, arcOwnsLot, isArcPrincipal } from "../session-principal.js";
 import { ArcSessionDocSchema, DiscoveredIdsSchema, EffectKeySchema, IpKeySchema, TaskStepSchema } from "../../state-schemas.js";
 import { canonicalJson } from "../canonical-json.js";
 import { SAMPLE_DOCUMENTS } from "../../synthetic-po-allowlist.js";
@@ -95,11 +95,11 @@ function sessionIds(schema, ids, isOwned) {
  * fields before building model context or a client response.
  */
 export function createToolRegistry({ principal, ipKey, session, deps = {}, fixedPlan = false } = {}) {
-  if (!isDemoPrincipal(principal) || session?.sessionId !== principal.sessionId) {
+  if (!isArcPrincipal(principal) || session?.sessionId !== principal.sessionId) {
     throw new TypeError("A verified Arc session is required.");
   }
-  const jobIds = sessionIds(ArcSessionDocSchema.shape.jobIds, session.jobIds, (id) => demoOwnsJob(principal, id));
-  const lotIds = sessionIds(ArcSessionDocSchema.shape.activeLotIds, session.activeLotIds, (id) => demoOwnsLot(principal, id));
+  const jobIds = sessionIds(ArcSessionDocSchema.shape.jobIds, session.jobIds, (id) => arcOwnsJob(principal, id));
+  const lotIds = sessionIds(ArcSessionDocSchema.shape.activeLotIds, session.activeLotIds, (id) => arcOwnsLot(principal, id));
   let sampleIds = storedIds(DiscoveredIdsSchema.shape.sampleIds, fixedPlan ? Object.keys(SAMPLE_DOCUMENTS) : session.discovered?.sampleIds,
     (id) => Object.hasOwn(SAMPLE_DOCUMENTS, id), MAX_SAMPLE_IDS);
   let photoIds = storedIds(DiscoveredIdsSchema.shape.photoIds, session.discovered?.photoIds,

@@ -15,8 +15,7 @@ export const BASE_TIMESTAMP_FIELDS = Object.freeze(["createdAt", "updatedAt", "e
 export const Sha256HexSchema = z.string().regex(/^[a-f0-9]{64}$/);
 export const SessionIdSchema = z.string().regex(/^[a-f0-9]{32}$/);
 export const LotIdSchema = z.string().regex(/^LOT-(?:HACK|USER)-[a-f0-9]{32}-[a-f0-9]{12}$/);
-// demoJobIdentity in hackathon-demo-auth.js builds this format.
-export const DemoJobIdSchema = z.string().regex(/^JOB-HACK-[a-f0-9]{32}-[a-f0-9]{40}$/);
+export const ArcJobIdSchema = z.string().regex(/^JOB-(?:HACK|USER)-[a-f0-9]{32}-[a-f0-9]{40}$/);
 export const StepIdSchema = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/);
 export const ToolNameSchema = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/);
 // arc1.<taskRunId>.<stepId>.<attempt>.<argsHash16>; at most 97 characters, inside the 128 the Idempotency-Key check allows.
@@ -173,15 +172,19 @@ export const DiscoveredIdsSchema = z.object({
   photoIds: z.array(z.string().regex(/^photo-\d{2}$/)).max(10),
 }).strict();
 
+export const ArcAuthorizationModeSchema = z.enum(["HACKATHON_DEMO", "FIREBASE_SESSION"]);
+export const arcSessionNamespace = (mode) => mode === "FIREBASE_SESSION" ? "USER" : "HACK";
+export const arcSessionIdentityLabel = (mode) => mode === "FIREBASE_SESSION" ? "Google account" : "Demo session, simulated";
+
 export const ArcSessionDocSchema = z.object({
   ...base,
   sessionId: SessionIdSchema,
-  authorizationMode: z.literal("HACKATHON_DEMO"),
-  identityLabel: z.literal("Demo session, simulated"),
+  authorizationMode: ArcAuthorizationModeSchema,
+  identityLabel: z.enum(["Demo session, simulated", "Google account"]),
   sessionExpiresAt: TimestampSchema,
   activeLotIds: z.array(LotIdSchema).max(5),
   // Newest last. The router may choose only from these job IDs.
-  jobIds: z.array(DemoJobIdSchema).max(20),
+  jobIds: z.array(ArcJobIdSchema).max(20),
   // Absent on records written before this field existed; readers treat that as empty.
   discovered: DiscoveredIdsSchema.optional(),
   activeTaskRunId: uuid.nullable(),
@@ -190,13 +193,17 @@ export const ArcSessionDocSchema = z.object({
   turnCount: z.number().int().nonnegative(),
   version: z.number().int().nonnegative(),
 }).strict().superRefine((doc, ctx) => {
+  const namespace = arcSessionNamespace(doc.authorizationMode);
+  if (doc.identityLabel !== arcSessionIdentityLabel(doc.authorizationMode)) {
+    ctx.addIssue({ code: "custom", path: ["identityLabel"], message: "identity label does not match authorization mode" });
+  }
   doc.jobIds.forEach((id, index) => {
-    if (!id.startsWith(`JOB-HACK-${doc.sessionId}-`)) {
+    if (!id.startsWith(`JOB-${namespace}-${doc.sessionId}-`)) {
       ctx.addIssue({ code: "custom", path: ["jobIds", index], message: "job belongs to another session" });
     }
   });
   doc.activeLotIds.forEach((id, index) => {
-    if (!id.startsWith(`LOT-HACK-${doc.sessionId}-`)) {
+    if (!id.startsWith(`LOT-${namespace}-${doc.sessionId}-`)) {
       ctx.addIssue({ code: "custom", path: ["activeLotIds", index], message: "lot belongs to another session" });
     }
   });

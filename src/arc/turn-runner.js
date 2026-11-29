@@ -6,7 +6,7 @@ import { geminiUsageFailure, withDailyGeminiCallCap } from "../daily-gemini-call
 import { runAsGeminiCaller } from "../gemini-caller-context.js";
 import { unavailable } from "../google-cloud/firestore-arc-client.js";
 import { TURN_LEASE_MS } from "../google-cloud/firestore-arc-session-store.js";
-import { demoOwnsJob, demoOwnsLot } from "../hackathon-demo-auth.js";
+import { arcOwnsJob, arcOwnsLot } from "./session-principal.js";
 import { IpKeySchema, ResultRefSchema, ToolNameSchema } from "../state-schemas.js";
 import { actionParamsSchema, takesParams } from "./action-params.js";
 import { answerBlocks } from "./answer-blocks.js";
@@ -81,9 +81,9 @@ function resultReference(tool, args, result, principal) {
   if (tool === "get_job_card") ref = { kind: "card", id: args.jobId };
   if (tool === "read_order" && z.uuid().safeParse(result.reviewId).success) ref = { kind: "po_review", id: result.reviewId };
   const jobId = args.jobId ?? result.jobId ?? result.jobSheet?.jobId;
-  if (["get_job", "plan_lot"].includes(tool) && demoOwnsJob(principal, jobId)) ref = { kind: "job", id: jobId };
+  if (["get_job", "plan_lot"].includes(tool) && arcOwnsJob(principal, jobId)) ref = { kind: "job", id: jobId };
   const lotId = result.lot?.lotId;
-  if (["get_lot", "set_conditions", "confirm_order", "confirm_conditions"].includes(tool) && demoOwnsLot(principal, lotId)) {
+  if (["get_lot", "set_conditions", "confirm_order", "confirm_conditions"].includes(tool) && arcOwnsLot(principal, lotId)) {
     ref = { kind: "lot", id: lotId };
   }
   const parsed = ResultRefSchema.safeParse(ref ?? metricRef(tool, args, result));
@@ -268,7 +268,10 @@ export function createArcTurnRunner({
       prepared = plan.context;
     }
     const context = { lot, signal, source: fixed ? "code" : "model", ...prepared };
-    const registry = createToolRegistry({ principal, ipKey, session, deps, fixedPlan: Boolean(fixed) });
+    const registry = createToolRegistry({
+      principal, ipKey, session, fixedPlan: Boolean(fixed),
+      deps: { ...deps, liveStore: deps.liveStoreFor?.(principal) ?? deps.liveStore },
+    });
     let calls = fixed?.calls.map(({ name, args }) => ({ name, args: args === "params" ? params : args }));
     let reply;
     if (!fixed) {

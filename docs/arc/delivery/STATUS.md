@@ -113,6 +113,8 @@ Orchestrated by a Claude Code session on Om's laptop from the handover bundle (`
 
 ## In progress
 
+- 2026-11-29: Arc Google-account access passed local verification. All eligible Firebase users receive full access to their own account. Preview verification is pending. See the [change record](changes/2026-11-29-google-account-arc.md) and [review](reviews/GOOGLE-ACCOUNT-ARC-review.md).
+
 - M6 gate run on 2026-11-26 at `682b960`: **NO-GO** (`reviews/M6-review.md`). Security and the verification auditor gave NO-GO; the other six gave CONDITIONAL GO. M7 does not start until blockers G-1 to G-6 are fixed by their owners and re-checked by the same reviewers.
 - The `arc-test` tag was removed on 2026-11-26 on Om's decision (G-2 to G-4 open on a public URL); the revision `momentum-arc-test-v2` is kept with no traffic and no URL. Production `momentum-00023-yaz` is unchanged. Manual testing continues on `npm run live:local` (127.0.0.1 only).
 

@@ -250,7 +250,7 @@ test("a signed-in manager can plan, review, approve and read back an owned job c
       verifyIdToken: async () => { throw new Error("No ID token exchange in this test."); },
       createSessionCookie: async () => { throw new Error("No session creation in this test."); },
       verifySessionCookie: async (uid) => ({
-        uid, aud: projectId, email: `${uid}@gmail.com`, email_verified: true,
+        uid, exp: Math.floor(Date.now() / 1000) + 3600, aud: projectId, email: `${uid}@gmail.com`, email_verified: true,
         firebase: { sign_in_provider: "google.com" },
       }),
     },

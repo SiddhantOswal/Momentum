@@ -4,7 +4,7 @@ for (const width of [1440, 390]) {
   test(`settings and logout work at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 740 });
     await page.route('**/api/auth/me', route => route.fulfill({
-      json: { ok: true, user: { email: 'operator@gmail.com', role: 'operator' } },
+      json: { ok: true, user: { email: 'planner@gmail.com', role: 'manager' } },
     }));
     let logoutAttempts = 0;
     await page.route('**/api/auth/logout', route => {
@@ -19,8 +19,8 @@ for (const width of [1440, 390]) {
     const settings = page.getByRole('link', { name: 'Settings', exact: true });
     await settings.click();
     await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
-    await expect(page.getByText('operator@gmail.com')).toBeVisible();
-    await expect(page.getByText('Role management is coming soon.')).toBeVisible();
+    await expect(page.getByText('planner@gmail.com')).toBeVisible();
+    await expect(page.getByText('Full access to your account')).toBeVisible();
     if (width < 400) {
       await expect(menu).toHaveAttribute('aria-expanded', 'false');
       await menu.click();
