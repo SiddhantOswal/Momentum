@@ -154,3 +154,17 @@ test("retiring reports an unreachable store without throwing", async () => {
   const store = createLiveStore({ enabled: true, firestore: async () => ({ collection: () => ({ doc: () => ({ get: unreachable, update: unreachable }) }) }) });
   assert.equal(await store.retire("JOB-1"), false);
 });
+
+test("Firestore retiring leaves an approved card alone and reports a failed write", async () => {
+  const writes = [];
+  let status = "approved";
+  const store = createLiveStore({ enabled: true, firestore: async () => ({ collection: () => ({ doc: () => ({
+    get: async () => ({ exists: true, data: () => ({ status }) }),
+    update: async (data) => { writes.push(data); throw Object.assign(new Error("unavailable"), { code: 14 }); },
+  }) }) }) });
+  assert.equal(await store.retire("JOB-1"), true);
+  assert.deepEqual(writes, []);
+  status = "planned";
+  assert.equal(await store.retire("JOB-1"), false);
+  assert.equal(writes.length, 1);
+});

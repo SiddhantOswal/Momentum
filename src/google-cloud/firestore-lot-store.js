@@ -383,13 +383,16 @@ export function createFirestoreLotStore({
         const doc = revision.doc;
         if (doc.status === "APPROVED" && approved) return { result: { ok: true } };
         if (doc.status !== "APPROVING") return { result: refuse("REVISION_CONFLICT") };
-        if (!approved) {
-          return {
-            writes: [revisionWrite({ ...doc, status: "CURRENT", approvingLeaseExpiresAt: null }, revision, instant)],
-            result: { ok: true },
-          };
-        }
         const head = await readHead(doc.lotId, context);
+        if (!approved) {
+          // A plan made while this approval ran has taken the lot, so the draft is replaced rather than current again.
+          const newer = head?.doc.currentJobId && head.doc.currentJobId !== jobId ? head.doc.currentJobId : undefined;
+          const released = {
+            ...doc, approvingLeaseExpiresAt: null,
+            ...(newer ? { status: "SUPERSEDED", supersededBy: newer } : { status: "CURRENT" }),
+          };
+          return { writes: [revisionWrite(released, revision, instant)], result: { ok: true, ...(newer ? { replaced: true } : {}) } };
+        }
         const writes = [revisionWrite({
           ...doc, status: "APPROVED", approvingLeaseExpiresAt: null, approvedAt: iso(instant),
         }, revision, instant)];

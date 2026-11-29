@@ -138,3 +138,26 @@ test("replaying a replaced draft retires an entry that an earlier failure left l
   await context.plan({ lotId: lotId(context) }, "feed-missed-one-01");
   assert.deepEqual(context.listed(), [[second.jobSheet.jobId, "planned"]]);
 });
+
+test("a draft approved before its plan was listed stays listed as approved", async () => {
+  const context = await floor();
+  const { store } = context.deps.lotRevisions;
+  const publish = context.deps.liveStore.publish;
+  let approved = false;
+  context.deps.liveStore = {
+    ...context.deps.liveStore,
+    publish: async (record) => {
+      if (!approved && record.lot) {
+        approved = true;
+        const jobId = record.lot.jobId;
+        const { revisionFingerprint } = await store.getRevision({ jobId });
+        assert.equal((await store.beginApproval({ jobId, revisionFingerprint })).ok, true);
+        await store.finishApproval({ jobId, approved: true });
+        await publish({ lot: { ...record.lot, status: "approved" } });
+      }
+      return publish(record);
+    },
+  };
+  const planned = await context.plan({}, "feed-early-approval-01");
+  assert.deepEqual(context.listed(), [[planned.jobSheet.jobId, "approved"]]);
+});
