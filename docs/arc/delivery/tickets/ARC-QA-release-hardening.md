@@ -41,6 +41,9 @@ Added 2026-11-29. These tickets close faults found in end-to-end testing of the 
 - Depends on: ARC-QA-04. Owner: frontend engineer, copy editor.
 - Release condition: the landing page describes photo classification, which is off under Google sign-in until ARC-QA-14. If ARC-QA-14 does not ship, remove that section. ARC-QA-14 also revises the README note about switched-off features.
 - Test plan: the browser specs, a rebuilt `public/site`, compliance and copy review of every changed sentence against its source.
+- An operator's own 7.3, entered or stored earlier, is recorded as confirmed; only the untouched default is the example.
+- Moved to ARC-QA-14, because these screens offer features that are off under Google sign-in until it ships: "similar past lots" wording (New Lot, Recovery, Preparation Flow), "Use last dataset value", the photo and approved-photo invitations, the impact summary message, and the upload wording on the order step.
+- Moved to ARC-QA-06: the unrecorded "7 of 10" photo result in the README and repository guide. Moved to ARC-QA-11: the Explorer evidence list, and the landing stamp that covers the last job-card value.
 
 ### Related tickets, written in full when they start
 - ARC-QA-07 Arc answers and behaviour (P0): in-scope questions are answered consistently, and safety blocks use the wording J11 sets for each path.

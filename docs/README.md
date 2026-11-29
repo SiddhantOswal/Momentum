@@ -51,11 +51,11 @@ The model configuration is in [`config/model-acceptance.json`](../config/model-a
 
 **Previous models (D4-2026-10-16-OM, kept in the configuration as `previousAcceptance`).** The `prepagent.m_*` models were accepted against the thresholds above on an internal random split. Om approved supervised-prototype acceptance despite original internal-split sample counts and exact membership being unrecoverable. On the same September holdout they cleared only PRINT's threshold.
 
-Both decisions are limited to supervised demonstration: every recommendation needs supervisor approval, values are shown as predicted or estimated, and neither certifies autonomous use. Training history is modelled on the plant's real item master; it is not a set of measured factory outcomes. Do not interpret modelled history, prediction or held-out estimates as observed factory performance or measured savings.
+Both decisions are limited to supervised demonstration: every recommendation needs supervisor approval, values are shown as predicted or estimated, and neither certifies autonomous use. Training history is modeled on the plant's real item master; it is not a set of measured factory outcomes. Do not interpret modeled history, prediction or held-out estimates as observed factory performance or measured savings.
 
 ## Product boundaries
 
-- Production conditions may be simulated or manually entered; physical sensor integration is not part of this prototype.
+- Conditions are typed by the operator or filled from a public weather record or a stored simulated reading, and each value's source is stored. No physical sensor is connected.
 - Historical correlations are descriptive, not causal recommendations.
 - Ten approved photos were previously classified; seven labels matched and three did not. This is not calibrated inspection accuracy.
 - Impact figures are held-out simulation estimates, not measured factory outcomes; they are not annualized.

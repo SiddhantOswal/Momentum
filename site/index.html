@@ -90,7 +90,7 @@
           <ol class="demo__steps" id="demoSteps">
             <li><button class="step is-active" type="button" data-step="0"><i class="step__bar"></i><span class="step__n">01</span><b>Read the order</b><span class="step__d">Order number, buyer, date, item and quantity are read from it. Board, size and print come from the item catalog.</span></button></li>
             <li><button class="step" type="button" data-step="1"><i class="step__bar"></i><span class="step__n">02</span><b>Confirm the conditions</b><span class="step__d">The operator confirms humidity, moisture, temperature, date, shift and the planned settings.</span></button></li>
-            <li><button class="step" type="button" data-step="2"><i class="step__bar"></i><span class="step__n">03</span><b>See the risk</b><span class="step__d">Five defect risks are scored, then the settings are adjusted until they drop.</span></button></li>
+            <li><button class="step" type="button" data-step="2"><i class="step__bar"></i><span class="step__n">03</span><b>See the risk</b><span class="step__d">Five defect risks are scored, then up to three setting changes are compared for lower modeled cost.</span></button></li>
             <li><button class="step" type="button" data-step="3"><i class="step__bar"></i><span class="step__n">04</span><b>Approve and release</b><span class="step__d">A supervisor signs off and the job card is issued.</span></button></li>
           </ol>
 
@@ -118,11 +118,11 @@
                           <svg class="drop__ic" viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
                           <span class="drop__t drop__a"><b>Choose a purchase order</b><em>Sample orders</em></span>
                           <span class="drop__t drop__b"><b>Reading PO-48217</b><em>Matching the catalog</em></span>
-                          <span class="drop__t drop__c"><b>7 fields filled</b><em>Check them on the right</em></span>
+                          <span class="drop__t drop__c"><b>7 fields filled</b><em>Check each field</em></span>
                           <div class="scan" id="scan"></div>
                         </div>
                         <div class="inbox">
-                          <span class="inbox__l">Inbox</span>
+                          <span class="inbox__l">Sample orders</span>
                           <div class="pochip" id="pochip"><i>PDF</i><div><b>PO-48217.pdf</b><span>184 KB</span></div></div>
                         </div>
                       </div>
@@ -167,11 +167,11 @@
                     <header class="scr__h"><h4>Defect risk</h4><p>Estimated by five trained models.</p></header>
                     <div class="s2">
                       <div class="risks" id="risks">
-                        <div class="rk" data-warp="1"><span class="rk__n">Warping</span><div class="rk__bar"><i style="--v:.58"></i></div><b class="rk__l"><em class="lv lv--a">Medium</em><em class="lv lv--b">Low</em></b></div>
-                        <div class="rk"><span class="rk__n">Delamination</span><div class="rk__bar"><i style="--v:.18"></i></div><b class="rk__l"><em class="lv">Low</em></b></div>
-                        <div class="rk"><span class="rk__n">Crush strength</span><div class="rk__bar"><i style="--v:.22"></i></div><b class="rk__l"><em class="lv">Low</em></b></div>
-                        <div class="rk"><span class="rk__n">Print quality</span><div class="rk__bar"><i style="--v:.31"></i></div><b class="rk__l"><em class="lv">Low</em></b></div>
-                        <div class="rk"><span class="rk__n">Cracking</span><div class="rk__bar"><i style="--v:.12"></i></div><b class="rk__l"><em class="lv">Low</em></b></div>
+                        <div class="rk" data-warp="1"><span class="rk__n">Warping</span><div class="rk__bar"><i style="--v:.58"></i></div><b class="rk__l"><em class="lv lv--a">2.4%</em><em class="lv lv--b">1.1%</em></b></div>
+                        <div class="rk"><span class="rk__n">Delamination</span><div class="rk__bar"><i style="--v:.18"></i></div><b class="rk__l"><em class="lv">0.8%</em></b></div>
+                        <div class="rk"><span class="rk__n">Crush strength</span><div class="rk__bar"><i style="--v:.22"></i></div><b class="rk__l"><em class="lv">0.9%</em></b></div>
+                        <div class="rk"><span class="rk__n">Print quality</span><div class="rk__bar"><i style="--v:.31"></i></div><b class="rk__l"><em class="lv">1.2%</em></b></div>
+                        <div class="rk"><span class="rk__n">Cracking</span><div class="rk__bar"><i style="--v:.12"></i></div><b class="rk__l"><em class="lv">0.5%</em></b></div>
                       </div>
                       <div class="recs">
                         <h5>Suggested settings</h5>
@@ -187,11 +187,11 @@
 
                   <!-- Screen 3: approval -->
                   <section class="scr" data-scr="3">
-                    <header class="scr__h"><h4>Supervisor approval</h4><p>The supervisor reviews everything on one screen, then approves.</p></header>
+                    <header class="scr__h"><h4>Supervisor approval</h4><p>The supervisor reviews the job card, then approves.</p></header>
                     <div class="s3">
                       <div class="sum">
                         <dl>
-                          <div><dt>Predicted risk</dt><dd>All low</dd></div>
+                          <div><dt>Warping estimate</dt><dd>1.1%</dd></div>
                           <div><dt>Settings changed</dt><dd>3 of 7</dd></div>
                           <div><dt>With it</dt><dd>Estimate and explanation</dd></div>
                           <div><dt>Prepared by</dt><dd>Operator, Line 2</dd></div>
@@ -240,7 +240,7 @@
             <li class="st"><span class="st__n">02</span><div><h3>Match the catalog</h3><p>Each item code is matched to the plant's item catalog, which supplies board, size and print.</p></div></li>
             <li class="st"><span class="st__n">03</span><div><h3>Confirm the conditions</h3><p>The operator confirms humidity, moisture, temperature, date, shift and the planned machine settings.</p></div></li>
             <li class="st"><span class="st__n">04</span><div><h3>Predict the risk</h3><p>A model estimates the risk of warping, delamination, strength, print quality and cracking.</p></div></li>
-            <li class="st"><span class="st__n">05</span><div><h3>Optimise the settings</h3><p>A search over the allowed setting ranges finds settings that respect every limit and lower the predicted risk.</p></div></li>
+            <li class="st"><span class="st__n">05</span><div><h3>Optimise the settings</h3><p>A search over set values finds the lowest modeled scrap cost with at most three changes, or keeps your plan.</p></div></li>
             <li class="st"><span class="st__n">06</span><div><h3>Explain the estimate</h3><p>The draft stores an explanation of what the models weighed and says who wrote it.</p></div></li>
             <li class="st"><span class="st__n">07</span><div><h3>Approve and release</h3><p>A supervisor approves. The job card is issued with the settings attached.</p></div></li>
           </ol>
@@ -253,17 +253,17 @@
       <div class="wrap">
         <h2 id="peopleH">Built for the floor and the desk above it.</h2>
         <div class="roles">
-          <article class="role"><span class="role__k">Operators</span><h3>Prepare a job from one screen.</h3><p>The spec, the conditions and the settings to run, on one job card.</p></article>
-          <article class="role"><span class="role__k">Supervisors</span><h3>Approve with the estimate beside you.</h3><p>Predicted scrap and the setting changes sit with the approve button.</p></article>
+          <article class="role"><span class="role__k">Operators</span><h3>Prepare a job step by step.</h3><p>The spec, the conditions and the settings to run, on one job card.</p></article>
+          <article class="role"><span class="role__k">Supervisors</span><h3>Approve with the estimate beside you.</h3><p>The setting changes sit with the approve button.</p></article>
           <article class="role"><span class="role__k">Maintenance</span><h3>See every setting that changed.</h3><p>The job card names each setting to run and the value it replaces.</p></article>
-          <article class="role"><span class="role__k">Managers</span><h3>Follow predicted risk.</h3><p>Insights shows the newest plan's changes and how well each model fits its test month.</p></article>
+          <article class="role"><span class="role__k">Managers</span><h3>See the changes and the model fit.</h3><p>Insights shows the newest plan's changes and how well each model fits its test month.</p></article>
         </div>
         <article class="photo">
           <div>
             <span class="role__k">Defect diagnosis</span>
             <h3>Name a defect from a photo.</h3>
           </div>
-          <p>Gemini classifies an approved photo: the visible defect, how severe it looks and the signs it sees. It does not judge the cause.</p>
+          <p>Gemini names the most visible defect in an approved photo. It does not judge the cause.</p>
         </article>
         <p class="scope">Momentum supports the pre-production stage. It is not connected to the machines, and live line status is a later addition.</p>
       </div>
