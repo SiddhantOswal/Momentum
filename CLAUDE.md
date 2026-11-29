@@ -19,6 +19,8 @@ You coordinate a delivery team made of the role agents in `.claude/agents/`. Run
 
 When two roles disagree, write down both positions and the evidence, then escalate to the founders instead of picking one quietly.
 
+Every session and agent also follows `docs/arc/delivery/WORKING-PROTOCOL.md` on evidence and craft.
+
 ## 2. Quality bar
 
 The result has to read as the work of an experienced team that cares about the product.
