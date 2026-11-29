@@ -306,7 +306,7 @@ test('Planning has no horizontal scroll at phone width', async ({ page }) => {
   const { scroll, client } = await week.evaluate((node) => ({ scroll: node.scrollWidth, client: node.clientWidth }));
   expect(scroll).toBeLessThanOrEqual(client);
   expect(await week.evaluate((node) => getComputedStyle(node).overflowX)).toBe('visible');
-  await expect(page.locator('.wx')).toContainText('PKBX0041');
+  await expect(page.locator('.wx')).toHaveText('Lot');
 });
 
 const APPROVED_REVISION = { lotId: 'LOT-1', number: 1, fingerprint: 'f', status: 'APPROVED' };

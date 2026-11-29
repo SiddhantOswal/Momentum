@@ -168,7 +168,7 @@ for (const theme of ['dark', 'light']) {
     await expect(saving).toContainText('₹4,321');
     await expect(saving).toContainText('In one held-out month. Not a measured saving.');
     await expect(saving).not.toContainText('a month');
-    await expect(page.getByRole('region', { name: 'Board saved' })).toContainText('87kg');
+    await expect(page.getByRole('region', { name: 'Modeled board saved' })).toContainText('87kg');
     await expect(main.getByText('Model estimate', { exact: true })).toHaveCount(0);
     await expect(main.getByText('Modeled records', { exact: true })).toHaveCount(0);
 

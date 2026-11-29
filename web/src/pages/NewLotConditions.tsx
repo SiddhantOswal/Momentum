@@ -90,7 +90,7 @@ function ConditionsCard({ lot, onToast }: { lot: LotState; onToast: ReturnType<t
       })}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
         <Button small variant="secondary" disabled={busy !== ""} onClick={() => fillFrom("weather")}>{busy === "weather" ? "Reading the weather record" : "Use weather record"}</Button>
-        <Button small variant="secondary" disabled={busy !== "" || lot.conditions.shift === ""} onClick={() => fillFrom("plant")}>{busy === "plant" ? "Reading the dataset" : "Use last plant reading"}</Button>
+        <Button small variant="secondary" disabled={busy !== "" || lot.conditions.shift === ""} onClick={() => fillFrom("plant")}>{busy === "plant" ? "Reading the dataset" : "Use last dataset value"}</Button>
       </div>
       {note && <p className="err" role="alert">{note}</p>}
       <div style={{ flex: 1, minHeight: 12 }} />

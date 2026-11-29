@@ -182,7 +182,7 @@ export function Planning() {
                 {DAYS.map((day, column) => (
                   <div key={day} className="wc">
                     <span className="wdn" aria-hidden="true">{day}</span>
-                    {row === 0 && column === 1 && <div className="wx"><div>PKBX0041</div></div>}
+                    {row === 0 && column === 1 && <div className="wx"><div>Lot</div></div>}
                   </div>
                 ))}
               </div>

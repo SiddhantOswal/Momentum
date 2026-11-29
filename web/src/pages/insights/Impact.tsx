@@ -37,7 +37,7 @@ export function ImpactTiles({ impact }: { impact?: Result<ImpactResponse> }) {
       <Kpi label="Lots scored" value={formatNumber(kpis.lotsScored)} unit="lots" sub={`${formatNumber(kpis.lotsChanged)} with changed settings`} />
       <Kpi label="Modeled scrap" value={formatNumber(kpis.scrapPctAfter, 2)} unit="%" sub={`Down from ${formatNumber(kpis.scrapPctBefore, 2)}%`} good />
       <Kpi label="Modeled saving" value={formatMoney(kpis.netSavingMonth, kpis.currency)} sub="In one held-out month. Not a measured saving." good />
-      <Kpi label="Board saved" value={formatNumber(kpis.kgSavedMonth)} unit="kg" sub="In one held-out month" />
+      <Kpi label="Modeled board saved" value={formatNumber(kpis.kgSavedMonth)} unit="kg" sub="In one held-out month" />
     </>
   );
 }
@@ -69,12 +69,12 @@ export function ImpactCompare({ impact }: { impact?: Result<ImpactResponse> }) {
     <Card title={month ? `Held-out month, ${month}` : "Held-out month"} span={8}>
       <div className="in-cmp">
         <div>
-          <div className="th">Scrap</div>
+          <div className="th">Modeled scrap</div>
           <Bar label="Entered plans" value={`${formatNumber(kpis.scrapPctBefore, 2)}%`} share={1} />
           <Bar label="Recommended plans" value={`${formatNumber(kpis.scrapPctAfter, 2)}%`} share={ratio(kpis.scrapPctAfter, kpis.scrapPctBefore)} accent />
         </div>
         <div>
-          <div className="th">Scrap cost</div>
+          <div className="th">Modeled scrap cost</div>
           <Bar label="Entered plans" value={formatMoney(kpis.scrapCostBefore, kpis.currency)} share={1} />
           <Bar label="Recommended plans" value={formatMoney(kpis.scrapCostAfter, kpis.currency)} share={ratio(kpis.scrapCostAfter, kpis.scrapCostBefore)} accent />
         </div>

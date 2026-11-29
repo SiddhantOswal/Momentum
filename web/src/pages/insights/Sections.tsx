@@ -85,14 +85,12 @@ export function NotConnectedYet() {
       <Card span={4} title="Delivery timeline">
         <ol style={{ listStyle: "none", margin: "6px 0 0", padding: 0 }}>
           {[
-            ["Lot review completed", "Recorded reference case", true],
             ["Supervisor job card", "Approval pending", false],
             ["Scheduled dispatch", "Needs a dispatch feed, not connected", false],
           ].map(([title, sub, done]) => (
             <li key={title as string} className={`in-tl${done ? " ok" : ""}`}><i aria-hidden="true" /><div style={{ fontSize: 15, fontWeight: 600 }}>{title}</div><div className="lb" style={{ fontSize: 13 }}>{sub}</div></li>
           ))}
         </ol>
-        <div className="lb" style={{ fontSize: 13, lineHeight: 1.45 }}>Only step one is a recorded case.</div>
       </Card>
       <Card span={4} title="Throughput">
         <div aria-hidden="true" style={{ display: "flex", gap: 10, height: 150, alignItems: "flex-end", paddingTop: 10 }}>

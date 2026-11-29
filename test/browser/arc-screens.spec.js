@@ -476,6 +476,17 @@ for (const theme of ['dark', 'light']) {
       await expect(panel).not.toContainText('entered by the operator');
     });
 
+    test('Arc-Lot-Approve words the model limits from the stored job', async ({ page }) => {
+      await mockTurns(page, [planToJob]);
+      const targetUse = { WARP: { useClass: 'optimizer', reason: 'r' }, DELAM: { useClass: 'abstain', reason: 'r' }, CRACK: { useClass: 'advisory', reason: 'r' } };
+      await mockJob(page, { job: { ...DRAFT, recommended: { ...DRAFT.recommended, risk: { ...DRAFT.recommended.risk, targetUse } } } });
+      const panel = await openArc(page, { theme });
+      await type(panel, 'Plan the lot');
+      await panel.getByRole('button', { name: 'Prepare job-card draft' }).click();
+      await expect(panel.getByText('Crack is low confidence and does not choose settings. Delamination has no estimate.')).toBeVisible();
+      await expect(panel).not.toContainText('within noise');
+    });
+
     test('Arc-Lot-Approve says when a stored job names no sources', async ({ page }) => {
       await mockTurns(page, [planToJob]);
       await mockJob(page);
@@ -483,6 +494,7 @@ for (const theme of ['dark', 'light']) {
       await type(panel, 'Plan the lot');
       await panel.getByRole('button', { name: 'Prepare job-card draft' }).click();
       await expect(panel.getByText('Humidity 44% (source not recorded) and paper moisture 7.1% (source not recorded).')).toBeVisible();
+      await expect(panel.getByText('This job does not record how far each model can be trusted.')).toBeVisible();
     });
 
     test('Arc-Lot-Approve and Arc-Lot-Receipt: approval needs the tick and sends the guard fields', async ({ page }) => {

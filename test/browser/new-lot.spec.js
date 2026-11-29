@@ -301,8 +301,8 @@ test('values filled by the weather and plant reading buttons are planned with th
   await expect(page.getByRole('button', { name: 'Use weather record' })).toBeEnabled();
   expect(await planned(1)).toContain(`name="ambientRhPctObservationId"\r\n\r\n${observationId}`);
   await page.goto('/app/#/new-lot/conditions');
-  await page.getByRole('button', { name: 'Use last plant reading' }).click();
-  await expect(page.getByRole('button', { name: 'Use last plant reading' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Use last dataset value' }).click();
+  await expect(page.getByRole('button', { name: 'Use last dataset value' })).toBeEnabled();
   const body = await planned(2);
   expect(body).toContain('name="paperMoisturePctReadingId"\r\n\r\nREAD-1');
   expect(body).not.toContain('ObservationId');

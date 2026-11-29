@@ -44,7 +44,7 @@ export function Hero({ lots, job }: { lots: LiveLot[]; job?: Result<JobResponse>
         <div style={{ fontSize: 16, color: "var(--mu)", maxWidth: 520 }}>Open a sample order and prepare a job card.</div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 22 }}>
           <ButtonLink href={href("new-lot/order")} onClick={(click) => startSampleLot(click, lots)} arrow>Try a sample order</ButtonLink>
-          <ButtonLink href={href("prep-flow")} variant="secondary">Open reference run</ButtonLink>
+          <ButtonLink href={href("prep-flow")} variant="secondary">Open Preparation Flow</ButtonLink>
         </div>
         <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 14, marginTop: 22, paddingTop: 16, borderTop: "1px solid var(--ln)" }}>
           <RunLine lot={latest} job={job} />

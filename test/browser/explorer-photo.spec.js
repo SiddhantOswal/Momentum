@@ -114,7 +114,8 @@ for (const theme of ['dark', 'light']) {
     await expect(history).toHaveValue('Delamination');
     await expect(page.getByRole('link', { name: 'Open Insights' })).toHaveAttribute('href', '#/insights');
     await expect(page.getByText('0.64 on 219 test lots')).toBeVisible();
-    await expect(page.getByText('Low confidence in humid months')).toBeVisible();
+    await expect(page.getByText(/^Low confidence\. /)).toBeVisible();
+    await expect(page.locator('main')).not.toContainText('humid months');
 
     const kraft = page.locator('.kr');
     await expectEmphasisCard(kraft);

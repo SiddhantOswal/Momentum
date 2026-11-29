@@ -486,7 +486,7 @@ export function createJobCoordinator({
       traceRegistry.finishRun(runId, "failed");
       return {
         ...validationFailure(
-          "Prototype prediction requires supervisor-confirmed manual conditions or an explicitly simulated sensor reading.",
+          "Prediction needs confirmed manual conditions or a simulated sensor reading.",
           [{
             path: ["conditions", "provenance"],
             code: "sensor_conditions_unverified",

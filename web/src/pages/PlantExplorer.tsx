@@ -83,24 +83,25 @@ function StageCard({ plan, stage }: { plan: PlanState; stage: StageId }) {
 
 function ModelWatch() {
   const scores = useModelScores();
-  const print = Array.isArray(scores) ? scores.find((score) => score.defect === "PRINT" && typeof score.r2 === "number") : undefined;
+  const line = (defect: "CRACK" | "PRINT") => {
+    if (scores === "loading") return "Reading the model scores.";
+    if (scores === "error") return "The model scores could not be read.";
+    const score = scores.find((entry) => entry.defect === defect && typeof entry.r2 === "number");
+    return score
+      ? `${score.r2!.toFixed(2)} on ${typeof score.sampleCount === "number" ? score.sampleCount : "the held-out"} test lots`
+      : "No score recorded for this model.";
+  };
   return (
     <Card title="Model watch" className="pe-watch-card">
       <div className="pe-watch">
         <span className="sx bd"><Icon name="bad" /></span>
-        <div><b>Crack</b><div className="lb">Low confidence in humid months</div></div>
+        <div><b>Crack</b><div className="lb">Low confidence. {line("CRACK")}</div></div>
       </div>
       <div className="pe-watch">
         <span className="sx ok"><Icon name="ok" /></span>
         <div>
           <b>Print</b>
-          <div className="lb">
-            {scores === "loading" && "Reading the model scores."}
-            {scores === "error" && "The model scores could not be read."}
-            {Array.isArray(scores) && (print
-              ? `${print.r2!.toFixed(2)} on ${typeof print.sampleCount === "number" ? print.sampleCount : "the held-out"} test lots`
-              : "No score recorded for this model.")}
-          </div>
+          <div className="lb">{line("PRINT")}</div>
         </div>
       </div>
     </Card>
