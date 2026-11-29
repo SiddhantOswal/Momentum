@@ -1,4 +1,4 @@
-// The job record says where each condition value came from.
+// The job record says where each condition value came from, and whether Gemini wrote the explanation.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -137,14 +137,14 @@ test("a source claim changes the request identity and a request without one keep
   assert.notEqual((await planned({ ambientRhPctObservationId: OBSERVATION_ID })).identity.fingerprint, plain);
 });
 
-async function prepared({ manualConditions, conditionProvenance, guard } = {}) {
+async function prepared({ manualConditions, conditionProvenance, explanationSource, guard } = {}) {
   const ports = {
     extractOrder: async () => ({ ok: true, orderProfile: jobSheetFixture.order, missingFields: [], needsClarification: false }),
     currentConditions: async () => { throw new Error("manual conditions bypass the sensor lookup"); },
     predictRisk: async () => ({ ok: true, ...jobSheetFixture.baseline.risk }),
     optimizeRisk: async () => ({ ok: true, baseline: jobSheetFixture.baseline, best: jobSheetFixture.recommended, changes: [], savings: jobSheetFixture.savings }),
     findSimilarRuns: async () => ({ ok: true, evidence: [] }),
-    explainRisk: async () => ({ ok: true, explanation: "Synthetic explanation from the test service." }),
+    explainRisk: async () => ({ ok: true, explanation: "Synthetic explanation from the test service.", ...(explanationSource ? { source: explanationSource } : {}) }),
   };
   const result = await createJobCoordinator({
     services: ports, traceRegistry: createTraceRegistry(), plantId: "PLANT-01",
@@ -182,6 +182,13 @@ test("a value the guard filled is recorded as the month's typical value or the w
   const weather = (await prepared({ manualConditions: blank, guard })).conditions.conditionProvenance[0];
   assert.deepEqual([weather.provenance, weather.value, weather.observationId, weather.observedAt],
     ["public_weather_record", 64, OBSERVATION_ID, OBSERVED_AT]);
+});
+
+test("the stored explanation says whether Gemini wrote it", async () => {
+  assert.match((await prepared({ explanationSource: "bigquery-ml-and-gemini" })).explanation,
+    /Gemini wrote the explanation that follows\. Synthetic explanation/);
+  assert.match((await prepared({ explanationSource: "bigquery-ml-attribution-summary" })).explanation,
+    /Gemini did not write this explanation; it summarises the model attributions\. Synthetic explanation/);
 });
 
 const sheetWith = (conditionProvenance) => ({
