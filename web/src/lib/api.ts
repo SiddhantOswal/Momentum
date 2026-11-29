@@ -38,6 +38,8 @@ async function request<T>(path: string, init?: RequestInit, retried = false): Pr
   }
 }
 
+export const logout = () => request<{ ok: true }>("/api/auth/logout", { method: "POST", cache: "no-store" }, true);
+
 export const getJson = <T>(path: string, signal?: AbortSignal) => request<T>(path, { signal });
 
 export type Defect = "WARP" | "DELAM" | "STRENGTH" | "PRINT" | "CRACK";

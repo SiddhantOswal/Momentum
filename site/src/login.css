@@ -22,27 +22,10 @@
 }
 .auth__google svg { width: 20px; height: 20px; }
 @media (hover: hover) { .auth__google:hover { background: var(--white); transform: translateY(-2px); } }
-.auth__or { display: flex; align-items: center; gap: 14px; margin: 24px 0; color: var(--steel-500); font-size: .88rem; }
-.auth__or::before, .auth__or::after { content: ""; flex: 1; height: 1px; background: var(--steel-700); }
-
-.auth__form { display: grid; gap: 18px; }
-.field { display: grid; gap: 8px; }
-.field > span:first-child { color: var(--steel-300); font-size: .9rem; font-weight: 500; }
-.field input {
-  width: 100%; min-height: 52px; padding: 0 16px; border-radius: 12px;
-  background: var(--steel-900); border: 1.5px solid var(--steel-700); color: var(--steel-100);
-  font: 400 16px/1.2 var(--body); transition: border-color .2s, box-shadow .2s;
-}
-.field input:focus { outline: none; border-color: var(--yellow); box-shadow: 0 0 0 3px rgba(245, 197, 24, .22); }
-.field__pw { position: relative; display: block; }
-.field__pw input { padding-right: 76px; }
-.field__show { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); min-height: 44px; padding: 0 12px; color: var(--steel-300); font-size: .88rem; font-weight: 600; border-radius: 8px; }
-@media (hover: hover) { .field__show:hover { color: var(--steel-100); } }
-.auth__submit { width: 100%; min-height: 54px; margin-top: 2px; }
-.auth__submit:disabled, .auth__google:disabled { opacity: .6; cursor: progress; transform: none; }
-.auth__msg { min-height: 1.45em; font-size: .92rem; line-height: 1.45; color: var(--steel-300); }
+.auth__google:disabled { opacity: .6; cursor: progress; transform: none; }
+.auth__msg { margin-top: 12px; font-size: .92rem; line-height: 1.45; color: var(--steel-300); }
+.auth__msg:empty { margin: 0; }
 .auth__msg[data-tone="error"] { color: var(--yellow); }
-.auth__msg[data-tone="ok"] { color: var(--steel-100); }
 .auth__note { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--steel-800); color: var(--steel-500); font-size: .9rem; }
 .auth__nav { grid-template-columns: minmax(0, 1fr) auto; }
 .auth-page .nav :focus-visible, .auth__intro :focus-visible { outline-color: var(--ink); }

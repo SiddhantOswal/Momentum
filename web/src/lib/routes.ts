@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 
-export type NavKey = "home" | "new-lot" | "explorer" | "prep-flow" | "insights" | "photo" | "planning";
+export type NavKey = "home" | "new-lot" | "explorer" | "prep-flow" | "insights" | "photo" | "planning" | "settings";
 
 export type RouteId =
   | "home" | "new-lot/order" | "new-lot/conditions" | "new-lot/settings" | "new-lot/approve"
-  | "explorer" | "prep-flow" | "insights" | "photo" | "planning" | "operator";
+  | "explorer" | "prep-flow" | "insights" | "photo" | "planning" | "settings" | "operator";
 
 /** `crumb` is the page name in the breadcrumb and on the Arc host chip, as each design writes it. */
 export type Route = { id: RouteId; nav: NavKey | null; crumb: string };
@@ -20,6 +20,7 @@ export const ROUTES: Record<RouteId, Route> = {
   "insights": { id: "insights", nav: "insights", crumb: "Insights" },
   "photo": { id: "photo", nav: "photo", crumb: "Photo diagnosis" },
   "planning": { id: "planning", nav: "planning", crumb: "Planning" },
+  "settings": { id: "settings", nav: "settings", crumb: "Settings" },
   "operator": { id: "operator", nav: null, crumb: "Operator" },
 };
 

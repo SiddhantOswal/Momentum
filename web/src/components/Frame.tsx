@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import logoOnDark from "../assets/logo-on-dark.png";
 import logoOnLight from "../assets/logo-on-light.png";
+import { logout } from "../lib/api";
+import { clearLocalLot } from "../pages/newlot/store";
 import { useBackendState } from "../lib/backend";
 import { href, type NavKey, type Route, type RouteId } from "../lib/routes";
 import type { Theme } from "../lib/useApp";
@@ -18,6 +20,7 @@ const NAV: { key: NavKey; to: RouteId; label: string; icon: IconName }[] = [
   { key: "photo", to: "photo", label: "Photo Diagnosis", icon: "photo" },
 ];
 const FUTURE: typeof NAV = [{ key: "planning", to: "planning", label: "Planning", icon: "planning" }];
+const SETTINGS: (typeof NAV)[number] = { key: "settings", to: "settings", label: "Settings", icon: "settings" };
 
 function NavLink({ item, active }: { item: (typeof NAV)[number]; active: boolean }) {
   return (
@@ -44,6 +47,33 @@ export function ThemeSwitch({ theme, toggle, style }: { theme: Theme; toggle: ()
     <button type="button" className="thm" aria-pressed={theme === "light"} onClick={toggle} style={style}>
       <Icon name="sun" /><span>Light theme</span><span className="sw" aria-hidden="true" />
     </button>
+  );
+}
+
+function LogoutButton() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function signOut() {
+    setBusy(true);
+    setError("");
+    const result = await logout();
+    if (result.ok && result.data?.ok === true) {
+      clearLocalLot();
+      location.replace("/login");
+      return;
+    }
+    setError("Couldn’t log out. Try again.");
+    setBusy(false);
+  }
+
+  return (
+    <>
+      <button type="button" className="nv" disabled={busy} onClick={signOut}>
+        <Icon name="logout" />{busy ? "Logging out…" : "Log out"}
+      </button>
+      {error && <p className="side-error" role="alert">{error}</p>}
+    </>
   );
 }
 
@@ -91,7 +121,11 @@ export function Frame({ route, theme, toggleTheme, children }: { route: Route; t
             {FUTURE.map((item) => <NavLink key={item.key} item={item} active={route.nav === item.key} />)}
           </div>
         </nav>
-        <ThemeSwitch theme={theme} toggle={toggleTheme} />
+        <div className="side-actions">
+          <ThemeSwitch theme={theme} toggle={toggleTheme} />
+          <NavLink item={SETTINGS} active={route.nav === "settings"} />
+          <LogoutButton />
+        </div>
       </aside>
       <div className="main">
         <header className="top">

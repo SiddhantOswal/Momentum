@@ -1,6 +1,3 @@
-// Sign-in for the Momentum app. Google goes through the same Firebase flow as the rest of the
-// product: the browser gets a Google ID token, and the server swaps it for a session cookie.
-// Email and password is checked by the server alone (POST /api/auth/admin-login).
 const FIREBASE_VERSION = '12.19.0';
 
 class SignInError extends Error {
@@ -20,30 +17,21 @@ async function postJson(path, body) {
   return data;
 }
 
-export function signInWithEmail(email, password) {
-  return postJson('/api/auth/admin-login', { email, password });
-}
-
-// Which sign-in method this server runs: true when Google sessions are on, false when they are off.
-export async function googleEnabled() {
-  try {
-    const response = await fetch('/api/auth/config', { cache: 'no-store' });
-    const config = response.ok ? await response.json() : undefined;
-    return typeof config?.enabled === 'boolean' ? config.enabled : undefined;
-  } catch { return undefined; }
-}
-
 let firebase;
 async function loadFirebase() {
   if (firebase) return firebase;
   const response = await fetch('/api/auth/config', { cache: 'no-store' }).catch(() => undefined);
   const config = response?.ok ? await response.json().catch(() => undefined) : undefined;
-  if (!config || config.enabled !== true || !config.clientConfig) throw new SignInError('google-unavailable');
+  if (!config || config.enabled !== true || config.authorizationMode !== 'FIREBASE_SESSION' || !config.clientConfig) throw new SignInError('google-unavailable');
   const [{ initializeApp }, auth] = await Promise.all([
     import(/* @vite-ignore */ `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-app.js`),
     import(/* @vite-ignore */ `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-auth.js`),
   ]);
-  firebase = { auth, instance: auth.getAuth(initializeApp(config.clientConfig)) };
+  const instance = auth.initializeAuth(initializeApp(config.clientConfig), {
+    persistence: auth.inMemoryPersistence,
+    popupRedirectResolver: auth.browserPopupRedirectResolver,
+  });
+  firebase = { auth, instance };
   return firebase;
 }
 
@@ -54,18 +42,20 @@ export async function signInWithGoogle() {
   let result;
   try { result = await auth.signInWithPopup(instance, provider); }
   catch (error) { throw new SignInError(error?.code || 'failed'); }
-  return postJson('/api/auth/session', { idToken: await result.user.getIdToken() });
+  try {
+    await postJson('/api/auth/session', { idToken: await result.user.getIdToken() });
+  } finally {
+    // The HttpOnly server cookie owns the app session after token exchange.
+    void auth.signOut(instance).catch(() => {});
+  }
 }
 
 export function describe(error) {
   switch (error && error.code) {
-    case 'google-unavailable': return 'Google sign-in isn’t available right now. Use your email and password instead.';
-    case 'ADMIN_LOGIN_NOT_ENABLED': return 'Email sign-in isn’t available right now. Use Google instead.';
-    case 'ADMIN_LOGIN_NOT_AVAILABLE': return 'Email sign-in isn’t available right now. Use Google instead.';
-    case 'VALIDATION_ERROR': return 'Enter your email and password.';
-    case 'INVALID_CREDENTIALS': return 'That email and password don’t match. Check both and try again.';
-    case 'TOO_MANY_ATTEMPTS': return 'Too many attempts. Wait a few minutes, then try again.';
-    case 'ACCOUNT_NOT_APPROVED': return 'This Google account doesn’t have access to Momentum. Ask the plant manager to add it.';
+    case 'google-unavailable':
+    case 'AUTHENTICATION_NOT_CONFIGURED':
+    case 'IDENTITY_PROVIDER_UNAVAILABLE': return 'Google sign-in is temporarily unavailable. Try again shortly.';
+    case 'EMAIL_DOMAIN_NOT_SUPPORTED': return 'Choose a Google account with a gmail.com or google.com address.';
     case 'INVALID_AUTHENTICATION':
     case 'RECENT_SIGN_IN_REQUIRED': return 'Sign in again with your Google account.';
     case 'auth/popup-closed-by-user':

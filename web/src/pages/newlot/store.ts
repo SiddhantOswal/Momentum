@@ -84,6 +84,13 @@ let orderFile: File | undefined;
 export const getOrderFile = () => orderFile;
 export const setOrderFile = (file: File | undefined) => { orderFile = file; };
 
+export function clearLocalLot() {
+  state = initialState();
+  orderFile = undefined;
+  try { sessionStorage.removeItem(KEY); } catch { /* Storage may be unavailable. */ }
+  for (const listener of listeners) listener();
+}
+
 export function getLot() { return state; }
 
 export function updateLot(change: Partial<LotState> | ((current: LotState) => Partial<LotState>)) {

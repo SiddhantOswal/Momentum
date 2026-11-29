@@ -14,6 +14,7 @@ import { PhotoDiagnosis } from "./pages/PhotoDiagnosis";
 import { Planning } from "./pages/Planning";
 import { PlantExplorer } from "./pages/PlantExplorer";
 import { PrepFlow } from "./pages/PrepFlow";
+import { Settings } from "./pages/Settings";
 
 const PAGES: Record<Exclude<RouteId, "operator">, ComponentType> = {
   "home": Home,
@@ -26,6 +27,7 @@ const PAGES: Record<Exclude<RouteId, "operator">, ComponentType> = {
   "insights": Insights,
   "photo": PhotoDiagnosis,
   "planning": Planning,
+  "settings": Settings,
 };
 
 export function App() {

@@ -19,14 +19,10 @@ values render as plain text.
 
 ## Sign-in
 
-- Google: the page reads the Firebase web config from `/api/auth/config`, signs in with the Firebase
-  web SDK and posts the ID token to `/api/auth/session`. Nothing is configured in this folder.
-- Email and password: posts to `/api/auth/admin-login`. The route is off unless
-  `MOMENTUM_ADMIN_EMAIL` and `MOMENTUM_ADMIN_PASSWORD_HASH` are set. Make the hash with
-  `printf %s "the password" | node tools/hash-admin-password.mjs`. It works only while the server is
-  not using Google sessions (it answers 409 when Google sign-in is on).
-- `/app/` redirects to `/login` unless the visitor has a Google session or the admin cookie. The gate
-  is on whenever either method is set up; with neither, `/app/` opens as it did before.
+The page reads Firebase settings from `/api/auth/config` and exchanges a verified Google ID token
+for a session at `/api/auth/session`. Verified Google accounts at gmail.com and google.com use the
+same button for their first visit and returning sign-in. Only Firebase session cookies open the
+dashboard when `USTAAD_AUTH_MODE=FIREBASE_SESSION`.
 
 ## Model file
 

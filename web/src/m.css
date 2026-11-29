@@ -40,6 +40,12 @@
 .m .brand { display: block; width: 176px; height: auto; margin: 6px 0 32px 8px; }
 .m .nv { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 10px; white-space: nowrap; font-size: 16px; font-weight: 500; color: var(--mu); text-decoration: none; margin-bottom: 2px; position: relative; }
 .m .nv:hover { color: var(--tx); }
+.m .side-actions { margin-top: auto; padding-top: 16px; display: grid; gap: 4px; }
+.m .side-actions .nv { border: 0; background: transparent; font-family: inherit; text-align: left; cursor: pointer; }
+.m .side-actions .nv.on { background: var(--rz); }
+.m .side-actions .nv:disabled { opacity: .6; cursor: progress; }
+.m .side-actions .nv:focus-visible { outline: 2px solid var(--arc-focus); outline-offset: -2px; }
+.m .side-error { margin: 0 12px; font-size: 14px; color: var(--mu); }
 .m .nv svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .m .nv.on { background: var(--rz); color: var(--tx); }
 .m .nv.on:before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--ac); }
@@ -249,7 +255,7 @@
    drawer behind a Menu button, the top bar wraps, and Arc becomes a full-width sheet. */
 @media (max-width: 1023px) {
   .m .side { transform: translateX(-100%); visibility: hidden; transition: transform .2s ease, visibility .2s; box-shadow: 24px 0 48px -24px rgba(0,0,0,.6); }
-  .m .side.open { transform: none; visibility: visible; }
+  .m .side.open { transform: none; visibility: visible; transition-property: transform; }
   .m .main { margin-left: 0; padding: 0 16px 16px; }
   .m .top { height: auto; min-height: 56px; flex-wrap: wrap; row-gap: 8px; padding: 10px 16px; margin: 0 -16px; gap: 12px; }
   .m .tr { flex-wrap: wrap; }
