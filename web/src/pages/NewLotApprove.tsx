@@ -108,7 +108,7 @@ function ApproveView({ lot, plan }: { lot: LotState; plan: PlanResult }) {
           <div className="ct">
             <h2 className="t" id="nl-card">Job card, {sheet.order.itemCode}{number === undefined ? "" : `, Rev ${number}`}</h2>
           </div>
-          <div className="lb" style={{ margin: "-8px 0 10px" }}>{cardSummary(sheet, plan)}</div>
+          <div className="lb" style={{ margin: "-8px 0 10px" }}>{cardSummary(sheet)}</div>
           <CardSettings sheet={sheet} columns="1fr 150px 130px" />
           <div className="lb" style={{ fontSize: 13, padding: "10px 0 12px", borderTop: "1px solid var(--ln)" }}>The card shows every value with its unit.</div>
           <RouteOnCard sheet={sheet} />

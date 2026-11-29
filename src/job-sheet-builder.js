@@ -22,6 +22,7 @@ export function buildDraftJobSheet({
   conditionsProvenance,
   conditionSource,
   supervisorConfirmed,
+  conditionProvenance,
   optimization,
   evidence,
   explanation,
@@ -55,6 +56,7 @@ export function buildDraftJobSheet({
         : { provenance: parsedConditionsProvenance }),
       ...(conditionSource === undefined ? {} : { conditionSource }),
       ...(supervisorConfirmed === undefined ? {} : { supervisorConfirmed }),
+      ...(conditionProvenance === undefined ? {} : { conditionProvenance }),
     };
   const parsedOptimization = check(OptimizationResultSchema, optimization, "optimization");
   if (evidence !== undefined && !Array.isArray(evidence)) {

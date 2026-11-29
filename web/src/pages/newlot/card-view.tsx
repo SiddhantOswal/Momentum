@@ -1,6 +1,7 @@
 import { formatNumber } from "../../lib/api";
 import { LEVERS, type LeverKey } from "../../lib/session";
-import type { ConditionSource, JobSheet, PlanResult } from "./api";
+import { sourceWords, type SourcedField } from "../../lib/conditions";
+import type { JobSheet } from "./api";
 import { leverLabel, leverText } from "./parts";
 
 /** The nine stages printed on the card (src/job-sheet-pdf.js), with the settings each one runs. */
@@ -31,15 +32,11 @@ export function RouteOnCard({ sheet }: { sheet: JobSheet }) {
   );
 }
 
-const SOURCE_WORDS: Record<ConditionSource, string> = { plant: "confirmed by operator", weather: "weather record", seasonal: "seasonal typical" };
-
 /** The line under the card title: board, quantity and the three conditions with where each came from. */
-export function cardSummary(sheet: JobSheet, plan?: PlanResult) {
+export function cardSummary(sheet: JobSheet) {
   const { order, conditions } = sheet;
-  const source = (field: "ambientRhPct" | "ambientTempC" | "paperMoisturePct") => {
-    const kind = plan?.conditionSources?.[field];
-    return kind ? ` (${SOURCE_WORDS[kind]})` : "";
-  };
+  // A card stored before sources were recorded names none.
+  const source = (field: SourcedField) => (conditions.conditionProvenance ? ` (${sourceWords(conditions, field)})` : "");
   return `${order.ply}-ply ${order.fluteProfile}, ${formatNumber(order.quantity)} boxes. Humidity ${conditions.ambientRhPct}%${source("ambientRhPct")}, ` +
     `temperature ${conditions.ambientTempC} °C${source("ambientTempC")}, moisture ${conditions.paperMoisturePct}%${source("paperMoisturePct")}.`;
 }

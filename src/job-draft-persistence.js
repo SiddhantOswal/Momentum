@@ -97,6 +97,7 @@ export function createPersistableJobCreator({
       shift: request.shift,
       levers: request.levers,
       manualConditions: request.manualConditions,
+      conditionProvenance: request.conditionProvenance,
       conditionsConfirmed: request.conditionsConfirmed,
       jobId,
       signal,

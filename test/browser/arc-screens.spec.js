@@ -435,6 +435,19 @@ for (const theme of ['dark', 'light']) {
       await expect(stopped.getByRole('button', { name: 'Try again' })).toHaveCount(0);
     });
 
+    test('Arc-Lot-Approve words each condition from the source stored on the job', async ({ page }) => {
+      await mockTurns(page, [planToJob]);
+      const entry = (field, label) => ({ field, label, provenance: 'operator_entry' });
+      await mockJob(page, { job: { ...DRAFT, conditions: { ...DRAFT.conditions, conditionProvenance: [
+        entry('ambientRhPct', 'Confirmed by operator'), entry('paperMoisturePct', 'Example value'),
+      ] } } });
+      const panel = await openArc(page, { theme });
+      await type(panel, 'Plan the lot');
+      await panel.getByRole('button', { name: 'Prepare job-card draft' }).click();
+      await expect(panel.getByText('Humidity 44% (confirmed by operator) and paper moisture 7.1% (example value).')).toBeVisible();
+      await expect(panel).not.toContainText('entered by the operator');
+    });
+
     test('Arc-Lot-Approve and Arc-Lot-Receipt: approval needs the tick and sends the guard fields', async ({ page }) => {
       await mockTurns(page, [planToJob]);
       const approvals = await mockJob(page);

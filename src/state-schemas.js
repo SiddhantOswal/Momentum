@@ -3,10 +3,12 @@ import {
   JobIdSchema,
   OrderExtractionApiResponseSchema,
   OrderOperatorFieldsSchema,
+  ProvenancedValueSchema,
   TimestampSchema,
 } from "./schemas.js";
 import { TraceEventSchema } from "./trace-registry.js";
 
+export { ProvenancedValueSchema };
 export const STATE_SCHEMA_VERSION = 1;
 
 // Firestore stores these as Timestamps so the TTL policy on expiresAt applies.
@@ -282,29 +284,6 @@ export const ArcTaskRunDocSchema = z.object({
   steps: z.array(TaskStepSchema).min(1).max(16),
   version: z.number().int().nonnegative(),
 }).strict();
-
-export const ProvenancedValueSchema = z.object({
-  field: z.enum(["ambientRhPct", "ambientTempC", "paperMoisturePct", "runDate", "shift"]),
-  value: z.union([z.number().finite(), z.string().min(1).max(16)]),
-  unit: z.enum(["% RH", "°C", "%", "date", "shift"]),
-  provenance: z.enum(["operator_entry", "public_weather_record", "synthetic_example",
-    "dataset_seasonal", "plant_sensor", "simulated_sensor"]),
-  sourceDetail: z.enum(["typed", "confirmed", "example", "weather", "seasonal_typical", "sensor"]),
-  // Chip text, set by code from the product spec.
-  label: z.string().min(1).max(80),
-  observationId: z.string().uuid().optional(),
-  observedAt: TimestampSchema.optional(),
-  enteredByRole: z.enum(["Operator session", "Supervisor session"]).optional(),
-  confirmed: z.boolean(),
-}).strict().superRefine((value, ctx) => {
-  const weather = value.provenance === "public_weather_record";
-  if (weather && (value.observationId === undefined || value.observedAt === undefined)) {
-    ctx.addIssue({ code: "custom", path: ["observationId"], message: "a public weather record needs its observationId and observedAt" });
-  }
-  if (!weather && value.observationId !== undefined) {
-    ctx.addIssue({ code: "custom", path: ["observationId"], message: "only a public weather record carries an observationId" });
-  }
-});
 
 export const LotHeadDocSchema = z.object({
   ...base,

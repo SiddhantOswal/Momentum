@@ -1,4 +1,7 @@
 import { typedRangeIssue } from "../condition-guard.js";
+import {
+  CONDITION_UNITS, confirmClaimedSources, exampleValue, operatorValue, PROVENANCE_FIELDS, WEATHER_CLAIM_FIELDS,
+} from "../condition-provenance.js";
 import { demoJobIdentity, demoOwnsLot, isDemoPrincipal } from "../hackathon-demo-auth.js";
 import { createJobRequestIdentity } from "../job-idempotency.js";
 import {
@@ -16,25 +19,25 @@ import { readPurchaseOrderUpload } from "./purchase-order-upload.js";
 import { PAPER_MOISTURE_EXAMPLE_PCT } from "./update-conditions.js";
 import { validateWith, validationFailure } from "./validation.js";
 
-const CONDITION_UNITS = [
-  ["runDate", "date"], ["shift", "shift"], ["ambientRhPct", "% RH"], ["ambientTempC", "°C"], ["paperMoisturePct", "%"],
-];
-
 // The request already carried these values and a supervisor confirmed them, so they are frozen as confirmed.
-// Paper moisture planned at its example value keeps that label: the person confirmed the plan with the
-// example on screen, but the value did not come from the reel.
-function frozenConditions(manualConditions, { moistureSource }) {
-  return CONDITION_UNITS
-    .filter(([field]) => manualConditions[field] !== undefined && manualConditions[field] !== null)
-    .map(([field, unit]) => (field === "paperMoisturePct" && moistureSource === "example"
-      ? {
-        field, value: manualConditions[field], unit, provenance: "synthetic_example", sourceDetail: "example",
-        label: "Example value", confirmed: true,
-      }
-      : {
-        field, value: manualConditions[field], unit, provenance: "operator_entry", sourceDetail: "confirmed",
-        label: "Confirmed by operator", confirmed: true, enteredByRole: "Supervisor session",
-      }));
+// A value keeps the source the server could confirm. Paper moisture planned at its example value keeps
+// that label: the person confirmed the plan with the example on screen, but it did not come from the reel.
+function frozenConditions(manualConditions, { moistureSource, confirmedSources }) {
+  return Object.keys(CONDITION_UNITS)
+    .filter((field) => manualConditions[field] !== undefined && manualConditions[field] !== null)
+    .map((field) => confirmedSources.get(field) ??
+      (field === "paperMoisturePct" && moistureSource === "example" ? exampleValue : operatorValue)(field, manualConditions[field]));
+}
+
+// Optional form fields naming the reading a value was filled from.
+function sourceClaims(fields) {
+  const claimed = (names, suffix) => Object.fromEntries(names
+    .filter((field) => typeof fields[`${field}${suffix}`] === "string" && fields[`${field}${suffix}`].trim() !== "")
+    .map((field) => [field, fields[`${field}${suffix}`].trim()]));
+  return {
+    observationIds: claimed(WEATHER_CLAIM_FIELDS, "ObservationId"),
+    readingIds: claimed(PROVENANCE_FIELDS, "ReadingId"),
+  };
 }
 
 /**
@@ -136,6 +139,7 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
   purchaseOrderPolicy,
   lotRevisions,
   servicePorts,
+  now = Date.now,
 }) {
   // A lot ID is part of the request identity, so two lots with the same inputs never share a job.
   const lotField = typeof fields.lotId === "string" && fields.lotId.trim() !== "" ? validateWith(LotIdSchema, fields.lotId, "Lot ID failed validation.") : undefined;
@@ -291,6 +295,7 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
     shift,
     levers: levers.data,
     conditions: manualConditions.data,
+    sourceClaims: sourceClaims(fields),
     ...(hasReviewFingerprint ? { purchaseOrderReviewFingerprint: reviewFingerprint } : {}),
   });
   if (!identity.ok) {
@@ -306,7 +311,10 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
     : hackathonAuth.enabled ? demoJobIdentity(principal, identity.identity) : identity.identity;
   const admitted = await admitPlan({ principal, identity: scopedIdentity, servicePorts, signal });
   if (admitted) return admitted;
-  const conditions = frozenConditions(manualConditions.data, { moistureSource });
+  const confirmedSources = await confirmClaimedSources({
+    conditions: manualConditions.data, claims: sourceClaims(fields), shift, servicePorts, now, signal,
+  });
+  const conditions = frozenConditions(manualConditions.data, { moistureSource, confirmedSources });
   const lot = lotRevisions?.enabled === true && (account || isDemoPrincipal(principal))
     ? await registerRevision({ lotId, identity: scopedIdentity, conditions, principal, lotRevisions, signal })
     : undefined;
@@ -329,6 +337,7 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
       shift,
       levers: levers.data,
       manualConditions: manualConditions.data,
+      conditionProvenance: conditions.filter(({ field }) => PROVENANCE_FIELDS.includes(field)),
       conditionsConfirmed,
     },
     signal,

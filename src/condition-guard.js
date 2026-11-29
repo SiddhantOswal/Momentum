@@ -159,6 +159,8 @@ export function createConditionGuard({ ranges = defaultRanges, weatherProvider, 
 
     return {
       ok: true,
+      ...(Object.values(conditionSources).includes("weather")
+        ? { weatherObservation: { observationId: weather.observationId, observedAt: weather.observedAt } } : {}),
       conditions: {
         ambientRhPct: resolved.ambientRhPct,
         ambientTempC: resolved.ambientTempC,

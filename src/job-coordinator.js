@@ -1,3 +1,4 @@
+import { jobConditionProvenance } from "./condition-provenance.js";
 import { randomUUID } from "node:crypto";
 import {
   countedDefects,
@@ -119,6 +120,7 @@ export function createJobCoordinator({
     shift,
     levers,
     manualConditions,
+    conditionProvenance,
     conditionsConfirmed,
     jobId,
     purchaseOrderReview,
@@ -752,6 +754,11 @@ export function createJobCoordinator({
     }
     completedStages.push("explainRisk");
 
+    const valueSources = manuallyEnteredConditions
+      ? jobConditionProvenance({
+        conditions, guardSources: guarded.conditionSources, weather: guarded.weatherObservation, claimed: conditionProvenance,
+      })
+      : undefined;
     const generated = await execute("generateJobSheet", async () => {
       const built = buildDraftJobSheet({
         jobId: jobId ?? randomUUID(),
@@ -768,6 +775,7 @@ export function createJobCoordinator({
         conditionsProvenance,
         conditionSource: conditionsOutput.conditionSource,
         supervisorConfirmed: conditionsOutput.supervisorConfirmed,
+        conditionProvenance: valueSources,
         optimization: optimizationData,
         evidence: evidence ?? [],
         explanation: `${guarded.confidence === "reduced"

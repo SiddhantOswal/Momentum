@@ -115,6 +115,23 @@ const USE_CLASS_TEXT = {
 
 const minuteOf = (instant) => `${new Date(instant).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
+const CONDITION_NAMES = { ambientRhPct: "Humidity", ambientTempC: "Temperature", paperMoisturePct: "Paper moisture" };
+
+function conditionSourceLines(conditions) {
+  if (!conditions.conditionProvenance) {
+    return conditions.conditionSource === "simulated-sensor"
+      ? [["line", "Conditions source: simulated sensor reading"]]
+      : conditions.conditionSource ? [["line", "Source of each condition value: not recorded"]] : [];
+  }
+  return [
+    ...conditions.conditionProvenance.map(({ field, label, provenance, observedAt }) => [
+      "line", `${CONDITION_NAMES[field]} source: ${label}${provenance === "synthetic_example" ? ", not measured" : ""}` +
+        `${observedAt ? ` (observed ${minuteOf(observedAt)})` : ""}`,
+    ]),
+    ["line", `Conditions confirmed before planning: ${conditions.supervisorConfirmed === true ? "yes" : "no"}`],
+  ];
+}
+
 function collectText(jobSheet, explanationHeading, approvedAt) {
   const targetUse = jobSheet.recommended.risk.targetUse;
   const counted = countedDefects(targetUse);
@@ -151,9 +168,7 @@ function collectText(jobSheet, explanationHeading, approvedAt) {
     ["heading", "Production conditions"],
     ["line", `Run date: ${jobSheet.conditions.runDate}; shift: ${jobSheet.conditions.shift}`],
     ["line", `Ambient humidity: ${jobSheet.conditions.ambientRhPct}% RH; temperature: ${jobSheet.conditions.ambientTempC} °C; paper moisture: ${jobSheet.conditions.paperMoisturePct}%`],
-    ...(jobSheet.conditions.conditionSource
-      ? [["line", `Conditions source: ${jobSheet.conditions.conditionSource}; supervisor confirmed: ${jobSheet.conditions.supervisorConfirmed === true ? "yes" : "no"}`]]
-      : []),
+    ...conditionSourceLines(jobSheet.conditions),
     ...(jobSheet.conditions.provenance
       ? [["line", `Simulated reading age: ${Math.floor(jobSheet.conditions.provenance.ageSeconds / 3600)} h${jobSheet.conditions.provenance.freshness === "stale" ? " — STALE (over 24 hours)" : ""}`]]
       : []),
