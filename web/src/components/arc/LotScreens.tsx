@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { sourceWords } from "../../lib/conditions";
+import { namesExplanationAuthor, sourceWords } from "../../lib/conditions";
 import { formatMoney, formatNumber } from "../../lib/api";
 import {
   approveJobCard, arcWords, getJobRecord, getLotRecord, getOrderReview, jobCardPdfPath,
@@ -424,7 +424,9 @@ function Compare({ job, onNext }: { job: StoredJob; onNext: () => void }) {
       )}
       <section className="cd">
         <div className="ct2"><h3 className="t" style={{ fontSize: 15 }}>Why these settings</h3></div>
-        <NotConnectedNote>The draft stores an explanation but not who wrote it, so Arc does not show it until the record says whether Gemini wrote it.</NotConnectedNote>
+        {namesExplanationAuthor(job.explanation)
+          ? <p className="lb" style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{job.explanation}</p>
+          : <NotConnectedNote>This draft was stored without saying who wrote its explanation, so Arc does not show it.</NotConnectedNote>}
       </section>
       <div className="row">
         <Button arrow onClick={onNext}>Prepare job-card draft</Button>

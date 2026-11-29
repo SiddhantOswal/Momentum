@@ -9,3 +9,6 @@ export function sourceWords(conditions: RecordedConditions, field: SourcedField)
   if (label) return label.charAt(0).toLowerCase() + label.slice(1);
   return conditions.conditionSource === "simulated-sensor" ? "from the simulated sensor" : "source not recorded";
 }
+
+/** Whether a stored explanation opens with the server's sentence about who wrote it (src/job-coordinator.js). */
+export const namesExplanationAuthor = (text: string) => /Gemini (wrote the explanation that follows|did not write this explanation)/.test(text);
