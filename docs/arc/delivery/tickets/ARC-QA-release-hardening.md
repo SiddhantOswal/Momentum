@@ -19,9 +19,9 @@ Added 2026-11-29. These tickets close faults found in end-to-end testing of the 
 
 ### ARC-QA-03 Truthful records (P0)
 - Goal: job records, cards and PDFs state only what happened, including where each condition value came from and who wrote the explanation.
-- AC: a typed humidity or temperature outside the plant's range is refused; the approved PDF prints the recorded approval time in UTC, product units and "modeled history" for similar lots, and a character without a bundled font does not block the card; humidity, temperature and paper moisture each carry a source on the job record and the PDF (confirmed by operator, example value, public weather record, stored simulated or live reading, typical value for the month), set only after the server confirms it; a stored job without sources still opens and says they were not recorded; the stored explanation says whether Gemini wrote it.
+- AC: a typed humidity or temperature outside the plant's range is refused; the approved PDF prints the recorded approval time in UTC, product units and "modeled history" for similar lots, and a character without a bundled font does not block the card; humidity, temperature and paper moisture each carry a source on the job record and the PDF (confirmed by operator, example value, public weather record, stored simulated or live reading, typical value for the month), set only after the server confirms it; a stored job without sources still opens and says they were not recorded; the stored explanation says whether Gemini wrote it; a confirmed item or quantity that differs from the order line as read is recorded on the job and printed on the card.
 - Depends on: ARC-QA-02. Owner: backend engineer, frontend engineer. Design: ADR-0013.
-- Test plan: `test/job-card-truth.test.js`, `test/condition-provenance.test.js`, the New Lot and Arc browser specs, then one approved card per source on the test service.
+- Test plan: `test/job-card-truth.test.js`, `test/condition-provenance.test.js`, `test/order-line-difference.test.js`, the New Lot and Arc browser specs, then one approved card per source on the test service.
 - Open: an example note beside the pre-filled moisture on the Arc conditions screen needs a founder decision, because screens carry no source captions (ARC-M6-23).
 
 ### Related tickets, written in full when they start

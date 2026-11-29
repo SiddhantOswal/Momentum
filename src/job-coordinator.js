@@ -254,6 +254,7 @@ export function createJobCoordinator({
     let purchaseOrderLines;
     let selectedLineIndex;
     let purchaseOrderSourcePage;
+    let orderLineAsRead;
     const purchaseOrderOutput = () => purchaseOrderLines === undefined
       ? {}
       : {
@@ -350,6 +351,13 @@ export function createJobCoordinator({
         };
       }
       order = selectedLine.orderProfile;
+      const { itemCode, quantity } = parsedItemConfirmation.data;
+      if (selectedLine.extractedItemCode !== itemCode || selectedLine.quantity !== quantity) {
+        orderLineAsRead = {
+          ...(selectedLine.extractedItemCode ? { itemCode: selectedLine.extractedItemCode } : {}),
+          ...(Number.isSafeInteger(selectedLine.quantity) && selectedLine.quantity > 0 ? { quantity: selectedLine.quantity } : {}),
+        };
+      }
     }
     if ((purchaseOrderLines === undefined && extracted.result.needsClarification) ||
         extracted.result.missingFields?.length) {
@@ -777,6 +785,7 @@ export function createJobCoordinator({
             ...(extracted.result.purchaseOrderDocument?.poNumber ? { sourcePoNumber: extracted.result.purchaseOrderDocument.poNumber } : {}),
             purchaseOrderLineIndex: selectedLineIndex,
             purchaseOrderSourcePage,
+            ...(orderLineAsRead ? { orderLineAsRead } : {}),
           },
         conditions,
         conditionsProvenance,

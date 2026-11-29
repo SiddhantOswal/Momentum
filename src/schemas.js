@@ -62,6 +62,11 @@ export const JobSheetOrderSchema = z.object({
   sourcePoNumber: nonEmptyString.optional(),
   purchaseOrderLineIndex: z.number().int().nonnegative().optional(),
   purchaseOrderSourcePage: z.number().int().positive().optional(),
+  // Present only when the confirmed item or quantity differs from the line as read; a value that was not read is absent.
+  orderLineAsRead: z.object({
+    itemCode: nonEmptyString.optional(),
+    quantity: z.number().int().positive().optional(),
+  }).strict().optional(),
 }).strict();
 export const PurchaseOrderSchema = OrderProfileSchema;
 export const CompletePurchaseOrderSchema = OrderProfileSchema;

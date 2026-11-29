@@ -132,6 +132,13 @@ function conditionSourceLines(conditions) {
   ];
 }
 
+function changedLineNote({ orderLineAsRead: read, purchaseOrderLineIndex }) {
+  if (!read) return [];
+  const line = purchaseOrderLineIndex === undefined ? "The order line" : `Order line ${purchaseOrderLineIndex + 1}`;
+  return [["line", `The operator confirmed a different item or quantity. ${line} was read as item ` +
+    `${read.itemCode ?? "not read"}, quantity ${read.quantity === undefined ? "not read" : `${read.quantity.toLocaleString("en-US")} boxes`}.`]];
+}
+
 function collectText(jobSheet, explanationHeading, approvedAt) {
   const targetUse = jobSheet.recommended.risk.targetUse;
   const counted = countedDefects(targetUse);
@@ -158,6 +165,7 @@ function collectText(jobSheet, explanationHeading, approvedAt) {
     ...(jobSheet.order.purchaseOrderSourcePage === undefined
       ? []
       : [["line", `Source PO page (1-based): ${jobSheet.order.purchaseOrderSourcePage}`]]),
+    ...changedLineNote(jobSheet.order),
     ["line", `Customer ID: ${jobSheet.order.customerId}`],
     ...(sampleDefaultNote(jobSheet.order) ? [["line", sampleDefaultNote(jobSheet.order)]] : []),
     ["line", `Box style: ${jobSheet.order.boxStyle}; quantity: ${jobSheet.order.quantity.toLocaleString("en-US")} boxes`],
