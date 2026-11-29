@@ -322,9 +322,9 @@
                 "role": "user",
                 "parts": [
                   {
-                    "fileData": {
-                      "fileUri": "gs://prepagent-hack-data/photos/photos/crack/crack_001.jpg",
-                      "mimeType": "image/jpeg"
+                    "inlineData": {
+                      "mimeType": "image/jpeg",
+                      "data": "<PO5_ClientB_scanned.jpg with metadata removed>"
                     }
                   },
                   {

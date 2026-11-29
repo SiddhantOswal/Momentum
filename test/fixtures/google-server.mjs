@@ -33,6 +33,7 @@ const fakePorts = module(`
   const ok = (name) => async () => ({ ok: true, port: name });
   const adapters = Object.fromEntries(["getApprovedPhotos", "classifyApprovedPhoto", "currentConditions",
     "findSimilarRuns", "findSeenBefore", "getImpactSummary", "queryMetric", "saveFeedback"].map((name) => [name, ok(name)]));
+  adapters.getApprovedPhotoImage = async () => ({ ok: true, contentType: "image/jpeg", bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]) });
   adapters.diagnoseDefectPhoto = async () => ({ ok: true, recognised: false });
   adapters.getStoredJobSheet = async ({ jobId }) => ({ ...jobSheetFixture, jobId,
     order: { ...jobSheetFixture.order, orderId: "TEST-PO-1" }, createdAt: "2026-11-30T00:00:00.000Z", plantId: "PLANT-01",

@@ -9,6 +9,12 @@ export async function listApprovedPhotos(_input, { servicePorts }) {
   return servicePorts.getApprovedPhotos();
 }
 
+export async function readApprovedPhotoImage(input, { signal, servicePorts }) {
+  const validated = PhotoClassificationRequestSchema.safeParse(input);
+  if (!validated.success) return { ok: false, status: 404, error: { code: "NOT_FOUND", message: "The photo was not found." } };
+  return servicePorts.getApprovedPhotoImage({ ...validated.data, signal });
+}
+
 export async function classifyApprovedPhoto(input, { signal, servicePorts }) {
   const validated = validateWith(PhotoClassificationRequestSchema, input, "Select one approved photo ID only.");
   if (!validated.ok) return validated.failure;

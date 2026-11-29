@@ -52,6 +52,7 @@ import {
 
 const requirements = {
   getApprovedPhotos: "The approved photo classification service is not enabled.",
+  getApprovedPhotoImage: "The approved photos are not enabled.",
   classifyApprovedPhoto: "Approved-photo storage and shared-metered Gemini are not enabled.",
   diagnoseDefectPhoto: "Photo diagnosis needs Cloud Storage and Gemini on Vertex AI.",
   extractOrder: "Cloud Storage and Gemini on Vertex AI are not configured.",
@@ -112,6 +113,7 @@ function unavailable(operation) {
 export function createServicePorts(adapters = {}) {
   const availability = Object.freeze({
     getApprovedPhotos: typeof adapters.getApprovedPhotos === "function",
+    getApprovedPhotoImage: typeof adapters.getApprovedPhotoImage === "function",
     classifyApprovedPhoto: typeof adapters.classifyApprovedPhoto === "function",
     diagnoseDefectPhoto: typeof adapters.diagnoseDefectPhoto === "function",
     extractOrder: typeof adapters.extractOrder === "function",
@@ -135,6 +137,7 @@ export function createServicePorts(adapters = {}) {
   return Object.freeze({
     availability,
     getApprovedPhotos: adapters.getApprovedPhotos ?? unavailable("getApprovedPhotos"),
+    getApprovedPhotoImage: adapters.getApprovedPhotoImage ?? unavailable("getApprovedPhotoImage"),
     classifyApprovedPhoto: adapters.classifyApprovedPhoto ?? unavailable("classifyApprovedPhoto"),
     diagnoseDefectPhoto: adapters.diagnoseDefectPhoto ?? unavailable("diagnoseDefectPhoto"),
     geminiUsage: adapters.geminiUsage ?? Object.freeze({ sharedCounterConfigured: false, liveConnectivityVerified: false }),
@@ -639,20 +642,28 @@ export function createConfiguredServicePorts({
     adapters.saveFeedback = createFeedbackService({ writer });
   }
 
-  if (!allowed || !projectId || !bucket || !model || !vertexLocation) {
-    return createServicePorts(adapters);
-  }
-
-  const storage = createCloudStorageClient({ bucket, fetchImpl, tokenProvider });
-  const itemCatalog = createItemCatalogService({ bigquery, projectId });
-  const vertexGemini = createVertexGeminiClient({
+  const vertexReady = Boolean(allowed && projectId && bucket && model && vertexLocation);
+  const storage = projectId && bucket ? createCloudStorageClient({ bucket, fetchImpl, tokenProvider }) : undefined;
+  const gemini = vertexReady ? withDailyGeminiCallCap(createVertexGeminiClient({
     projectId,
     location: vertexLocation,
     model,
     fetchImpl,
     tokenProvider,
-  });
-  const gemini = withDailyGeminiCallCap(vertexGemini, geminiDailyCap, { store: geminiUsage.store });
+  }), geminiDailyCap, { store: geminiUsage.store }) : undefined;
+  // Showing the photos calls no model, so only classifying them waits for the Gemini gate.
+  if (storage && env.USTAAD_ENABLE_APPROVED_PHOTO_CLASSIFICATION === "true" && env.USTAAD_SYNTHETIC_ONLY === "true") {
+    const photos = createApprovedPhotoService({ storage, gemini, inventory: approvedPhotos, model });
+    adapters.getApprovedPhotos = photos.list;
+    adapters.getApprovedPhotoImage = photos.image;
+    adapters.classifyApprovedPhoto = photos.classify;
+  }
+
+  if (!vertexReady) {
+    return createServicePorts(adapters);
+  }
+
+  const itemCatalog = createItemCatalogService({ bigquery, projectId });
   if (env.USTAAD_ENABLE_RISK_PREDICTION === "true") {
     const riskBigquery = createBigQueryReadClient({
       projectId,
@@ -667,11 +678,6 @@ export function createConfiguredServicePorts({
   }
   if (env.USTAAD_ENABLE_DEFECT_DIAGNOSIS === "true") {
     adapters.diagnoseDefectPhoto = createDefectDiagnosisService({ storage, gemini, bucket, model }).diagnose;
-  }
-  if (env.USTAAD_ENABLE_APPROVED_PHOTO_CLASSIFICATION === "true" && env.USTAAD_SYNTHETIC_ONLY === "true") {
-    const photos = createApprovedPhotoService({ storage, gemini, inventory: approvedPhotos, model });
-    adapters.getApprovedPhotos = photos.list;
-    adapters.classifyApprovedPhoto = photos.classify;
   }
   const extractOrder = createPdfOrderExtractionService({ storage, gemini, itemCatalog,
     allowTestOrderNamespace: env.USTAAD_SYNTHETIC_ONLY === "true" &&

@@ -59,7 +59,7 @@ import { getLot } from "./src/commands/get-lot.js";
 import { updateLotConditions } from "./src/commands/update-conditions.js";
 import { registerJobCardRoutes } from "./src/job-card-routes.js";
 import { createWeatherCache, readWeather } from "./src/commands/read-weather.js";
-import { classifyApprovedPhoto, diagnoseUploadedPhoto, listApprovedPhotos } from "./src/commands/photos.js";
+import { registerPhotoRoutes } from "./src/photo-routes.js";
 import { findSeenBefore } from "./src/commands/history.js";
 import {
   firebaseWebClientConfig,
@@ -304,7 +304,7 @@ function demoAgentUnavailable(c) {
 
 const SUPERVISOR_PRINCIPAL_CONTEXT_KEY = "verifiedSupervisorPrincipal";
 const privilegedPortNames = [
-  "getApprovedPhotos", "classifyApprovedPhoto", "extractOrder", "currentConditions", "predictRisk", "optimizeRisk", "explainRisk",
+  "getApprovedPhotos", "getApprovedPhotoImage", "classifyApprovedPhoto", "extractOrder", "currentConditions", "predictRisk", "optimizeRisk", "explainRisk",
   "findSimilarRuns", "findSeenBefore", "prepareJob", "createDraftJobSheet",
   "getStoredJobSheet", "approveJob", "getJobCard", "saveFeedback", "getInsights",
 ];
@@ -1093,16 +1093,6 @@ app.post("/jobs/:id/feedback", async (c) => {
   return responseForResult(c, savedFeedback);
 });
 
-app.post("/evidence/diagnose-photo", async (c) => {
-  const authorizationFailure = await requireSupervisor(c);
-  if (authorizationFailure) return authorizationFailure;
-  let form;
-  try { form = await c.req.parseBody(); } catch {
-    return validationResponse(c, [{ field: "body", path: [], code: "invalid_multipart", message: "Send the photo as a multipart upload." }], "Photo upload is invalid.");
-  }
-  return commandResponse(c, await diagnoseUploadedPhoto({ fields: form }, commandContext(c)));
-});
-
 app.get("/conditions/weather", async (c) => {
   const result = await readWeather({}, commandContext(c));
   if (!result.ok) return commandResponse(c, result);
@@ -1185,18 +1175,7 @@ app.get("/impact/summary", async (c) => {
   return commandResponse(c, await impactSummary({}, commandContext(c)));
 });
 
-app.get("/evidence/approved-photos", async (c) => {
-  const authorizationFailure = await requireSupervisor(c);
-  if (authorizationFailure) return authorizationFailure;
-  return commandResponse(c, await listApprovedPhotos({}, commandContext(c)));
-});
-app.post("/evidence/classify-photo", async (c) => {
-  const authorizationFailure = await requireSupervisor(c);
-  if (authorizationFailure) return authorizationFailure;
-  const request = await readJsonBody(c);
-  if (!request.ok) return request.response;
-  return commandResponse(c, await classifyApprovedPhoto(request.body, commandContext(c)));
-});
+registerPhotoRoutes(app, { requireSupervisor, readJsonBody, commandContext, commandResponse });
 
 app.post("/evidence/seen-before", async (c) => {
   const authorizationFailure = await requireSupervisor(c);
