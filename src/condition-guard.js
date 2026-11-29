@@ -75,6 +75,15 @@ function problem(field, value, ranges) {
 }
 
 /**
+ * A value a person typed is never replaced: outside the recorded range it is refused, so the
+ * stored job can only hold what was entered. Returns a validation issue or undefined.
+ */
+export function typedRangeIssue(field, value, ranges = defaultRanges) {
+  if (typeof value !== "number" || isWithinRange(field, value, ranges)) return undefined;
+  return { field, path: ["conditions", field], code: "out_of_plant_range", message: `${problem(field, value, ranges)}. Check the reading and enter it again.` };
+}
+
+/**
  * Paper moisture has no fallback. Returns a validation issue when the value is
  * missing or outside the recorded range, otherwise undefined.
  */

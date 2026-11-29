@@ -1,3 +1,4 @@
+import { typedRangeIssue } from "../condition-guard.js";
 import { demoJobIdentity, demoOwnsLot, isDemoPrincipal } from "../hackathon-demo-auth.js";
 import { createJobRequestIdentity } from "../job-idempotency.js";
 import {
@@ -250,6 +251,8 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
       code: issue.code,
       message: issue.message,
     }))),
+    ...(manualConditions.success
+      ? ["ambientRhPct", "ambientTempC"].map((field) => typedRangeIssue(field, manualConditions.data[field])).filter(Boolean) : []),
     ...(conditionsConfirmed ? [] : [{
       field: "conditionsConfirmed",
       path: ["conditionsConfirmed"],
