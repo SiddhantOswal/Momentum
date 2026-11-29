@@ -16,7 +16,7 @@ export function hasPitchReserveClaim(principal) {
 
 export function createPitchReserveEligibility(raw = "") {
   const emails = new Set(raw.split(",").map((email) => email.trim().toLowerCase()).filter(Boolean));
-  if ([...emails].some((email) => !/^[^\s@]+@(?:gmail|google)\.com$/.test(email))) {
+  if ([...emails].some((email) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
     throw new TypeError("Invalid pitch reserve account configuration.");
   }
   return (principal) => hasPitchReserveClaim(principal) ||

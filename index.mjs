@@ -87,7 +87,7 @@ const demoMode = !isCloudRun && process.env.USTAAD_AUTHORIZATION_MODE !== "HACKA
 const executionMode = demoMode ? "demo" : isCloudRun ? "live-service" : "offline";
 const supervisorAuthenticator = await initializeFirebaseSupervisorAuthenticator(process.env);
 const supervisorWebConfig = firebaseWebClientConfig(process.env);
-// Firebase sign-in grants each eligible Google account access to its own records.
+// Firebase sign-in grants every verified Google account access to its own records.
 const userSessionAuth = await initializeUserSessionAuth(process.env);
 const sessionWebConfig = userSessionAuth ? firebaseWebClientConfig({ ...process.env, USTAAD_FIREBASE_AUTH_ENABLED: "true" }) : undefined;
 // On Cloud Run sessions are bound only to a configured public origin, never to the request host.

@@ -55,7 +55,6 @@ export function describe(error) {
     case 'google-unavailable':
     case 'AUTHENTICATION_NOT_CONFIGURED':
     case 'IDENTITY_PROVIDER_UNAVAILABLE': return 'Google sign-in is temporarily unavailable. Try again shortly.';
-    case 'EMAIL_DOMAIN_NOT_SUPPORTED': return 'Choose a Google account with a gmail.com or google.com address.';
     case 'INVALID_AUTHENTICATION':
     case 'RECENT_SIGN_IN_REQUIRED': return 'Sign in again with your Google account.';
     case 'auth/popup-closed-by-user':
