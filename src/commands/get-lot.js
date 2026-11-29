@@ -1,4 +1,4 @@
-import { checkLotAccess, lotFailure, lotStoreFailure } from "./lot-access.js";
+import { checkLotAccess, lotNotFound, lotStoreFailure } from "./lot-access.js";
 
 /** The lot in progress and its current revision, for "Next for you" and the replaced-draft view. */
 export async function getLot({ lotId } = {}, { principal, signal, lotRevisions }) {
@@ -10,7 +10,7 @@ export async function getLot({ lotId } = {}, { principal, signal, lotRevisions }
   } catch (error) {
     return lotStoreFailure(error);
   }
-  if (!found) return lotFailure(404, "LOT_NOT_FOUND", "No lot with this ID in this session.");
+  if (!found) return lotNotFound();
   const { head, revision } = found;
   return {
     ok: true,

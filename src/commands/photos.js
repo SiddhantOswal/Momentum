@@ -1,4 +1,5 @@
 import { PhotoClassificationRequestSchema } from "../google-cloud/approved-photo-service.js";
+import { accountOwnsJob, accountOwnsLot, isSessionPrincipal } from "../user-session-auth.js";
 import { liveActor } from "./live-events.js";
 import { validateWith, validationFailure } from "./validation.js";
 
@@ -23,6 +24,11 @@ export async function diagnoseUploadedPhoto({ fields = {} } = {}, { principal, s
   const file = fields.file;
   if (!file || typeof file === "string" || typeof file.arrayBuffer !== "function") {
     return validationFailure([{ field: "file", path: ["file"], code: "invalid_type", message: "A photo is required in the file field." }], "Photo upload is invalid.");
+  }
+  // The floor feed names a lot by its job ID or its lot ID; an account may name only its own, checked before any charge.
+  if (isSessionPrincipal(principal) && fields.lotId !== undefined && fields.lotId !== "" &&
+      !accountOwnsLot(principal, fields.lotId) && !accountOwnsJob(principal, fields.lotId)) {
+    return { ok: false, status: 404, error: { code: "NOT_FOUND", message: "The referenced lot was not found." } };
   }
   const rawRh = typeof fields.ambientRhPct === "string" && fields.ambientRhPct.trim() !== "" ? Number(fields.ambientRhPct) : undefined;
   if (rawRh !== undefined && !(Number.isFinite(rawRh) && rawRh >= 0 && rawRh <= 100)) {

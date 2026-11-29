@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import test from "node:test";
+import { createToolRegistry } from "../src/arc/tools/index.js";
+import { getLot } from "../src/commands/get-lot.js";
+import { diagnoseUploadedPhoto } from "../src/commands/photos.js";
+import { updateLotConditions } from "../src/commands/update-conditions.js";
 import { createConfiguredServicePorts } from "../src/service-ports.js";
-import { createUserSessionAuth } from "../src/user-session-auth.js";
+import { createUserSessionAuth, SESSION_COOKIE } from "../src/user-session-auth.js";
 import { lotBackend } from "./fixtures/arc-lot-flow.js";
+import { action, events, fixture } from "./fixtures/arc-turn-runner.js";
 import { startIndexServer, stopAllStarted } from "./helpers/server.js";
 
 const PROJECT_ID = "prepagent-hack";
@@ -190,4 +195,88 @@ test("a file outside the sample allowlist is refused before extraction", async (
     assert.equal(response.status, 400, path);
     assert.equal((await response.json()).error.message, "Only the approved sample orders can be read.", path);
   }
+});
+
+test("another account's lot answers like a lot that does not exist, on every lot command", async () => {
+  const backend = lotBackend();
+  const [owner, stranger] = [await account("owner"), await account("stranger")];
+  const lotId = `LOT-USER-${owner.sessionId}-${"2".repeat(12)}`;
+  const review = await backend.dashboard.readOrder(owner);
+  const planned = await backend.dashboard.planLot(owner, { review, lotId, idempotencyKey: "owner-plan" });
+  assert.equal(planned.ok, true);
+  const submitted = backend.requests.submit.length;
+  const deps = backend.dashboard.deps(stranger);
+  const missing = await getLot({ lotId: `LOT-USER-${stranger.sessionId}-${"3".repeat(12)}` }, deps);
+  const read = await getLot({ lotId }, deps);
+  const write = await updateLotConditions({ lotId, body: { conditions: [{ field: "paperMoisturePct", value: 8, source: "typed" }] } }, deps);
+  const plan = await backend.dashboard.planLot(stranger, {
+    review: await backend.dashboard.readOrder(stranger), lotId, idempotencyKey: "stranger-plan",
+  });
+  assert.deepEqual([missing.status, missing.error.code], [404, "LOT_NOT_FOUND"]);
+  for (const refused of [read, write, plan]) assert.deepEqual(refused, missing);
+  assert.equal(backend.requests.submit.length, submitted);
+});
+
+test("a photo naming another account's lot or job is refused before diagnosis", async () => {
+  const [owner, stranger] = [await account("owner"), await account("stranger")];
+  const calls = [];
+  const deps = (principal) => ({
+    principal, liveStore: { publish: async () => {} },
+    servicePorts: { diagnoseDefectPhoto: async () => { calls.push(principal.uid); return { ok: true, recognised: false }; } },
+  });
+  const file = new File([new Uint8Array([0xff, 0xd8, 0xff])], "sheet.jpg", { type: "image/jpeg" });
+  const own = [`LOT-USER-${owner.sessionId}-${"4".repeat(12)}`, jobFor("owner")];
+  for (const lotId of [...own, "LOT-SYNTHETIC-001", "not a lot"]) {
+    const refused = await diagnoseUploadedPhoto({ fields: { file, lotId } }, deps(stranger));
+    assert.deepEqual([refused.status, refused.error.code], [404, "NOT_FOUND"], lotId);
+  }
+  assert.deepEqual(calls, []);
+  for (const lotId of [...own, undefined]) {
+    assert.equal((await diagnoseUploadedPhoto({ fields: { file, lotId } }, deps(owner))).ok, true);
+  }
+});
+
+test("another account's job, card, approval, lot and upload answer 404 over HTTP", async (t) => {
+  const request = await googleServer(t);
+  const jobId = jobFor("owner");
+  const lotId = `LOT-USER-${sessionIdFor("owner")}-${"5".repeat(12)}`;
+  const routes = [
+    [`/jobs/${jobId}`],
+    [`/jobs/${jobId}/card.pdf`],
+    [`/jobs/${jobId}/approve`, { method: "POST", json: { reviewConfirmed: true, revisionFingerprint: "a".repeat(64) } }],
+    [`/jobs/${jobId}/feedback`, { method: "POST", json: { jobId, rateWarpPct: 2 } }],
+    [`/lots/${lotId}`],
+    [`/lots/${lotId}/conditions`, { method: "PUT", json: { conditions: [{ field: "paperMoisturePct", value: 8, source: "typed" }] } }],
+    ["/evidence/diagnose-photo", { method: "POST", body: photoForm(lotId) }],
+  ];
+  for (const [path, options] of routes) {
+    const response = await request(path, { uid: "stranger", ...options });
+    assert.equal(response.status, 404, `${path} ${await response.clone().text()}`);
+  }
+});
+
+test("another account cannot reach an Arc turn, run, order review, job or card", async () => {
+  const [owner, stranger] = [await account("owner"), await account("stranger")];
+  const backend = lotBackend();
+  const auth = { authenticate: async (cookie) => ({ ok: true, principal: cookie === "owner" ? owner : stranger }) };
+  const arc = fixture({
+    account: { principal: owner, cookie: `${SESSION_COOKIE}=owner` }, router: () => assert.fail("A button never calls the router."),
+    services: backend.servicePorts, commandDeps: { ...backend.commandDeps, userSessionAuth: auth }, lotStore: backend.lotStore,
+  });
+  const clientTurnId = randomUUID();
+  const frames = await events(await arc.post(action("read_sample_order", { sampleId: "PO1" }), { clientTurnId }));
+  const reviewId = frames.find(({ type, tool }) => type === "step.succeeded" && tool === "read_order").resultRef.id;
+  const taskRunId = frames.find(({ taskRunId }) => taskRunId).taskRunId;
+  for (const path of [`/api/arc/turns/${clientTurnId}`, `/api/arc/runs/${taskRunId}`, `/api/arc/reviews/${reviewId}`]) {
+    assert.equal((await arc.request(path, { method: "GET" })).status, 200, path);
+    const foreign = await arc.request(path, { method: "GET", headers: { Cookie: `${SESSION_COOKIE}=stranger` } });
+    assert.equal(foreign.status, 404, path);
+  }
+});
+
+test("Arc has no tool that approves, for a Google account", async () => {
+  const principal = await account("owner");
+  const registry = createToolRegistry({ principal, session: { sessionId: principal.sessionId, jobIds: [], activeLotIds: [] } });
+  assert.deepEqual(Object.keys(registry.tools).filter((name) => /approv/i.test(name) && !name.includes("approved_photo")), []);
+  assert.equal((await registry.execute("approve_job", { jobId: jobFor("owner") })).ok, false);
 });

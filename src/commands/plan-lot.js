@@ -14,7 +14,7 @@ import { revisionFingerprint } from "../revision-fingerprint.js";
 import { LotIdSchema } from "../state-schemas.js";
 import { accountJobIdentity, accountOwnsLot, isSessionPrincipal } from "../user-session-auth.js";
 import { liveActor, liveLot } from "./live-events.js";
-import { lotFailure, lotStoreFailure } from "./lot-access.js";
+import { foreignLot, lotFailure, lotStoreFailure } from "./lot-access.js";
 import { readPurchaseOrderUpload } from "./purchase-order-upload.js";
 import { PAPER_MOISTURE_EXAMPLE_PCT } from "./update-conditions.js";
 import { validateWith, validationFailure } from "./validation.js";
@@ -320,6 +320,8 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
   if (account && (lotRevisions?.enabled !== true || !lotRevisions.store)) {
     return lotFailure(503, "SERVICE_UNAVAILABLE", "Planning is unavailable until lot records are reachable.");
   }
+  // Refused before the plan is counted against the caller's daily limit.
+  if (account && lotId !== undefined && !accountOwnsLot(principal, lotId)) return foreignLot(principal);
   const scopedIdentity = account ? accountJobIdentity(principal, identity.identity)
     : hackathonAuth.enabled ? demoJobIdentity(principal, identity.identity) : identity.identity;
   const admitted = await admitPlan({ principal, identity: scopedIdentity, servicePorts, signal });
