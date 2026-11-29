@@ -79,9 +79,10 @@ export async function approveJob(input = {}, deps) {
 }
 
 // The approval already ran. If this write is lost, the lease expires and the next approve takes it over.
-async function settleRevision(jobId, approved, { lotRevisions, signal, log }) {
+async function settleRevision(jobId, approved, { lotRevisions, liveStore, signal, log }) {
   try {
-    await lotRevisions.store.finishApproval({ jobId, approved, signal });
+    const settled = await lotRevisions.store.finishApproval({ jobId, approved, signal });
+    if (settled.replaced) await liveStore.retire(jobId);
   } catch (error) {
     if (error?.name === "AbortError") throw error;
     log(JSON.stringify({ event: "ustaad_revision_state_not_recorded", jobId, approved }));

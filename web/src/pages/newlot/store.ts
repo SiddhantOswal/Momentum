@@ -59,7 +59,7 @@ export type LotState = {
 const blankConditions = (): ConditionValues => ({ ambientRhPct: "", paperMoisturePct: "", ambientTempC: "", runDate: "", shift: "" });
 const blankLevers = () => Object.fromEntries(LEVERS.map((lever) => [lever.key, ""])) as Record<LeverKey, string>;
 
-const initialState = (): LotState => ({
+const emptyLot = (): LotState => ({
   context: { orderId: "", paperType: "", paperSupplier: "" },
   itemCode: "", quantity: "", checks: [false, false, false], orderConfirmed: false,
   conditions: blankConditions(), sources: {}, levers: blankLevers(),
@@ -70,9 +70,9 @@ const KEY = "momentum-new-lot";
 function load(): LotState {
   try {
     const saved = sessionStorage.getItem(KEY);
-    return saved ? { ...initialState(), ...JSON.parse(saved) } : initialState();
+    return saved ? { ...emptyLot(), ...JSON.parse(saved) } : emptyLot();
   } catch {
-    return initialState();
+    return emptyLot();
   }
 }
 
@@ -85,13 +85,33 @@ export const getOrderFile = () => orderFile;
 export const setOrderFile = (file: File | undefined) => { orderFile = file; };
 
 export function clearLocalLot() {
-  state = initialState();
+  state = emptyLot();
   orderFile = undefined;
   try { sessionStorage.removeItem(KEY); } catch { /* Storage may be unavailable. */ }
   for (const listener of listeners) listener();
 }
 
 export function getLot() { return state; }
+
+/**
+ * A sample started after an approval is a new lot. A lot still in progress is kept, and so is
+ * this tab's lot when the link opens elsewhere.
+ */
+export function startSampleLot(
+  click: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean },
+  listed: readonly { jobId?: string; status: string }[],
+) {
+  const jobId = state.plan?.jobSheet.jobId;
+  // The lot list also shows an approval made on another screen or device.
+  const finished = state.approved !== undefined ||
+    (jobId !== undefined && listed.some((lot) => lot.jobId === jobId && lot.status === "approved"));
+  if (finished && !click.metaKey && !click.ctrlKey && !click.shiftKey && !click.altKey) clearLocalLot();
+}
+
+/** A stored card as the approval page reads it, without touching the lot in progress in this tab. */
+export const lotFromRecord = ({ jobSheet, revision }: { jobSheet: JobSheet; revision?: Revision }): LotState => ({
+  ...emptyLot(), itemCode: jobSheet.order.itemCode, lotId: revision?.lotId, plan: { jobSheet, revision },
+});
 
 export function updateLot(change: Partial<LotState> | ((current: LotState) => Partial<LotState>)) {
   const patch = typeof change === "function" ? change(state) : change;

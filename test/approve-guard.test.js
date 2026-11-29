@@ -220,3 +220,26 @@ test("a failure to record APPROVED is logged without hiding the approval", async
   assert.equal(result.ok, true);
   assert.match(context.logs.join("\n"), /ustaad_revision_state_not_recorded/);
 });
+
+test("a draft whose approval fails after a newer plan landed is replaced, not made current again", async () => {
+  const retired = [];
+  let planNewer;
+  const context = setup({ approve: async () => { await planNewer(); return { ok: false, error: { code: "SERVICE_UNAVAILABLE" } }; } });
+  planNewer = () => context.planned(jobTwo, fingerprintTwo, 10.8);
+  await context.planned();
+  const result = await context.approve(valid, jobOne, { liveStore: { publish: async () => {}, retire: async (id) => retired.push(id) } });
+  assert.equal(result.ok, false);
+  assert.deepEqual([context.read("lot_revisions", jobOne).status, context.read("lot_revisions", jobOne).supersededBy], ["SUPERSEDED", jobTwo]);
+  assert.equal(context.read("lot_revisions", jobTwo).status, "CURRENT");
+  assert.deepEqual(retired, [jobOne]);
+  assert.equal((await context.approve(valid)).error.code, "REVISION_SUPERSEDED");
+});
+
+test("a failed approval of the lot's current draft leaves it current and listed", async () => {
+  const retired = [];
+  const context = setup({ approve: async () => ({ ok: false, error: { code: "SERVICE_UNAVAILABLE" } }) });
+  await context.planned();
+  await context.approve(valid, jobOne, { liveStore: { publish: async () => {}, retire: async (id) => retired.push(id) } });
+  assert.equal(context.read("lot_revisions", jobOne).status, "CURRENT");
+  assert.deepEqual(retired, []);
+});

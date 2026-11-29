@@ -65,6 +65,19 @@ async function admitPlan({ principal, identity, servicePorts, signal }) {
   return { ok: false, status: 503, error: { code: "SERVICE_UNAVAILABLE", message: "The plan limit could not be checked, so nothing was planned." } };
 }
 
+async function correctListing({ sheet, principal, lotRevisions, liveStore, signal }) {
+  let latest;
+  try {
+    latest = await lotRevisions.store.getRevision({ jobId: sheet.jobId, signal });
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
+    console.warn(JSON.stringify({ event: "momentum_live_listing_not_checked", jobId: sheet.jobId, code: error?.code ?? "UNEXPECTED_ERROR" }));
+    return;
+  }
+  if (latest?.status === "SUPERSEDED") await liveStore.retire(sheet.jobId);
+  if (latest?.status === "APPROVED") await liveStore.publish({ lot: liveLot({ ...sheet, status: "APPROVED" }, "approved") });
+}
+
 /**
  * Registers the PENDING revision before planning (design 3.2, step 4). Without
  * an explicit lot ID the lot is derived from the request, so every plan has a
@@ -91,7 +104,7 @@ async function registerRevision({ lotId: requestedLotId, identity, conditions, p
 }
 
 /** Makes the revision CURRENT once its draft is stored, or marks it FAILED when planning failed. */
-async function finishRevision({ result, lot, identity, conditions, lotRevisions, signal }) {
+async function finishRevision({ result, lot, identity, conditions, lotRevisions, liveStore, signal }) {
   const { store } = lotRevisions;
   const { lotId, registered } = lot;
   const done = (revision) => ({
@@ -116,6 +129,7 @@ async function finishRevision({ result, lot, identity, conditions, lotRevisions,
       }),
     });
     if (!made.ok) return lotFailure(409, "REVISION_CONFLICT", "The lot changed while this draft was being prepared. Plan the lot again.");
+    if (made.replacedJobId) await liveStore.retire(made.replacedJobId);
     return done(made.revision);
   } catch (error) {
     return lotStoreFailure(error);
@@ -344,14 +358,21 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
     signal,
   });
   const submissionResult = lot
-    ? await finishRevision({ result: planned, lot, identity: scopedIdentity, conditions: recorded, lotRevisions, signal })
+    ? await finishRevision({ result: planned, lot, identity: scopedIdentity, conditions: recorded, lotRevisions, liveStore, signal })
     : planned;
-  if (submissionResult.ok && submissionResult.jobSheet) {
+  // A replayed request can return a job that was approved or replaced since; only a waiting draft is listed.
+  // Replaying a replaced one also retires an entry an earlier failure left behind.
+  if (submissionResult.revision?.status === "SUPERSEDED" && submissionResult.jobSheet) {
+    await liveStore.retire(submissionResult.jobSheet.jobId);
+  }
+  if (submissionResult.ok && submissionResult.jobSheet?.status === "DRAFT" && submissionResult.revision?.status !== "SUPERSEDED") {
     const sheet = submissionResult.jobSheet;
     await liveStore.publish({
       lot: liveLot(sheet, "planned"),
       event: { type: "lot.planned", lotId: sheet.jobId, text: `Lot ${sheet.order?.itemCode ?? sheet.jobId} planned · ${sheet.order?.quantity ?? "?"} units`, actor: liveActor(principal) },
     });
+    // The draft can be replaced or approved between its becoming current and its listing.
+    if (lot) await correctListing({ sheet, principal, lotRevisions, liveStore, signal });
   }
   return demoMode && submissionResult.ok ? { ...submissionResult, durable: false, storageScope: "process-memory", source: "mock-demo", isRealModelPrediction: false } : submissionResult;
 

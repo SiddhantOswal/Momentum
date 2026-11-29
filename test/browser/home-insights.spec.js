@@ -133,6 +133,7 @@ for (const theme of ['dark', 'light']) {
     await expect(main.getByText('Humidity 55% confirmed. Paper moisture 8.1%.')).toBeVisible();
 
     const card = page.getByRole('region', { name: 'Job card' });
+    await expect(card.getByRole('link', { name: 'Open job card' })).toHaveAttribute('href', `#/new-lot/approve?job=${JOB_ID}`);
     await expect(card).toContainText('TESTITEM1');
     await expect(card).toContainText('Recycled 5-ply BC, 900 boxes');
     await expect(card).toContainText('160 → 168 °C');

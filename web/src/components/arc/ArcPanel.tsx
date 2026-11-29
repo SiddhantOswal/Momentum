@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { arcWords, listTurns, type ArcSession, type LotStage, type TurnInput, type TurnListItem, type TurnOutcome } from "../../lib/arc";
-import { href, type RouteId } from "../../lib/routes";
+import { approvalHref, href, type RouteId } from "../../lib/routes";
 import { ArcMark, ButtonLink, Icon, NotConnected, PATHS } from "../m";
 import { AnswerView, type Ask } from "./AnswerView";
 import { DefectCheck } from "./DefectScreens";
@@ -142,7 +142,7 @@ function NextForYou({ session }: { session: ArcSession | null }) {
       <div className="d" style={{ fontSize: 26, lineHeight: "32px", fontWeight: 600, letterSpacing: "-.3px" }}>{next.title}</div>
       <div className="lb" style={{ marginTop: 4, fontSize: 15 }}>{next.sub}</div>
       <div style={{ display: "flex", gap: 18, marginTop: 16, alignItems: "center" }}>
-        <ButtonLink arrow href={href(next.route)}>{next.action}</ButtonLink>
+        <ButtonLink arrow href={next.route === "new-lot/approve" ? approvalHref(lot.currentJobId ?? undefined) : href(next.route)}>{next.action}</ButtonLink>
       </div>
     </section>
   );
