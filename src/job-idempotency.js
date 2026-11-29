@@ -123,6 +123,7 @@ export function createJobRequestIdentity({
   shift,
   levers,
   conditions,
+  sourceClaims,
   lotId,
 } = {}) {
   if (idempotencyKey !== undefined &&
@@ -192,6 +193,8 @@ export function createJobRequestIdentity({
       ambientTempC: conditions.ambientTempC,
       paperMoisturePct: conditions.paperMoisturePct,
     },
+    // Present only when a request names a reading, so other requests keep their identity.
+    ...(Object.values(sourceClaims ?? {}).some((claims) => Object.keys(claims).length > 0) ? { sourceClaims } : {}),
   });
   const fingerprint = sha256(canonicalRequest);
   // v3 since the fingerprint gained the lot ID. v2 claims are already persisted (ARC-M1-05),

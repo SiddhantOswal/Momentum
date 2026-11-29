@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { isWithinRange } from "../condition-guard.js";
+import { CONDITION_UNITS } from "../condition-provenance.js";
 import { RunConditionsSchema } from "../schemas.js";
 import { checkLotAccess, lotFailure, lotStoreFailure } from "./lot-access.js";
 import { validateWith } from "./validation.js";
 
 const FIELDS = ["runDate", "shift", "ambientRhPct", "ambientTempC", "paperMoisturePct"];
-const UNITS = { runDate: "date", shift: "shift", ambientRhPct: "% RH", ambientTempC: "°C", paperMoisturePct: "%" };
 // Labels are set here, from the source the server accepts; the client never supplies one.
 const SOURCES = {
   typed: { provenance: "operator_entry", label: "Entered by operator", confirmed: false },
@@ -48,7 +48,7 @@ const ConditionsRequestSchema = z.object({
 function provenanced({ field, value, source }) {
   const { provenance, label, confirmed } = SOURCES[source];
   return {
-    field, value, unit: UNITS[field], provenance, sourceDetail: source, label, confirmed,
+    field, value, unit: CONDITION_UNITS[field], provenance, sourceDetail: source, label, confirmed,
     ...(provenance === "operator_entry" ? { enteredByRole: BY_ROLE } : {}),
   };
 }

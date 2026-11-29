@@ -32,9 +32,9 @@ test("JobSheet renderer creates a valid PDF containing supplied order and produc
   assert.match(renderedText, /Baseline production settings/);
   assert.match(renderedText, /Single facer speed: 40 m\/min/);
   assert.match(renderedText, /Recommended production settings/);
-  assert.match(renderedText, /rollTempC: 160 C -> 165 C/);
+  assert.match(renderedText, /rollTempC: 160 °C -> 165 °C/);
   assert.match(renderedText, /Primary defect: WARP/);
-  assert.match(renderedText, /Ambient humidity: 50% RH; temperature: 28 C; paper moisture: 9%/);
+  assert.match(renderedText, /Ambient humidity: 50% RH; temperature: 28 °C; paper moisture: 9%/);
   // D4 acceptance condition 3: crack is flagged low confidence on both baseline and recommended rates.
   assert.equal(renderedText.match(/CRACK [\d.]+% \(low confidence in monsoon\)/g)?.length, 2);
   assert.doesNotMatch(renderedText, /(WARP|DELAM|STRENGTH|PRINT) [\d.]+% \(low confidence/);
@@ -78,7 +78,7 @@ test("JobSheet renderer omits absent optional plant and evidence without inventi
   const content = pdfText(pdf);
 
   assert.doesNotMatch(content, /Plant ID:/);
-  assert.doesNotMatch(content, /Historical evidence supplied/);
+  assert.doesNotMatch(content, /Similar lots from modeled history/);
   assert.match(content, /No recommended changes were supplied\./);
 });
 

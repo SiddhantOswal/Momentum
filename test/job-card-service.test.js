@@ -267,3 +267,25 @@ test("approval rejects unsupported card preferences before reading or writing a 
   assert.equal(converted.ok, false);
   assert.equal(converted.error.code, "SERVICE_UNAVAILABLE");
 });
+
+test("the card is rendered with the same approval instant that is stored", async () => {
+  let rendered, stored;
+  const instant = new Date("2026-11-29T07:35:52.443Z");
+  const draft = storedJob();
+  const service = createJobCardService({
+    repository: {
+      get: async () => draft,
+      decisionInstant: () => instant.toISOString(),
+      approve: async ({ approvedAt, cardUri }) => { stored = approvedAt; return { ok: true, data: { ...draft, status: "APPROVED", approvedAt, cardUri } }; },
+    },
+    storage: {
+      upload: async ({ name }) => ({ name, gcsUri: `gs://prepagent-hack-data/${name}`, generation: "1" }),
+      download: async () => {}, delete: async () => {},
+    },
+    renderPdf: async (_job, options) => { rendered = options.approvedAt; return new Uint8Array(Buffer.from("%PDF-1.4\ncard")); },
+    bucket: "prepagent-hack-data",
+  });
+  const result = await service.approveJob({ jobId: draft.jobId });
+  assert.equal(result.ok, true, JSON.stringify(result.error));
+  assert.deepEqual([rendered, stored], [instant.toISOString(), instant.toISOString()]);
+});

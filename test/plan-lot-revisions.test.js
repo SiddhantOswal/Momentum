@@ -354,3 +354,15 @@ test("a signed-in manager can plan, review, approve and read back an owned job c
   assert.equal(Buffer.from(card.bytes).toString("ascii", 0, 5), "%PDF-");
   assert.equal((await getCard({ jobId }, { ...deps, principal: stranger.principal })).ok, false);
 });
+
+test("typed humidity or temperature outside the plant's range plans nothing and says so", async () => {
+  const context = setup();
+  for (const [field, value] of [["ambientRhPct", "20"], ["ambientTempC", "60"]]) {
+    const refused = await context.plan(jobFields({ [field]: value }), `key-range-${field}`);
+    assert.equal(refused.ok, false, field);
+    const issue = refused.error.issues.find((entry) => entry.field === field);
+    assert.equal(issue?.code, "out_of_plant_range", field);
+    assert.match(issue.message, /outside the plant's recorded range \(/);
+  }
+  assert.equal(context.seen.length, 0);
+});

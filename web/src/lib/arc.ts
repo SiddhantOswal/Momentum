@@ -1,5 +1,6 @@
 // Client for the /api/arc routes. Types mirror src/arc/routes.js and src/arc/run-view.js;
 // docs/arc/delivery/06-arc-wire-contract.md describes them, and where the two differ the code wins.
+import type { RecordedConditions } from "./conditions";
 import { ensureSession, getJson, renewSession } from "./api";
 
 export type WaitingFor = "confirm_order" | "confirm_conditions" | "choose_line" | "approve";
@@ -440,7 +441,7 @@ export type RiskView = {
 export type StoredJob = {
   jobId: string; createdAt: string; status: "DRAFT" | "APPROVED" | "RUN" | "CLOSED";
   order: { orderId: string; itemCode: string; quantity: number; ply?: number; fluteProfile?: string; paperType?: string };
-  conditions: { runDate: string; shift: string; ambientRhPct: number; ambientTempC: number; paperMoisturePct: number; conditionSource?: string; supervisorConfirmed?: boolean };
+  conditions: { runDate: string; shift: string; ambientRhPct: number; ambientTempC: number; paperMoisturePct: number; supervisorConfirmed?: boolean } & RecordedConditions;
   baseline: { levers: Record<LeverKey, number | string>; risk: RiskView };
   recommended: { levers: Record<LeverKey, number | string>; risk: RiskView };
   changes: { lever: LeverKey; from: number | string; to: number | string; reason: string }[];

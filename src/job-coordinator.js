@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { jobConditionProvenance } from "./condition-provenance.js";
 import {
   countedDefects,
   LeversSchema,
@@ -83,6 +84,13 @@ function optimizerMatchesPlan(optimization, plannedLevers) {
       change.to === optimization.best.levers[change.lever]);
 }
 
+// The stored explanation says who wrote it, so the card and the PDF do too.
+const EXPLANATION_AUTHORS = Object.freeze({
+  "bigquery-ml-and-gemini": "Gemini wrote the explanation that follows. ",
+  "bigquery-ml-attribution-summary": "Gemini did not write this explanation; it summarizes the model attributions. ",
+});
+const explanationAuthor = (source) => (Object.hasOwn(EXPLANATION_AUTHORS, source) ? EXPLANATION_AUTHORS[source] : "");
+
 /**
  * Runs the source-defined workflow stages in a fixed order. Integrations are
  * injected so missing Om-owned query tools remain explicit unavailable steps;
@@ -119,6 +127,7 @@ export function createJobCoordinator({
     shift,
     levers,
     manualConditions,
+    conditionProvenance,
     conditionsConfirmed,
     jobId,
     purchaseOrderReview,
@@ -245,6 +254,7 @@ export function createJobCoordinator({
     let purchaseOrderLines;
     let selectedLineIndex;
     let purchaseOrderSourcePage;
+    let orderLineAsRead;
     const purchaseOrderOutput = () => purchaseOrderLines === undefined
       ? {}
       : {
@@ -341,6 +351,13 @@ export function createJobCoordinator({
         };
       }
       order = selectedLine.orderProfile;
+      const { itemCode, quantity } = parsedItemConfirmation.data;
+      if (selectedLine.extractedItemCode !== itemCode || selectedLine.quantity !== quantity) {
+        orderLineAsRead = {
+          ...(selectedLine.extractedItemCode ? { itemCode: selectedLine.extractedItemCode } : {}),
+          ...(Number.isSafeInteger(selectedLine.quantity) && selectedLine.quantity > 0 ? { quantity: selectedLine.quantity } : {}),
+        };
+      }
     }
     if ((purchaseOrderLines === undefined && extracted.result.needsClarification) ||
         extracted.result.missingFields?.length) {
@@ -752,6 +769,11 @@ export function createJobCoordinator({
     }
     completedStages.push("explainRisk");
 
+    const valueSources = manuallyEnteredConditions
+      ? jobConditionProvenance({
+        conditions, guardSources: guarded.conditionSources, weather: guarded.weatherObservation, claimed: conditionProvenance,
+      })
+      : undefined;
     const generated = await execute("generateJobSheet", async () => {
       const built = buildDraftJobSheet({
         jobId: jobId ?? randomUUID(),
@@ -763,11 +785,13 @@ export function createJobCoordinator({
             ...(extracted.result.purchaseOrderDocument?.poNumber ? { sourcePoNumber: extracted.result.purchaseOrderDocument.poNumber } : {}),
             purchaseOrderLineIndex: selectedLineIndex,
             purchaseOrderSourcePage,
+            ...(orderLineAsRead ? { orderLineAsRead } : {}),
           },
         conditions,
         conditionsProvenance,
         conditionSource: conditionsOutput.conditionSource,
         supervisorConfirmed: conditionsOutput.supervisorConfirmed,
+        conditionProvenance: valueSources,
         optimization: optimizationData,
         evidence: evidence ?? [],
         explanation: `${guarded.confidence === "reduced"
@@ -776,7 +800,7 @@ export function createJobCoordinator({
           ? "Savings are model-predicted estimates, not observed production outcomes."
           : "Savings are optimizer-reported estimates, not verified production outcomes."} ${
           optimizationData.note === undefined ? "" : `${optimizationData.note} `
-        }${explanation.result.explanation.trim()}`,
+        }${explanationAuthor(explanation.result.source)}${explanation.result.explanation.trim()}`,
       });
       return built.ok
         ? { ok: true, jobSheet: built.jobSheet }

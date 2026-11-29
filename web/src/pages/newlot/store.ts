@@ -25,8 +25,8 @@ export type ConditionValues = Record<ConditionKey, string>;
 
 /** Where a condition value on the form came from. Only the server's own responses set "weather" or "dataset". */
 export type FieldSource =
-  | { kind: "weather"; observedAt: string; location?: string }
-  | { kind: "dataset"; simulated: boolean; recordedAt: string }
+  | { kind: "weather"; observedAt: string; observationId?: string; location?: string }
+  | { kind: "dataset"; simulated: boolean; recordedAt: string; readingId?: string }
   | { kind: "operator" };
 
 export type OrderContext = { orderId: string; paperType: string; paperSupplier: string };

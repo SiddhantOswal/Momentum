@@ -102,14 +102,14 @@ export async function readOrder(): Promise<Outcome<Extraction>> {
 export async function loadWeather(overwrite = false): Promise<Outcome<Weather>> {
   const result = await call<Weather>("/conditions/weather");
   if (!result.ok) return result;
-  const { ambientRhPct, ambientTempC, observedAt, location } = result.data;
+  const { ambientRhPct, ambientTempC, observedAt, observationId, location } = result.data;
   updateLot((lot) => {
     const conditions = { ...lot.conditions };
     const sources = { ...lot.sources };
     for (const [key, value] of [["ambientRhPct", ambientRhPct], ["ambientTempC", ambientTempC]] as const) {
       if (!overwrite && lot.conditions[key] !== "" && lot.sources[key]?.kind !== "weather") continue;
       conditions[key] = String(value);
-      sources[key] = { kind: "weather", observedAt, location };
+      sources[key] = { kind: "weather", observedAt, observationId, location };
     }
     return { conditions, sources };
   });
@@ -121,12 +121,23 @@ export async function loadPlantReading(shift: string): Promise<Outcome<PlantRead
   const result = await call<PlantReading>(`/conditions/current?shift=${shift === "NIGHT" ? "NIGHT" : "DAY"}`);
   if (!result.ok) return result;
   const { data, sensorSource, provenance } = result.data;
-  const source = { kind: "dataset" as const, simulated: sensorSource === "simulated", recordedAt: provenance?.timestamp ?? data.runDate };
+  const source = {
+    kind: "dataset" as const, simulated: sensorSource === "simulated", recordedAt: provenance?.timestamp ?? data.runDate, readingId: provenance?.readingId,
+  };
   updateLot((lot) => ({
     conditions: { ...lot.conditions, ambientRhPct: String(data.ambientRhPct), ambientTempC: String(data.ambientTempC), paperMoisturePct: String(data.paperMoisturePct) },
     sources: { ...lot.sources, ambientRhPct: source, ambientTempC: source, paperMoisturePct: source },
   }));
   return result;
+}
+
+/** The readings the form's values were filled from. The server checks each before recording it as the source. */
+function sourceClaims(lot: LotState) {
+  return Object.entries(lot.sources).flatMap(([field, source]): [string, string][] => {
+    if (source.kind === "weather" && source.observationId) return [[`${field}ObservationId`, source.observationId]];
+    if (source.kind === "dataset" && source.readingId) return [[`${field}ReadingId`, source.readingId]];
+    return [];
+  });
 }
 
 function planBody(lot: LotState, file: File) {
@@ -143,6 +154,7 @@ function planBody(lot: LotState, file: File) {
   body.append("confirmedSourceLine", "true");
   for (const [field, value] of Object.entries(lot.conditions)) body.append(field, value.trim());
   body.append("conditionsConfirmed", "true");
+  for (const [field, id] of sourceClaims(lot)) body.append(field, id);
   for (const lever of LEVERS) body.append(lever.key, lot.levers[lever.key].trim());
   return body;
 }
@@ -158,7 +170,7 @@ export async function planLot(): Promise<Outcome<PlanResult>> {
   if (!lot.extraction || lot.lineIndex === undefined) return { ok: false, message: "Read and confirm the order first." };
   const file = await orderFileFor(lot);
   if (!file) return { ok: false, message: "Choose the order file again on the Order step. Uploaded files are not kept after a reload." };
-  const fingerprint = JSON.stringify([lot.file, lot.context, lot.extraction.reviewFingerprint, lot.lineIndex, lot.itemCode, lot.quantity, lot.conditions, lot.levers, lot.lotId]);
+  const fingerprint = JSON.stringify([lot.file, lot.context, lot.extraction.reviewFingerprint, lot.lineIndex, lot.itemCode, lot.quantity, lot.conditions, lot.levers, lot.lotId, sourceClaims(lot)]);
   const key = lot.idempotency?.fingerprint === fingerprint ? lot.idempotency.key : crypto.randomUUID();
   updateLot({ idempotency: { fingerprint, key } });
   const result = await call<PlanResult>("/jobs", { method: "POST", body: planBody(lot, file), headers: { "Idempotency-Key": key } });

@@ -37,7 +37,6 @@ import { createFirestoreArcTaskRunStore } from "./src/google-cloud/firestore-arc
 import { streamSSE } from "hono/streaming";
 import { createLiveStore } from "./src/google-cloud/live-store.js";
 import { canApprove, initializeUserSessionAuth, isSessionPrincipal, SESSION_COOKIE } from "./src/user-session-auth.js";
-import { createWeatherProviderFromEnv } from "./src/google-cloud/weather-service.js";
 import { configureDurableTraces, traceRegistry } from "./src/trace-registry.js";
 import { createFirestoreTraceStore } from "./src/google-cloud/firestore-trace-store.js";
 import { fxRatesService } from "./src/fx-rates.js";
@@ -338,7 +337,7 @@ const commandDeps = Object.freeze({
   newCorrelationId: randomUUID,
   now: Date.now,
   log: (line) => console.info(line),
-  weatherProvider: createWeatherProviderFromEnv(process.env),
+  weatherProvider: servicePorts.weatherProvider,
   weatherCache: createWeatherCache(),
   purchaseOrderPolicy: Object.freeze({
     // The shared plant upload adapter accepts approved samples until private storage and scanning are available.

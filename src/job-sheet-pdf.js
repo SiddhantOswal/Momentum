@@ -32,11 +32,18 @@ const bundledFontPaths = {
 
 const leverUnits = {
   sfSpeedMpm: "m/min",
-  rollTempC: "C",
-  gumViscositySec: "sec",
-  dryingHours: "hours",
-  printSpeedSpm: "spm",
+  rollTempC: "°C",
+  gumViscositySec: "s",
+  dryingHours: "h",
+  printSpeedSpm: "sheets/min",
 };
+
+// Plain forms for the symbols a written explanation is likely to use, for when no font draws them.
+const PLAIN_FORMS = Object.freeze({
+  "\u2010": "-", "\u2011": "-", "\u2190": "<-", "\u2192": "->", "\u2194": "<->", "\u20b9": "INR ", "\u2212": "-",
+  "\u2248": "~", "\u2264": "<=", "\u2265": ">=",
+});
+const UNPRINTABLE_NOTE = "A question mark stands for a character this card could not print.";
 
 const winAnsiCodePoints = new Set([
   0x2013, 0x2014, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2026, 0x20ac, 0x2122,
@@ -108,7 +115,32 @@ const USE_CLASS_TEXT = {
   abstain: "not shown and not used",
 };
 
-function collectText(jobSheet, explanationHeading) {
+const minuteOf = (instant) => `${new Date(instant).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+
+const CONDITION_NAMES = { ambientRhPct: "Humidity", ambientTempC: "Temperature", paperMoisturePct: "Paper moisture" };
+
+function conditionSourceLines(conditions) {
+  if (!conditions.conditionProvenance) {
+    return [["line", conditions.conditionSource === "simulated-sensor"
+      ? "Conditions source: simulated sensor reading" : "Source of each condition value: not recorded"]];
+  }
+  return [
+    ...conditions.conditionProvenance.map(({ field, label, provenance, observedAt }) => [
+      "line", `${CONDITION_NAMES[field]} source: ${label}${provenance === "synthetic_example" ? ", not measured" : ""}` +
+        `${observedAt ? ` (observed ${minuteOf(observedAt)})` : ""}`,
+    ]),
+    ["line", `Conditions confirmed before planning: ${conditions.supervisorConfirmed === true ? "yes" : "no"}`],
+  ];
+}
+
+function changedLineNote({ orderLineAsRead: read, purchaseOrderLineIndex }) {
+  if (!read) return [];
+  const line = purchaseOrderLineIndex === undefined ? "The order line" : `Order line ${purchaseOrderLineIndex + 1}`;
+  return [["line", `The confirmed item or quantity differs from the order line as read. ${line} was read as item ` +
+    `${read.itemCode ?? "not read"}, quantity ${read.quantity === undefined ? "not read" : `${read.quantity.toLocaleString("en-US")} boxes`}.`]];
+}
+
+function collectText(jobSheet, explanationHeading, approvedAt) {
   const targetUse = jobSheet.recommended.risk.targetUse;
   const counted = countedDefects(targetUse);
   // Totals and savings name their targets only when some target is left out of them.
@@ -117,6 +149,7 @@ function collectText(jobSheet, explanationHeading) {
     ["title", "Production Job Sheet"],
     ["line", `Job ID: ${jobSheet.jobId}`],
     ["line", `Status: ${jobSheet.status}`],
+    ...(jobSheet.status === "APPROVED" && approvedAt ? [["line", `Approval recorded: ${minuteOf(approvedAt)}`]] : []),
   ];
 
   if (jobSheet.plantId) {
@@ -133,6 +166,7 @@ function collectText(jobSheet, explanationHeading) {
     ...(jobSheet.order.purchaseOrderSourcePage === undefined
       ? []
       : [["line", `Source PO page (1-based): ${jobSheet.order.purchaseOrderSourcePage}`]]),
+    ...changedLineNote(jobSheet.order),
     ["line", `Customer ID: ${jobSheet.order.customerId}`],
     ...(sampleDefaultNote(jobSheet.order) ? [["line", sampleDefaultNote(jobSheet.order)]] : []),
     ["line", `Box style: ${jobSheet.order.boxStyle}; quantity: ${jobSheet.order.quantity.toLocaleString("en-US")} boxes`],
@@ -142,14 +176,12 @@ function collectText(jobSheet, explanationHeading) {
     ["line", `Printing: ${jobSheet.order.inkColors} colors, ${jobSheet.order.inkCoveragePct}% coverage; supplier ${jobSheet.order.paperSupplier}`],
     ["heading", "Production conditions"],
     ["line", `Run date: ${jobSheet.conditions.runDate}; shift: ${jobSheet.conditions.shift}`],
-    ["line", `Ambient humidity: ${jobSheet.conditions.ambientRhPct}% RH; temperature: ${jobSheet.conditions.ambientTempC} C; paper moisture: ${jobSheet.conditions.paperMoisturePct}%`],
-    ...(jobSheet.conditions.conditionSource
-      ? [["line", `Conditions source: ${jobSheet.conditions.conditionSource}; supervisor confirmed: ${jobSheet.conditions.supervisorConfirmed === true ? "yes" : "no"}`]]
-      : []),
+    ["line", `Ambient humidity: ${jobSheet.conditions.ambientRhPct}% RH; temperature: ${jobSheet.conditions.ambientTempC} °C; paper moisture: ${jobSheet.conditions.paperMoisturePct}%`],
+    ...conditionSourceLines(jobSheet.conditions),
     ...(jobSheet.conditions.provenance
       ? [["line", `Simulated reading age: ${Math.floor(jobSheet.conditions.provenance.ageSeconds / 3600)} h${jobSheet.conditions.provenance.freshness === "stale" ? " — STALE (over 24 hours)" : ""}`]]
       : []),
-    ["heading", "Manufacturing stages — approved prototype order"],
+    ["heading", "Manufacturing stages"],
     ...manufacturingStages(jobSheet.recommended.levers),
     ["heading", "Baseline production settings"],
   );
@@ -196,7 +228,7 @@ function collectText(jobSheet, explanationHeading) {
   }
 
   if (jobSheet.evidence?.length) {
-    lines.push(["heading", "Historical evidence supplied"]);
+    lines.push(["heading", "Similar lots from modeled history, not measured production"]);
     for (const run of jobSheet.evidence) {
       lines.push(["line", `Lot ${run.lotId}; order ${run.orderId}; ${run.runDate}; primary defect ${run.primaryDefect}`]);
     }
@@ -209,10 +241,10 @@ function collectText(jobSheet, explanationHeading) {
 function manufacturingStages(levers) {
   return [
     ["line", `1. Printing (flexo, top liner): print speed ${levers.printSpeedSpm} sheets/min`],
-    ["line", `2. Single facer: ${levers.sfSpeedMpm} m/min; roll ${levers.rollTempC} C; gum ${levers.gumApplication}; viscosity ${levers.gumViscositySec} sec`],
+    ["line", `2. Single facer: ${levers.sfSpeedMpm} m/min; roll ${levers.rollTempC} °C; gum ${levers.gumApplication}; viscosity ${levers.gumViscositySec} s`],
     ["line", "3. Sheet cutting"],
     ["line", `4. Pasting: gum ${levers.gumApplication}; pasting pressure ${levers.pastingPressure}`],
-    ["line", `5. Drying / conditioning: ${levers.dryingHours} hours`],
+    ["line", `5. Drying / conditioning: ${levers.dryingHours} h`],
     ["line", "6. Cutting and creasing"],
     ["line", "7. Slotting"],
     ["line", "8. Stitching / gluing"],
@@ -222,9 +254,9 @@ function manufacturingStages(levers) {
 
 function appendLevers(lines, levers) {
   lines.push(
-    ["line", `Single facer speed: ${levers.sfSpeedMpm} m/min; roll temperature: ${levers.rollTempC} C`],
-    ["line", `Gum: ${levers.gumApplication}; viscosity: ${levers.gumViscositySec} sec; pasting pressure: ${levers.pastingPressure}`],
-    ["line", `Drying: ${levers.dryingHours} hours; print speed: ${levers.printSpeedSpm} spm`],
+    ["line", `Single facer speed: ${levers.sfSpeedMpm} m/min; roll temperature: ${levers.rollTempC} °C`],
+    ["line", `Gum: ${levers.gumApplication}; viscosity: ${levers.gumViscositySec} s; pasting pressure: ${levers.pastingPressure}`],
+    ["line", `Drying: ${levers.dryingHours} h; print speed: ${levers.printSpeedSpm} sheets/min`],
   );
 }
 
@@ -246,10 +278,36 @@ function formatLeverChangeValue(lever, value) {
   return unit && typeof value === "number" ? `${formattedValue} ${unit}` : formattedValue;
 }
 
+// A character no font draws, in its plain or compatibility form (a narrow space becomes a space).
+function plainForm(character, locale) {
+  if (Object.hasOwn(PLAIN_FORMS, character)) return PLAIN_FORMS[character];
+  // The compatibility form of a raised or circled number reads as a different number.
+  if (/\p{No}/u.test(character)) return undefined;
+  const compatible = character.normalize("NFKC");
+  return [...compatible].every((part) => scriptForCharacter(part, locale) === "Helvetica") ? compatible : undefined;
+}
+
 function textRuns(text, locale, configuredFonts) {
   const runs = [];
-  for (const character of text) {
-    const script = scriptForCharacter(character, locale);
+  let unprintable = false;
+  for (let character of text) {
+    let script = scriptForCharacter(character, locale);
+    // One stray symbol must not stop a card from being issued.
+    if (script === "unicode" && !configuredFonts.unicode) {
+      const plain = plainForm(character, locale);
+      unprintable ||= plain === undefined;
+      character = plain ?? "?";
+      script = "Helvetica";
+    }
+    // Shared ideographs on a card in another language use the bundled Chinese font, which has none beyond U+1FFFF.
+    if (script === "cjk" && !configuredFonts.cjk) {
+      if (character.codePointAt(0) < 0x20000) script = "chinese";
+      else {
+        unprintable = true;
+        character = "?";
+        script = "Helvetica";
+      }
+    }
     let fontName = "Helvetica";
     if (script !== "Helvetica") {
       const fontPath = configuredFonts[script];
@@ -270,7 +328,7 @@ function textRuns(text, locale, configuredFonts) {
       runs.push({ fontName, text: character, fontPath: script === "Helvetica" ? undefined : configuredFonts[script] });
     }
   }
-  return runs;
+  return { runs, unprintable };
 }
 
 export async function renderJobSheetPdf(input, {
@@ -278,6 +336,7 @@ export async function renderJobSheetPdf(input, {
   fontPaths = {},
   localSyntheticDemo = false,
   explanationSource,
+  approvedAt,
 } = {}) {
   const jobSheet = JobSheetSchema.parse(input);
   // Without a recorded source the text is not claimed as Gemini output.
@@ -293,13 +352,11 @@ export async function renderJobSheetPdf(input, {
     cjk: fontPaths.cjk ?? process.env[scriptFontEnvironment.cjk],
     unicode: fontPaths.unicode ?? process.env[scriptFontEnvironment.unicode],
   };
-  const lines = collectText(jobSheet, explanationHeading);
+  const lines = collectText(jobSheet, explanationHeading, approvedAt);
   if (localSyntheticDemo) lines.splice(1, 0, ["line", "LOCAL MOCK BACKUP - mock outputs and simulated approval; not cloud persisted."]);
-  const resolvedTextRuns = lines.map(([kind, text]) => ({
-    kind,
-    text,
-    runs: textRuns(text, locale, configuredFonts),
-  }));
+  const resolve = ([kind, text]) => ({ kind, text, ...textRuns(text, locale, configuredFonts) });
+  const resolvedTextRuns = lines.map(resolve);
+  if (resolvedTextRuns.some(({ unprintable }) => unprintable)) resolvedTextRuns.push(resolve(["line", UNPRINTABLE_NOTE]));
   const fontsToRegister = new Map();
   for (const { runs } of resolvedTextRuns) {
     for (const run of runs) {
@@ -319,9 +376,9 @@ export async function renderJobSheetPdf(input, {
     },
   });
   const chunks = [];
-  const result = new Promise((resolve, reject) => {
+  const result = new Promise((done, reject) => {
     doc.on("data", (chunk) => chunks.push(chunk));
-    doc.on("end", () => resolve(Buffer.concat(chunks)));
+    doc.on("end", () => done(Buffer.concat(chunks)));
     doc.on("error", reject);
   });
   for (const [fontName, fontPath] of fontsToRegister) {

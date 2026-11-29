@@ -99,6 +99,8 @@ export function createJobSheetRepository({ bigquery, writer, projectId = "prepag
   const columns = approvalAuditEnabled ? [...JOB_SHEET_COLUMNS, "approval_audit_json"] : JOB_SHEET_COLUMNS;
   const columnList = columns.join(", ");
   return Object.freeze({
+    decisionInstant: () => now().toISOString(),
+
     async createDraft({ jobSheet, plantId, savingsCost, currency = "INR", signal } = {}) {
       if (typeof jobSheet?.order?.orderId !== "string" || !jobSheet.order.orderId.startsWith("TEST-")) {
         throw new BigQueryReadError("TEST_RECORD_REQUIRED", "JobSheet writes are restricted to TEST- orders.");
@@ -141,7 +143,7 @@ export function createJobSheetRepository({ bigquery, writer, projectId = "prepag
       return stored;
     },
 
-    async approve({ jobId, cardUri, signal, supervisorPrincipal, correlationId } = {}) {
+    async approve({ jobId, cardUri, approvedAt: decidedAt, signal, supervisorPrincipal, correlationId } = {}) {
       if (isDemoPrincipal(supervisorPrincipal) && !approvalAuditEnabled) return { ok: false, error: { code: "APPROVAL_AUDIT_REQUIRED", message: "Demo approval requires durable actor auditing." } };
       if (approvalAuditEnabled && (!canAccessApprovalJob(supervisorPrincipal, jobId) ||
           !/^[0-9a-f-]{36}$/i.test(correlationId ?? ""))) {
@@ -164,7 +166,7 @@ export function createJobSheetRepository({ bigquery, writer, projectId = "prepag
       if (current.status !== "DRAFT") {
         return { ok: false, error: { code: "CONFLICT", message: "Only a DRAFT job can be approved." } };
       }
-      const approvedAt = now().toISOString();
+      const approvedAt = decidedAt ?? now().toISOString();
       const audit = approvalAuditEnabled ? ApprovalAuditSchema.parse({
         jobId, actorUid: supervisorPrincipal.uid, ...approvalActorProvenance(supervisorPrincipal), action: "APPROVE", previousStatus: "DRAFT", newStatus: "APPROVED",
         decidedAt: approvedAt, correlationId, decisionId: randomUUID(), cardUri,

@@ -270,6 +270,60 @@ test('Approve stays disabled until the box is ticked, and nothing is sent before
   await expect(page.getByText('Approving saves the job card and its PDF. No machine setting changes.')).toBeVisible();
 });
 
+test('the plan names the readings the values were filled from, and drops the claim for an edited value', async ({ page }) => {
+  const calls = await mockBackend(page);
+  const weather = { kind: 'weather', observedAt: '2026-11-25T08:30:00Z', observationId: '11111111-2222-4333-8444-555555555555', location: 'Pune' };
+  await openStep(page, '#/new-lot/conditions', filled({
+    plan: undefined,
+    sources: { ambientRhPct: weather, ambientTempC: weather, paperMoisturePct: { kind: 'dataset', simulated: true, recordedAt: '2026-11-20T06:00:00Z', readingId: 'READ-1' } },
+  }));
+  await page.getByRole('textbox', { name: 'Humidity' }).fill('58');
+  await page.getByRole('button', { name: /^Plan/ }).click();
+  await expect.poll(() => calls.some((call) => call.key === 'POST /jobs')).toBe(true);
+  const body = calls.find((call) => call.key === 'POST /jobs').body;
+  expect(body).toContain('name="ambientTempCObservationId"\r\n\r\n11111111-2222-4333-8444-555555555555');
+  expect(body).toContain('name="paperMoisturePctReadingId"\r\n\r\nREAD-1');
+  expect(body).not.toContain('ambientRhPctObservationId');
+});
+
+test('values filled by the weather and plant reading buttons are planned with their reading IDs', async ({ page }) => {
+  const observationId = '11111111-2222-4333-8444-555555555555';
+  const weather = { ok: true, source: 'google-maps-weather', ambientRhPct: 61, ambientTempC: 27.5, observedAt: '2026-11-25T08:30:00Z', observationId, location: 'Pune' };
+  const reading = { ok: true, agent: 'getConditions', source: 'simulated-sensor', isRealModelPrediction: false, data: CONDITIONS, sensorSource: 'simulated', provenance: { readingId: 'READ-1', timestamp: '2026-11-20T06:00:00Z', freshness: 'stale' } };
+  const calls = await mockBackend(page, { 'GET /conditions/weather': json(200, weather), 'GET /conditions/current': json(200, reading) });
+  const planned = async (count) => {
+    await page.getByRole('button', { name: 'Plan this lot' }).click();
+    await expect.poll(() => calls.filter((call) => call.key === 'POST /jobs').length).toBe(count);
+    return calls.filter((call) => call.key === 'POST /jobs').at(-1).body;
+  };
+  await openStep(page, '#/new-lot/conditions', filled({ plan: undefined, sources: {} }));
+  await page.getByRole('button', { name: 'Use weather record' }).click();
+  await expect(page.getByRole('button', { name: 'Use weather record' })).toBeEnabled();
+  expect(await planned(1)).toContain(`name="ambientRhPctObservationId"\r\n\r\n${observationId}`);
+  await page.goto('/app/#/new-lot/conditions');
+  await page.getByRole('button', { name: 'Use last plant reading' }).click();
+  await expect(page.getByRole('button', { name: 'Use last plant reading' })).toBeEnabled();
+  const body = await planned(2);
+  expect(body).toContain('name="paperMoisturePctReadingId"\r\n\r\nREAD-1');
+  expect(body).not.toContain('ObservationId');
+});
+
+test('a card stored without sources says they were not recorded', async ({ page }) => {
+  await mockBackend(page);
+  await openStep(page, '#/new-lot/approve', filled());
+  await expect(page.locator('main')).toContainText('Humidity 61% (source not recorded), temperature 27.5 °C (source not recorded), moisture 8.1% (source not recorded).');
+});
+
+test('the card words each condition from the source stored on the job', async ({ page }) => {
+  const entry = (field, label) => ({ field, label, provenance: 'operator_entry' });
+  const sheet = { ...SHEET, conditions: { ...SHEET.conditions, conditionProvenance: [
+    entry('ambientRhPct', 'Public weather record, not a plant sensor'), entry('ambientTempC', 'Confirmed by operator'), entry('paperMoisturePct', 'Example value'),
+  ] } };
+  await mockBackend(page, { 'GET /jobs/:job': json(200, { ok: true, jobSheet: sheet, revision: READ_BACK_REVISION }) });
+  await openStep(page, '#/new-lot/approve', filled({ plan: { ...PLAN, jobSheet: sheet } }));
+  await expect(page.locator('main')).toContainText('Humidity 61% (public weather record, not a plant sensor), temperature 27.5 °C (confirmed by operator), moisture 8.1% (example value).');
+});
+
 test('the explanation says Gemini did not write it when the response says so', async ({ page }) => {
   await mockBackend(page, { 'POST /risk/explanation': json(200, { ok: true, source: 'bigquery-ml-attribution-summary', explanation: 'Roll temperature has the largest attribution. Gum application is next. Drying time is third.', rows: [] }) });
   await openStep(page, '#/new-lot/settings', filled());

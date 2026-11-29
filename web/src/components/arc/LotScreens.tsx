@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { namesExplanationAuthor, sourceWords } from "../../lib/conditions";
 import { formatMoney, formatNumber } from "../../lib/api";
 import {
   approveJobCard, arcWords, getJobRecord, getLotRecord, getOrderReview, jobCardPdfPath,
@@ -62,8 +63,6 @@ function tradeOffLine(job: StoredJob): string | null {
   if (!rises.length) return null;
   return job.recommended.risk.scrapCost < job.baseline.risk.scrapCost ? `${rises.join(" ")} Total cost still falls.` : rises.join(" ");
 }
-
-const SOURCE_WORDS: Record<string, string> = { "manual-entry": "entered by the operator", "simulated-sensor": "from the simulated sensor" };
 
 // After APPROVAL_IN_PROGRESS the card reads the job once more after this wait.
 const APPROVAL_RECHECK_MS = 3000;
@@ -425,7 +424,9 @@ function Compare({ job, onNext }: { job: StoredJob; onNext: () => void }) {
       )}
       <section className="cd">
         <div className="ct2"><h3 className="t" style={{ fontSize: 15 }}>Why these settings</h3></div>
-        <NotConnectedNote>The draft stores an explanation but not who wrote it, so Arc does not show it until the record says whether Gemini wrote it.</NotConnectedNote>
+        {namesExplanationAuthor(job.explanation)
+          ? <p className="lb" style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{job.explanation}</p>
+          : <NotConnectedNote>This draft was stored without saying who wrote its explanation, so Arc does not show it.</NotConnectedNote>}
       </section>
       <div className="row">
         <Button arrow onClick={onNext}>Prepare job-card draft</Button>
@@ -446,7 +447,7 @@ function Approve({ job, revision, onApproved, onReplaced, onRevise, onKeep }: {
   const inFlight = useRef(false);
   const fingerprint = revision?.fingerprint ?? null;
   const tradeOff = tradeOffLine(job);
-  const { ambientRhPct, paperMoisturePct, conditionSource } = job.conditions;
+  const { ambientRhPct, paperMoisturePct } = job.conditions;
 
   // Another request holds the approval lease. The card is read once more after a short wait, and
   // shows what the stored record says; it never claims a result it has not read.
@@ -486,7 +487,7 @@ function Approve({ job, revision, onApproved, onReplaced, onRevise, onKeep }: {
         <div className="kvr2"><span>Changes</span><ChangeList job={job} /></div>
         {tradeOff && <div className="kvr2"><span>Trade-off</span><div>{tradeOff}</div></div>}
         <div className="kvr2"><span>Limits</span><div>Crack is low confidence. Delamination and Print gains are within noise.</div></div>
-        <div className="kvr2"><span>Data</span><div>Humidity {formatNumber(ambientRhPct, 1)}% and paper moisture {formatNumber(paperMoisturePct, 1)}%, {SOURCE_WORDS[conditionSource ?? ""] ?? "source not recorded"}.</div></div>
+        <div className="kvr2"><span>Data</span><div>Humidity {formatNumber(ambientRhPct, 1)}% ({sourceWords(job.conditions, "ambientRhPct")}) and paper moisture {formatNumber(paperMoisturePct, 1)}% ({sourceWords(job.conditions, "paperMoisturePct")}).</div></div>
       </section>
       <ReviewCheck checked={reviewed} disabled={Boolean(state.pending) || !fingerprint} onChange={setReviewed}>I reviewed the settings and limits on this card.</ReviewCheck>
       {!fingerprint && <Problem words={arcWords("REVISION_NOT_REGISTERED")} />}

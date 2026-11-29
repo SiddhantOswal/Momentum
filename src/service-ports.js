@@ -34,6 +34,8 @@ import { budgetCapStore, createFirestoreBudgetStore } from "./google-cloud/fires
 import { readGeminiBudgetConfig } from "./gemini-budget-config.js";
 import { createFirestoreLotStore } from "./google-cloud/firestore-lot-store.js";
 import { createFirestorePoReviewStore } from "./google-cloud/firestore-po-review-store.js";
+import { createFirestoreWeatherStore } from "./google-cloud/firestore-weather-store.js";
+import { recordWeatherObservations } from "./weather-observations.js";
 import { createFirestoreIdempotencyStore } from "./google-cloud/firestore-idempotency-store.js";
 import { createDefectDiagnosisService } from "./google-cloud/defect-diagnosis-service.js";
 import { mergeDraftWriteArgs } from "./job-draft-persistence.js";
@@ -140,6 +142,8 @@ export function createServicePorts(adapters = {}) {
     lotRevisions: adapters.lotRevisions ?? Object.freeze({ enabled: false, enforceGuard: false, store: undefined }),
     // What the Arc turn runner needs to meter and send its router call. Empty unless live calls are permitted.
     arcGemini: adapters.arcGemini ?? Object.freeze({}),
+    weatherProvider: adapters.weatherProvider,
+    weatherObservations: adapters.weatherObservations,
     extractOrder: adapters.extractOrder ?? unavailable("extractOrder"),
     extractOrderForReview: adapters.extractOrderForReview ?? unavailable("extractOrderForReview"),
     confirmPurchaseOrderReview: adapters.confirmPurchaseOrderReview ?? unavailable("confirmPurchaseOrderReview"),
@@ -491,7 +495,9 @@ export function createConfiguredServicePorts({
   tokenProvider,
 } = {}) {
   if (env.USTAAD_ENABLE_DEMO_MODE === "true" && !env.K_SERVICE && env.USTAAD_AUTHORIZATION_MODE !== "HACKATHON_DEMO") {
-    return createSyntheticDemoServicePorts();
+    return Object.freeze({
+      ...createSyntheticDemoServicePorts(), weatherProvider: recordWeatherObservations(createWeatherProviderFromEnv(env, { fetchImpl })),
+    });
   }
   const liveModelCallsOptedIn = modelConfig.modelCallsEnabled === true &&
     env.USTAAD_ENABLE_LIVE_MODEL_CALLS === "true";
@@ -510,10 +516,11 @@ export function createConfiguredServicePorts({
     fetchImpl,
     tokenProvider,
   });
-  // The weather fallback is enabled only when WEATHER_API_KEY is set.
-  const conditionGuard = createConditionGuard({
-    weatherProvider: createWeatherProviderFromEnv(env, { fetchImpl }),
-  });
+  // The weather fallback is enabled only when WEATHER_API_KEY is set. Readings are stored where lot records are.
+  const weatherObservations = env.USTAAD_ENABLE_LOT_REVISIONS === "true" && projectId
+    ? createFirestoreWeatherStore({ projectId, fetchImpl, tokenProvider }) : undefined;
+  const weatherProvider = recordWeatherObservations(createWeatherProviderFromEnv(env, { fetchImpl }), { store: weatherObservations });
+  const conditionGuard = createConditionGuard({ weatherProvider });
   const adapters = {
     geminiUsage: Object.freeze({
       sharedCounterConfigured,
@@ -526,6 +533,8 @@ export function createConfiguredServicePorts({
       ...(geminiUsage.store?.admitPlan ? { admitPlan: geminiUsage.store.admitPlan } : {}),
     }),
     conditionGuard,
+    weatherProvider,
+    weatherObservations,
     // The router and the answer writer share this client. Each role takes its model and region from
     // config/arc-models.json, not from GEMINI_MODEL or VERTEX_LOCATION. The runner wraps it in the
     // budget store, so it is handed over unwrapped.

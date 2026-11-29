@@ -346,7 +346,7 @@ function decodeOptimizationResult(result, { plannedLevers, targetUse } = {}) {
     },
     modelPredicted: true,
     note: bestRaw.total_cost === baselineRaw.total_cost
-      ? "Your plan is already the best option we found"
+      ? "Your plan is already the best option we found."
       : "Predicted savings compare this recommendation with the supervisor's plan. The slower-production allowance is a linear heuristic, not a measured cost.",
   };
 }
