@@ -44,7 +44,11 @@ The share must cover that public overrun and the 80 reserved attempts: (40 + 80)
 - Presenter sessions in the window can pass the 800 INR cap by up to 2 x 6 = 12 calls each.
 - The cost counter is one total. Presenter spend before the public part is used up also reduces what the public has left.
 - Like the 80 attempts, the share is held on every IST day while `reserve` is configured. On 3 and 5 December the public part is 520 INR, 80 below today's cap, and nobody can spend the share.
-- Spend ceiling over the three days: 3 x 800 = 2,400 INR, against 1,800 INR at 600, before the overrun above. Both are caps, not forecasts.
+- Spend ceiling over the three days: 3 x 800 = 2,400 INR, against 1,800 INR at 600, before the overrun above and the unrecorded calls below. Both are caps, not forecasts.
+
+## Spend the rupee counter does not see
+
+A call that times out reports no usage, so it adds nothing to the rupee counter, whatever Vertex bills for it. The attempt still counts against the attempt limits. A response whose cost cannot be written is only logged (`gemini_budget_cost_unrecorded`). The rupee cap is therefore not a spend ceiling: a billing budget alert on project `prepagent-hack` is required before this change is applied. Amount and recipients: owner decision. Alert: NOT CONFIGURED by this record; whether one exists is UNVERIFIED.
 
 ## Presenter behaviour
 
