@@ -22,6 +22,8 @@ export const REPLACED_MESSAGE = "An input changed after this draft was prepared,
 export const lineCode = (line: ExtractedLine) => line.resolvedItemCode ?? line.extractedItemCode ?? "";
 
 export function chooseLine(line: ExtractedLine) {
+  // Pressing the selected line again keeps the work done on it.
+  if (getLot().lineIndex === line.lineIndex) return;
   updateLot({ ...PLAN_RESULTS, lineIndex: line.lineIndex, itemCode: lineCode(line), quantity: line.quantity === undefined ? "" : String(line.quantity) });
 }
 
@@ -89,7 +91,24 @@ function contextFields(lot: LotState) {
 }
 
 /** POST /orders/extract: Gemini reads the order once and the server matches each line to the catalog. */
-export async function readOrder(): Promise<Outcome<Extraction>> {
+export function readOrder(): Promise<Outcome<Extraction>> {
+  return once(`read ${orderKey(getLot())}`, readChosenOrder);
+}
+
+const running = new Map<string, Promise<unknown>>();
+
+/** A page left and reopened while a paid request runs waits for that request instead of sending another. */
+function once<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const current = running.get(key) as Promise<T> | undefined;
+  if (current) return current;
+  const next = work().finally(() => running.delete(key));
+  running.set(key, next);
+  return next;
+}
+
+const orderKey = (lot: LotState) => JSON.stringify([lot.file, lot.context]);
+
+async function readChosenOrder(): Promise<Outcome<Extraction>> {
   const lot = getLot();
   const file = await orderFileFor(lot);
   if (!file) return { ok: false, message: "Choose the order file again. Uploaded files are not kept after a reload." };
@@ -97,6 +116,7 @@ export async function readOrder(): Promise<Outcome<Extraction>> {
   body.append("file", file);
   for (const [field, value] of contextFields(lot)) body.append(field, value.trim());
   const result = await call<Extraction>("/orders/extract", { method: "POST", body });
+  if (orderKey(getLot()) !== orderKey(lot)) return { ok: false, message: "The order changed while it was being read. Read it again." };
   if (!result.ok) return result;
   updateLot({ ...AFTER_ORDER, extraction: result.data });
   if (result.data.lines.length === 1) chooseLine(result.data.lines[0]);
@@ -170,7 +190,13 @@ function planBody(lot: LotState, file: File) {
  * The same inputs reuse the idempotency key, so a retry continues the same revision, until the
  * server reports that revision replaced (markStale drops the key).
  */
-export async function planLot(): Promise<Outcome<PlanResult>> {
+export function planLot(): Promise<Outcome<PlanResult>> {
+  return once(`plan ${planInputs(getLot())}`, planChosenLot);
+}
+
+const planInputs = (lot: LotState) => JSON.stringify([lot.file, lot.context, lot.extraction?.reviewFingerprint, lot.lineIndex, lot.itemCode, lot.quantity, lot.conditions, lot.levers, sourceClaims(lot)]);
+
+async function planChosenLot(): Promise<Outcome<PlanResult>> {
   const lot = getLot();
   if (!lot.extraction || lot.lineIndex === undefined) return { ok: false, message: "Read and confirm the order first." };
   const file = await orderFileFor(lot);
@@ -180,6 +206,8 @@ export async function planLot(): Promise<Outcome<PlanResult>> {
   updateLot({ idempotency: { fingerprint, key } });
   const result = await call<PlanResult>("/jobs", { method: "POST", body: planBody(lot, file), headers: { "Idempotency-Key": key } });
   const inputs = { conditions: { ...lot.conditions }, levers: { ...lot.levers } };
+  // A result for inputs that have since changed does not describe the lot on screen.
+  if (planInputs(getLot()) !== planInputs(lot)) return { ok: false, message: "The inputs changed while the lot was being planned. Plan it again." };
   if (result.ok) {
     const revision = result.data.revision;
     updateLot({
@@ -193,6 +221,10 @@ export async function planLot(): Promise<Outcome<PlanResult>> {
   const outputs = result.body as PlanOutputs | undefined;
   if (outputs?.blockedAt === "explainRisk" && outputs.prediction && outputs.optimization) {
     updateLot({ partial: { outputs, message: result.message }, plan: undefined, plannedInputs: inputs, explanation: undefined, stale: undefined, approved: undefined });
+  } else {
+    // A partial result from other inputs would otherwise be shown as this attempt's.
+    updateLot((current) => current.partial && JSON.stringify(current.plannedInputs) !== JSON.stringify(inputs)
+      ? { partial: undefined, plannedInputs: undefined } : {});
   }
   return result;
 }

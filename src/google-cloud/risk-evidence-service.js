@@ -368,7 +368,7 @@ function attributionSummary(rows, baseline, best, advisory = []) {
     const name = `${DEFECT_WORDS[defect] ?? defect.toLowerCase()}${advisory.includes(defect) ? ` (${ADVISORY_LABEL})` : ""}`;
     lines.push(`For ${name}, the model predicts ${first.predictedPct}% against a typical ${first.typicalPct}%, and its largest attributions are ${drivers}.`);
   }
-  lines.push("These attributions are model associations, not proof of cause and effect, and come from history modelled on the plant.");
+  lines.push("These attributions are model associations, not proof of cause and effect, and come from history modeled on the plant.");
   return lines.join(" ");
 }
 

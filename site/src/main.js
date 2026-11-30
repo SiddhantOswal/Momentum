@@ -53,6 +53,10 @@ $$('a[href^="#"]').forEach((a) => {
     const el = id === '#top' ? 0 : $(id);
     if (el === null) return;
     e.preventDefault();
+    if (el !== 0) {
+      if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+      el.focus({ preventScroll: true });
+    }
     if (lenis) lenis.scrollTo(el, { duration: 1.7, easing: (t) => 1 - Math.pow(1 - t, 4) });
     else if (el === 0) window.scrollTo(0, 0); else el.scrollIntoView();
   });
@@ -238,7 +242,8 @@ async function boot() {
   const crawl = reduced ? null : gsap.to(counter, { v: 90, duration: 1.5, ease: 'power2.out', onUpdate: paintLoader });
 
   await document.fonts.ready;
-  await Promise.all([document.fonts.load('900 80px Archivo'), document.fonts.load('400 40px Serif'), document.fonts.load('500 16px Inter')]);
+  // A font that fails to load must not leave the loader on screen.
+  await Promise.all([document.fonts.load('900 80px Archivo'), document.fonts.load('400 40px Serif'), document.fonts.load('500 16px Inter')]).catch(() => undefined);
 
   if (!NOGL) {
     try { ink = createInk($('#ink')); } catch (e) { console.warn('ink failed', e); }

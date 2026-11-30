@@ -405,7 +405,7 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
     const sheet = submissionResult.jobSheet;
     await liveStore.publish({
       lot: liveLot(sheet, "planned"),
-      event: { type: "lot.planned", lotId: sheet.jobId, text: `Lot ${sheet.order?.itemCode ?? sheet.jobId} planned · ${sheet.order?.quantity ?? "?"} units`, actor: liveActor(principal) },
+      event: { type: "lot.planned", lotId: sheet.jobId, text: `Lot ${sheet.order?.itemCode ?? sheet.jobId} planned · ${sheet.order?.quantity ?? "?"} boxes`, actor: liveActor(principal) },
     });
     // The draft can be replaced or approved between its becoming current and its listing.
     if (lot) await correctListing({ sheet, principal, lotRevisions, liveStore, signal });

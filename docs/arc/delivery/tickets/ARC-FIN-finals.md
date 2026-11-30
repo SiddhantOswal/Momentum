@@ -799,3 +799,15 @@ Measured 30 November 2026 from a developer machine against live Vertex AI, one c
 | Photo diagnosis, with upload | 20 | 6.3 s | 9.0 s | 13.6 s | 6 s / 10 s |
 
 Router p95 and photo p50 are over their targets. Each role now has a time limit (ARC-FIN-GEM-03). No code change here. NOT MEASURED: first visible event, explanation, answer writer, `plan_lot`, a typed data question end to end; they need a deployment.
+
+### ARC-FIN-QA12 Checks not run before (P1 to P3)
+
+30 November 2026, at `5716aa6`: an independent tester reproduced 28 findings, found 24 gone and left COLD-01, LOAD-01 and SLOW-01 NOT RUN (they need a deployment). The full table is kept with the audit records.
+
+Fixed: F09, F16, F20, F22, F23, F24, F26, F28, F30, F31, F37, F42, F43, SR-10, SR-11c, SR-16, B16, B18, C03, D01, D02, D03. B16 changes the approval checkbox to "I reviewed the settings on this card." because the card lists no limits to review there.
+
+Not changed: B02 (`/classic` is kept for the offline backup, owner decision); B03 (the approval line shows no demo wording, ARC-M6-21); C02 (needs the domain expert); C04, C05 (wording variants, no change); F40 (removing or rewiring Revise is a design change).
+
+Skipped by owner decision, 30 November: the landing stamp overlap, ARC-QA-04 leftovers and the two intermittent tests.
+
+After the fixes: `npm test` 1690 tests, 1688 pass, 2 skipped; evals 242 of 242; web and site builds ok; browser 337 passed. Of the fixes, F09, F20, F24, F26, F28, F30, F31, F37, F42, F43, SR-11c and SR-16 have no new test.

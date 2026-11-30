@@ -81,6 +81,8 @@ function ApproveView({ lot, plan, record, onApproved, onStale }: { lot: LotState
       onStale({ jobId, number, message: result.message });
       return;
     }
+    // The card may have changed or been approved elsewhere, so it is read again.
+    reload();
     setApproveError(result.message);
   };
 
@@ -138,7 +140,7 @@ function ApproveView({ lot, plan, record, onApproved, onStale }: { lot: LotState
                 </div>
                 <label className="ck" style={{ marginTop: 12, fontSize: 15 }}>
                   <input type="checkbox" checked={reviewed} disabled={!canApprove} onChange={(event) => setReviewed(event.target.checked)} />
-                  I reviewed the settings and limits on this card.
+                  I reviewed the settings on this card.
                 </label>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 14 }}>
                   <Button style={{ flex: 1 }} disabled={!reviewed || !canApprove || busy} onClick={approve} aria-describedby="nl-approve-note">

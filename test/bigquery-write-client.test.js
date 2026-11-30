@@ -92,3 +92,21 @@ test("BigQuery write client fails closed on rejected inserts and unfinished DML"
     jobId: "job-1", approvedAt: "2026-10-12T10:00:00.000Z", cardUri: "gs://bucket/card.pdf",
   }), (error) => error.code === "BIGQUERY_APPROVAL_PENDING");
 });
+
+test("a slow approval update is asked for again until it finishes", async () => {
+  const requests = [];
+  const client = createBigQueryWriteClient({
+    projectId,
+    tokenProvider: async () => "token",
+    fetchImpl: async (url, options) => {
+      requests.push([options.method, String(url)]);
+      return Response.json(requests.length < 3
+        ? { jobComplete: false, jobReference: { jobId: "query-1" } }
+        : { jobComplete: true, numDmlAffectedRows: "1" });
+    },
+  });
+  const updated = await client.approveDraft({ jobId: "job-1", approvedAt: "2026-10-12T10:00:00.000Z", cardUri: "gs://bucket/card.pdf" });
+  assert.deepEqual(updated, { affectedRows: 1 });
+  assert.deepEqual(requests.map(([method]) => method), ["POST", "GET", "GET"]);
+  assert.match(requests[1][1], /\/queries\/query-1\?location=/);
+});

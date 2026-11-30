@@ -124,7 +124,14 @@ function CardView({ job, currentJobId, onReport }: { job: JobRead; currentJobId?
       )}
       {!approved
         ? <p className="lb" style={{ marginTop: 16 }}>This card has not been approved. Do not run it.</p>
-        : (
+        : replaced || overtaken ? (
+          <>
+            <p className="lb" style={{ marginTop: 16, fontSize: 15 }}>A newer revision exists. Do not run this card.</p>
+            {currentJobId && currentJobId !== sheet.jobId && (
+              <a className="lk" href={`?job=${encodeURIComponent(currentJobId)}#/operator`}>Open the newest card</a>
+            )}
+          </>
+        ) : (
           <>
             <div className="op-next"><div className="th">Next check</div><p>{nextCheck}</p></div>
             <ul className="op-rows" aria-label="Settings">

@@ -113,7 +113,6 @@ export async function readTrace(runId: string, signal: AbortSignal): Promise<Res
  * `/app/?job=X#/operator` and `#/operator?job=X` work once the router accepts the second form.
  */
 export function pageParam(name: string): string | null {
-  const fromSearch = new URLSearchParams(location.search).get(name);
-  if (fromSearch) return fromSearch;
-  return hashParam(name);
+  // The hash names the page being shown, so its value wins over one left in the address search.
+  return hashParam(name) || new URLSearchParams(location.search).get(name) || null;
 }

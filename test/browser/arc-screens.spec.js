@@ -596,7 +596,7 @@ for (const theme of ['dark', 'light']) {
       await expect(panel.locator('.cl')).toContainText('Working on');
       await expect(panel.locator('.cl')).toContainText('PKBX0041, Rev 1');
 
-      const box = panel.getByRole('checkbox', { name: 'I reviewed the settings and limits on this card.' });
+      const box = panel.getByRole('checkbox', { name: 'I reviewed the settings on this card.' });
       const approve = panel.getByRole('button', { name: 'Approve job card' });
       await expect(box).not.toBeChecked();
       await expect(approve).toBeDisabled();
@@ -652,7 +652,7 @@ for (const theme of ['dark', 'light']) {
       const panel = await openArc(page, { theme });
       await type(panel, 'Plan the lot');
       await panel.getByRole('button', { name: 'Prepare job-card draft' }).click();
-      await panel.getByRole('checkbox', { name: 'I reviewed the settings and limits on this card.' }).check();
+      await panel.getByRole('checkbox', { name: 'I reviewed the settings on this card.' }).check();
       await panel.getByRole('button', { name: 'Approve job card' }).click();
       await expect(panel.getByRole('button', { name: 'Approve Rev 1' })).toBeDisabled();
       expect(approvals).toHaveLength(1);
@@ -907,7 +907,7 @@ async function toApproveCard(page) {
   const panel = await openArc(page);
   await type(panel, 'Plan the lot');
   await panel.getByRole('button', { name: 'Prepare job-card draft' }).click();
-  await panel.getByRole('checkbox', { name: 'I reviewed the settings and limits on this card.' }).check();
+  await panel.getByRole('checkbox', { name: 'I reviewed the settings on this card.' }).check();
   return panel;
 }
 
@@ -982,7 +982,7 @@ test('the keyboard path from Prepare to Approve keeps focus in the panel', async
 
   // From the heading, Tab reaches the tick box first, then Approve.
   await page.keyboard.press('Tab');
-  await expect(panel.getByRole('checkbox', { name: 'I reviewed the settings and limits on this card.' })).toBeFocused();
+  await expect(panel.getByRole('checkbox', { name: 'I reviewed the settings on this card.' })).toBeFocused();
   await page.keyboard.press('Space');
   await page.keyboard.press('Tab');
   await expect(panel.getByRole('button', { name: 'Approve job card' })).toBeFocused();
@@ -1030,7 +1030,7 @@ test('Arc-Phone: a full-width sheet at 375 px with no sideways scroll, and appro
   await expectNoSidewaysScroll(page);
   await panel.getByRole('button', { name: 'Prepare job-card draft' }).click();
   await expect(panel.getByText('Step 4 of 4')).toBeVisible();
-  const box = panel.getByRole('checkbox', { name: 'I reviewed the settings and limits on this card.' });
+  const box = panel.getByRole('checkbox', { name: 'I reviewed the settings on this card.' });
   const approve = panel.getByRole('button', { name: 'Approve job card' });
   await expect(approve).toBeDisabled();
   await expectNoSidewaysScroll(page);

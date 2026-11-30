@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getJson } from "../../lib/api";
 import type { LiveLot } from "../../lib/live";
+import { getLot } from "../newlot/store";
 import { LEVERS, type LeverKey, type Levers } from "../../lib/session";
 
 export type StageId = 1 | 2 | 3 | 4 | 5;
@@ -100,8 +101,9 @@ export function useCurrentPlan(): PlanState {
       const session = await getJson<ArcSession>("/api/arc/session", signal);
       if (signal.aborted) return;
       const own = session.ok ? (session.data.session?.activeLots ?? []).filter((lot) => lot.currentJobId).at(-1) : undefined;
-      if (own?.currentJobId) {
-        const job = await getJson<{ jobSheet: StoredSheet }>(`/jobs/${encodeURIComponent(own.currentJobId)}`, signal);
+      const ownJobId = own?.currentJobId ?? getLot().plan?.jobSheet.jobId;
+      if (ownJobId) {
+        const job = await getJson<{ jobSheet: StoredSheet }>(`/jobs/${encodeURIComponent(ownJobId)}`, signal);
         if (signal.aborted) return;
         if (!job.ok) return setState({ kind: "error", message: job.error });
         const sheet = job.data.jobSheet;

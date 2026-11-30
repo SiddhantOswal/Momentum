@@ -526,7 +526,7 @@ function Approve({ job, revision, onApproved, onReplaced, onRevise, onKeep }: {
         <div className="kvr2"><span>Limits</span><div>{modelLimits(job)}</div></div>
         <div className="kvr2"><span>Data</span><div>Humidity {formatNumber(ambientRhPct, 1)}% ({sourceWords(job.conditions, "ambientRhPct")}) and paper moisture {formatNumber(paperMoisturePct, 1)}% ({sourceWords(job.conditions, "paperMoisturePct")}).</div></div>
       </section>
-      <ReviewCheck checked={reviewed} disabled={Boolean(state.pending) || !fingerprint} onChange={setReviewed}>I reviewed the settings and limits on this card.</ReviewCheck>
+      <ReviewCheck checked={reviewed} disabled={Boolean(state.pending) || !fingerprint} onChange={setReviewed}>I reviewed the settings on this card.</ReviewCheck>
       {!fingerprint && <Problem words={arcWords("REVISION_NOT_REGISTERED")} />}
       {state.words && <Problem words={state.words} />}
       <div className="row">

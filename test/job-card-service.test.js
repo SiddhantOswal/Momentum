@@ -289,3 +289,24 @@ test("the card is rendered with the same approval instant that is stored", async
   assert.equal(result.ok, true, JSON.stringify(result.error));
   assert.deepEqual([rendered, stored], [instant.toISOString(), instant.toISOString()]);
 });
+
+test("a card is kept while its approval update is still running", async () => {
+  const deleted = [];
+  const service = createJobCardService({
+    repository: {
+      get: async () => storedJob(),
+      approve: async () => { throw Object.assign(new Error("still running"), { code: "BIGQUERY_APPROVAL_PENDING" }); },
+    },
+    storage: {
+      upload: async ({ name }) => ({ name, generation: "791", gcsUri: `gs://prepagent-hack-data/${name}` }),
+      download: async () => assert.fail("not used"),
+      delete: async (input) => { deleted.push(input); },
+    },
+    renderPdf: async () => new Uint8Array(Buffer.from("%PDF-1.4\ncard")),
+    bucket: "prepagent-hack-data",
+  });
+  const result = await service.approveJob({ jobId: "JOB-TEST-42" });
+  assert.equal(result.ok, false);
+  assert.match(result.error.message, /card was retained/);
+  assert.equal(deleted.length, 0);
+});

@@ -12,6 +12,9 @@ export class BigQueryWriteError extends Error {
   }
 }
 
+const APPROVAL_POLLS = 3;
+const APPROVAL_POLL_MS = 5000;
+
 export function createBigQueryWriteClient({ projectId, datasetId = "prepagent", location = "asia-south1", fetchImpl = fetch, tokenProvider, requireApprovalAudit = false } = {}) {
   if (typeof projectId !== "string" || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projectId)) {
     throw new TypeError("A valid Google Cloud project ID is required.");
@@ -151,7 +154,7 @@ WHEN NOT MATCHED THEN INSERT (
 SET status = 'APPROVED', approved_at = @approvedAt, card_uri = @cardUri${audit ? ", approval_audit_json = PARSE_JSON(@approvalAudit)" : ""}
 WHERE job_id = @jobId AND status = 'DRAFT'
   AND STARTS_WITH(JSON_VALUE(order_json, '$.orderId'), 'TEST-')`;
-      const payload = await request(`${BIGQUERY_API}/projects/${encodeURIComponent(projectId)}/queries`, {
+      let payload = await request(`${BIGQUERY_API}/projects/${encodeURIComponent(projectId)}/queries`, {
         method: "POST",
         body: JSON.stringify({
           query: sql,
@@ -167,8 +170,17 @@ WHERE job_id = @jobId AND status = 'DRAFT'
           ],
         }),
       }, signal);
-      if (payload.jobComplete !== true || payload.errors?.length) {
-        throw new BigQueryWriteError("BIGQUERY_APPROVAL_PENDING", "The approval update did not finish successfully.");
+      // A slow update answers before it finishes, so its result is asked for before giving up.
+      const queryId = payload.jobReference?.jobId;
+      for (let poll = 0; poll < APPROVAL_POLLS && payload.jobComplete === false && queryId; poll += 1) {
+        payload = await request(`${BIGQUERY_API}/projects/${encodeURIComponent(projectId)}/queries/${encodeURIComponent(queryId)}` +
+          `?location=${encodeURIComponent(location)}&timeoutMs=${APPROVAL_POLL_MS}`, { method: "GET" }, signal);
+      }
+      if (payload.jobComplete !== true) {
+        throw new BigQueryWriteError("BIGQUERY_APPROVAL_PENDING", "The approval update has not finished.");
+      }
+      if (payload.errors?.length) {
+        throw new BigQueryWriteError("BIGQUERY_APPROVAL_FAILED", "The approval update did not finish successfully.");
       }
       return Object.freeze({ affectedRows: Number(payload.numDmlAffectedRows ?? 0) });
     },

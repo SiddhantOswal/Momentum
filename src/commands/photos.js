@@ -46,7 +46,10 @@ export async function diagnoseUploadedPhoto({ fields = {} } = {}, { principal, s
   const result = await servicePorts.diagnoseDefectPhoto({ bytes: new Uint8Array(await file.arrayBuffer()), principal, signal });
   if (!result?.ok || !result.recognised || result.diagnosis.label === "NONE") return result;
   const pastCases = rawRh === undefined ? undefined
-    : await servicePorts.findSeenBefore({ defect: result.diagnosis.label, ambientRhPct: rawRh, signal }).catch(() => undefined);
+    : await servicePorts.findSeenBefore({ defect: result.diagnosis.label, ambientRhPct: rawRh, signal }).catch((error) => {
+      console.error(JSON.stringify({ event: "photo_past_cases_failed", errorType: error?.name ?? "Error" }));
+      return undefined;
+    });
   const defectName = defectNames[result.diagnosis.label];
   await liveStore.publish({ event: { type: "defect.logged", ...(lotId ? { lotId } : {}), text: `${defectName} spotted on a photo · ${result.diagnosis.severity.toLowerCase()} severity`, actor: liveActor(principal) } });
   return { ...result, ...(rawRh === undefined ? {} : { ambientRhPct: rawRh }), ...(pastCases?.ok ? { pastCases } : {}) };

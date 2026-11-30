@@ -277,6 +277,8 @@ export function ArcPanel({ hostName, conversation, onClose }: { hostName: string
   };
 
   const latest = exchanges.at(-1);
+  // A card reopened from past work is read only, and does not take over from the current one.
+  const current = [...exchanges].reverse().find((exchange) => exchange.input !== null);
   // An approved card has nothing left to change, so the receipt asks for the next task, as its design does.
   const onLot = Boolean(latest?.steps.some((step) => LOT_TOOLS.has(step.tool)));
   const onDefect = Boolean(latest?.steps.some((step) => step.tool === "list_approved_photos"));
@@ -307,8 +309,8 @@ export function ArcPanel({ hostName, conversation, onClose }: { hostName: string
                 {exchanges.length === 0 && <Start send={screen.send} disabled={busy || notConnected} session={session} />}
                 {exchanges.length > 0 && (
                   <div role="log" aria-label="Arc messages" aria-live="polite" className="stl" style={{ gap: 28 }}>
-                    {exchanges.map((exchange, index) => (
-                      <ExchangeView key={exchange.id} exchange={exchange} ask={ask} busy={busy} retry={retry} latest={index === exchanges.length - 1} />
+                    {exchanges.map((exchange) => (
+                      <ExchangeView key={exchange.id} exchange={exchange} ask={ask} busy={busy} retry={retry} latest={exchange.id === current?.id} />
                     ))}
                   </div>
                 )}

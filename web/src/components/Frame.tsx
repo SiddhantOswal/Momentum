@@ -121,6 +121,14 @@ export function Frame({ route, theme, toggleTheme, children }: { route: Route; t
   }, []);
 
   useEffect(() => { setMenuOpen(false); }, [route.id]);
+  // A new page starts at its top, with the keyboard there too.
+  const shownRoute = useRef(route.id);
+  useEffect(() => {
+    if (shownRoute.current === route.id) return;
+    shownRoute.current = route.id;
+    window.scrollTo(0, 0);
+    mainRef.current?.focus({ preventScroll: true });
+  }, [route.id]);
   useEffect(() => {
     if (!menuOpen) return;
     menuCloseRef.current?.focus();

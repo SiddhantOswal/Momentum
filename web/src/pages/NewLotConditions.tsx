@@ -135,6 +135,8 @@ function PlanBar({ lot }: { lot: LotState }) {
     setBusy(true); setError(undefined);
     const result = await planLot();
     setBusy(false);
+    // The person may have gone elsewhere while this ran; the result is kept for when they return.
+    if (!location.hash.startsWith("#/new-lot/conditions")) return;
     if (result.ok || getLot().partial) { location.hash = "#/new-lot/settings"; return; }
     setError(result.message);
   };
