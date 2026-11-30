@@ -115,6 +115,8 @@ Orchestrated by a Claude Code session on Om's laptop from the handover bundle (`
 
 On `arc/ARC-FIN-integration` at `a6f3b78`, run on this laptop with Node 26.13.1: `npm test` 1663 tests, 1661 pass, 0 fail, 2 skipped; `npm run eval:offline` exit 0; web build exit 0; browser tests in Chrome 305 passed. Merged: full access, photos and upload, account limits, order entry and access fixes, Insights lot cards, attribution, defect history, throughput, job card, delivery and planning, Ask Insights, pitch limits and call time-outs, preflight and demo runbook. NOT DONE: independent QA of the work merged since the cards, software checks, capacity, uploaded purchase orders and photo score (QA-hardening session), review gate, any deployment, any live Gemini, BigQuery or Firestore check of these changes except the monthly history query.
 
+Update, 30 November, night: `884c78e` adds the security and cost fixes (ARC-FIN-SEC) and the Insights QA fixes (ARC-FIN-INS-11) to integration. Only the tests for those areas were run on it. Software checks and score cards (ARC-FIN-INS-06, `dfa2819`) are built and wait for the photo score file from the QA-hardening session. Re-check of both fix sets: NOT RUN.
+
 ## In progress
 
 - 2026-11-29: Arc Google-account access passed local verification. All eligible Firebase users receive full access to their own account. Preview verification is pending. See the [change record](changes/2026-11-29-google-account-arc.md) and [review](reviews/GOOGLE-ACCOUNT-ARC-review.md).
