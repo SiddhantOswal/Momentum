@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatMoney, formatNumber, getJson, type Defect, type Result } from "../../lib/api";
-import type { LiveLot } from "../../lib/live";
+import { isReceived, type FloorView } from "../../lib/live";
 
 type PlanSettings = { risk: { scrapKg: number; scrapCost: number; currency: string; primaryDefect: Defect } };
 
@@ -39,11 +39,12 @@ export type LatestLot = PageSection<LatestPlan>;
 export type InsightsPage = { [Name in keyof Sections]: Sections[Name] extends Section<infer T> ? PageSection<T> : never };
 
 /**
- * GET /insights/page, read again when the live view reports a lot newer than the last
- * response. An answer is used only by the request that asked for it, so no earlier figure
- * stays on screen while the next one loads.
+ * GET /insights/page, read again when the live lot list changes in any way and when the tab
+ * comes back into view, where another account may have signed in meanwhile. An answer is used
+ * only by the request that asked for it, so no earlier figure stays on screen while the next
+ * one loads.
  */
-export function useInsightsPage(lots: LiveLot[]): InsightsPage {
+export function useInsightsPage(view: FloorView): InsightsPage {
   const [request, setRequest] = useState(0);
   const [answer, setAnswer] = useState<{ request: number; result: Result<PageResponse> }>();
   useEffect(() => {
@@ -56,12 +57,33 @@ export function useInsightsPage(lots: LiveLot[]): InsightsPage {
 
   const result = answer?.request === request ? answer.result : undefined;
   const readAgain = () => setRequest((n) => n + 1);
-  const lastUpdate = Math.max(0, ...lots.map((lot) => Date.parse(lot.updatedAt)));
-  const readAt = result?.ok ? Date.parse(result.data.generatedAt) : undefined;
-  // Keyed to the live update alone: a server clock that runs behind must not cause a loop.
   useEffect(() => {
-    if (readAt !== undefined && lastUpdate > readAt) readAgain();
-  }, [lastUpdate]);
+    const onVisible = () => { if (document.visibilityState === "visible") readAgain(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+
+  const lots = isReceived(view)
+    ? JSON.stringify(view.lots.map((lot) => [lot.lotId, lot.jobId, lot.status, lot.updatedAt]).sort())
+    : undefined;
+  const seen = useRef(lots);
+  // The first list has no earlier one to differ from, so its times are compared with the response.
+  const untimed = useRef(false);
+  useEffect(() => {
+    if (lots === undefined || lots === seen.current) return;
+    if (seen.current === undefined) untimed.current = true;
+    else {
+      untimed.current = false;
+      readAgain();
+    }
+    seen.current = lots;
+  }, [lots]);
+  useEffect(() => {
+    if (!untimed.current || !result) return;
+    // Compared once only: a server clock that runs behind must not cause a loop.
+    untimed.current = false;
+    if (result.ok && view.lots.some((lot) => Date.parse(lot.updatedAt) > Date.parse(result.data.generatedAt))) readAgain();
+  }, [lots, result]);
 
   function read<T>(pick: (sections: Sections) => Section<T> | undefined): PageSection<T> {
     if (!result) return { status: "reading" };

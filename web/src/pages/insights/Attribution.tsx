@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Button, Card } from "../../components/m";
 import { getJson, type Defect, type Result } from "../../lib/api";
 import { DEFECT_NAME, DEFECT_ORDER } from "../home/data";
-import { LotState } from "./LotState";
+import { LotState, retryOnCard } from "./LotState";
 import type { LatestLot } from "./page";
 
 type AttributionRow = { defect: Defect; driverRank: number; driver: string; attributionPts: number; lowConfidence: boolean };
@@ -59,7 +59,7 @@ function Rows({ rows }: { rows: AttributionRow[] }) {
           );
         })}
       </ul>
-      <div className="lb" style={{ marginTop: 10, fontSize: 13.5 }}>Orange raises {DEFECT_NAME[defect]} risk. Green lowers it.</div>
+      <div className="lb" style={{ marginTop: 10, fontSize: 13.5 }}>Bars to the right raise {DEFECT_NAME[defect]} risk. Bars to the left lower it.</div>
     </>
   );
 }
@@ -84,7 +84,7 @@ function JobDrivers({ jobId }: { jobId: string }) {
   return (
     <div className="in-state" role="alert">
       <p className="lb">{conflict ? result.error : `Attribution could not be read.${result.ok ? "" : ` ${result.error}`}`}</p>
-      {!conflict && <Button variant="secondary" small onClick={() => setRequest((n) => n + 1)} aria-label="Retry, attribution">Retry</Button>}
+      {!conflict && <Button variant="secondary" small onClick={(event) => retryOnCard(event.currentTarget, () => setRequest((n) => n + 1))} aria-label="Retry, attribution">Retry</Button>}
     </div>
   );
 }
