@@ -114,7 +114,7 @@ test("a call that times out is sent and charged once", { timeout: 3000 }, async 
     settings: { ...arcModelSettings, roles: { ...arcModelSettings.roles, router, extraction: { ...arcModelSettings.roles.extraction, timeoutMs: 20 } } },
     fetchImpl: (_url, { signal }) => new Promise((_resolve, reject) => {
       requests += 1;
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
     }),
   });
   const gemini = withDailyGeminiCallCap(client, config, { store: {

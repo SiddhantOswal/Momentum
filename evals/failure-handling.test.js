@@ -156,7 +156,7 @@ for (const [path, role] of [["extraction", "extraction"], ["explanation", "expla
       settings: hurried,
       fetchImpl: (_url, { signal }) => new Promise((_resolve, reject) => {
         sent += 1;
-        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
       }),
     });
     const result = await runRecordedRole(role, client);

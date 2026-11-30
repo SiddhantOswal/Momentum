@@ -38,7 +38,7 @@ function callFor(client, role) {
 const hurried = { ...arcModelSettings, roles: Object.fromEntries(Object.entries(arcModelSettings.roles)
   .map(([role, r]) => [role, { ...r, timeoutMs: 20 }])) };
 const unanswered = ({ signal }) => new Promise((_resolve, reject) => {
-  signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+  signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
 });
 
 test("each role carries a time-out, and Arc's summary deadline matches the summary role", () => {
