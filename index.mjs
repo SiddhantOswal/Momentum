@@ -208,7 +208,7 @@ const clientIpKey = (c) => createIpKeyDeriver(process.env.USTAAD_DEMO_SESSION_SI
 // The code is read once from the Secret Manager value the service mounts as an env var, and only its digest is kept.
 const pitchExchange = createPitchClaimExchange(process.env.ARC_PITCH_RESERVE_CODE);
 const apiRateLimit = createApiRateLimitMiddleware({
-  ipLimit: 300,
+  ipLimit: 1200,
   getClientIp: resolveClientKey,
   getSessionId: (c) => {
     if (!hackathonAuth.configured) return undefined;

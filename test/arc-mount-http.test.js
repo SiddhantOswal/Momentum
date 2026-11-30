@@ -125,16 +125,16 @@ test("with the flag on and no Google Cloud project, Arc is 503 SERVICE_UNAVAILAB
   }
 });
 
-test("the Arc global body limit runs before the IP rate limit and feature flag", { timeout: 15_000 }, async ({ signal }) => {
+test("the Arc global body limit runs before the IP rate limit and feature flag", { timeout: 60_000 }, async ({ signal }) => {
   const { child, origin } = await start(baseEnv);
   try {
     await assertOversized(origin, undefined, signal);
-    for (let n = 0; n < 300; n += 1) {
+    for (let n = 0; n < 1200; n += 1) {
       const response = await fetch(origin + "/api/arc/session", { signal });
       assert.equal(response.status, 404);
       await response.arrayBuffer();
     }
-    await assertRateLimited(await fetch(origin + "/api/arc/session", { signal }), 300);
+    await assertRateLimited(await fetch(origin + "/api/arc/session", { signal }), 1200);
     await assertOversized(origin, undefined, signal);
   } finally {
     child.kill("SIGKILL");
