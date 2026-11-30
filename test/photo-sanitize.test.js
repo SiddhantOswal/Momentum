@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { MAX_PHOTO_SIDE_PX, sanitizePhoto } from "../src/photo-sanitize.js";
+import { MAX_PHOTO_PARTS, MAX_PHOTO_SIDE_PX, sanitizePhoto } from "../src/photo-sanitize.js";
 import { commentSegment, exifSegment, jpeg, png, pngChunk, SCAN, segment, webp, webpChunk } from "./fixtures/photos.js";
 
 const has = (bytes, text) => Buffer.from(bytes).includes(Buffer.from(text, "latin1"));
@@ -85,4 +85,21 @@ test("a side over the limit is refused in every format", () => {
     assert.equal(sanitizePhoto(build({ width: MAX_PHOTO_SIDE_PX, height: 1 })).ok, true);
     assert.deepEqual(sanitizePhoto(build({ width: MAX_PHOTO_SIDE_PX + 1 })), { ok: false, reason: "dimensions" });
   }
+});
+
+test("a file split into more parts than any camera writes is refused in every format", () => {
+  const many = (make) => Array.from({ length: MAX_PHOTO_PARTS + 1 }, make);
+  const files = {
+    jpeg: jpeg({ extra: many(() => segment(0xdb, Buffer.alloc(0))) }),
+    png: png({ extra: many(() => pngChunk("tEXt", Buffer.alloc(0))) }),
+    webp: webp({ extra: many(() => webpChunk("ICCP", Buffer.alloc(0))) }),
+  };
+  for (const [format, file] of Object.entries(files)) {
+    assert.deepEqual(sanitizePhoto(file), { ok: false, reason: "structure" }, format);
+  }
+});
+
+test("a photo with many parts under the limit still passes", () => {
+  const extra = Array.from({ length: 1500 }, () => pngChunk("tEXt", Buffer.alloc(0)));
+  assert.equal(sanitizePhoto(png({ extra })).ok, true);
 });

@@ -3,6 +3,9 @@
 // behind. Pixels are not decoded: a well-formed file with damaged image data still passes.
 
 export const MAX_PHOTO_SIDE_PX = 8192;
+// Segments or chunks in one file. An 8 MiB PNG written in 8 KiB data chunks has about 1,000; a file
+// built from millions of empty ones would hold the process for seconds before anything is charged.
+export const MAX_PHOTO_PARTS = 4096;
 
 const ascii = (bytes, from, to) => String.fromCharCode(...bytes.subarray(from, to));
 const startsWith = (bytes, text) => bytes.byteLength >= text.length && ascii(bytes, 0, text.length) === text;
@@ -24,6 +27,11 @@ class Refused extends Error {
   }
 }
 const check = (condition, reason) => { if (!condition) throw new Refused(reason); };
+
+function partCounter() {
+  let parts = 0;
+  return () => check((parts += 1) <= MAX_PHOTO_PARTS);
+}
 
 function checkSize(width, height) {
   check(width > 0 && height > 0);
@@ -69,7 +77,9 @@ function sanitizeJpeg(bytes) {
   let size;
   let scanned = false;
   let at = 2;
+  const count = partCounter();
   for (;;) {
+    count();
     check(bytes[at] === 0xff);
     while (bytes[at] === 0xff) at += 1;
     const marker = bytes[at];
@@ -117,7 +127,9 @@ function sanitizePng(bytes) {
   let size;
   let data = false;
   let at = 8;
+  const count = partCounter();
   for (;;) {
+    count();
     check(at + 12 <= bytes.byteLength);
     const length = bytes.readUInt32BE(at);
     const end = at + 12 + length;
@@ -161,7 +173,9 @@ function sanitizeWebp(bytes) {
   let canvas;
   let image;
   let at = 12;
+  const count = partCounter();
   while (at < end) {
+    count();
     check(at + 8 <= end);
     const type = ascii(bytes, at, at + 4);
     const length = bytes.readUInt32LE(at + 4);
