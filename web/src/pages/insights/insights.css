@@ -95,6 +95,8 @@
 
 .m .in-figure { font-size: 34px; line-height: 42px; font-weight: 600; }
 .m .in-note { margin: 10px 0 0; font-size: 13px; }
+.m .in-suites { margin: 10px 0 0; padding: 0; list-style: none; font-size: 14px; }
+.m .in-suites li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--ln); }
 .m .in-due { margin: 0 0 12px; font-size: 18px; font-weight: 600; white-space: normal; }
 .m .in-planning { display: flex; flex-direction: column; }
 .m .in-plans li { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) minmax(0, .8fr); column-gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--ln); font-size: 14px; overflow-wrap: anywhere; }

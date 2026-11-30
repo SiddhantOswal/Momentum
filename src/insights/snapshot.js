@@ -7,9 +7,10 @@ import { readTargetUse } from "../target-eligibility.js";
 import { accountOwnsJob, isSessionPrincipal } from "../user-session-auth.js";
 import {
   HistorySectionSchema, INSIGHTS_PAGE_VERSION, INSIGHTS_TIME_ZONE, JobCardSectionSchema, LatestPlanSectionSchema,
-  ModelsSectionSchema, PlanningSectionSchema,
+  ModelsSectionSchema, PhotoAccuracySectionSchema, PlanningSectionSchema, SoftwareChecksSectionSchema,
 } from "./contracts.js";
 import { jobCardFigures } from "./job-card-figures.js";
+import { photoAccuracy, softwareChecks } from "./release-evidence.js";
 import { deliveryOf, planningRows } from "./schedule.js";
 
 export const SECTION_TIMEOUT_MS = 10_000;
@@ -128,7 +129,7 @@ async function readSection(name, schema, load, { signal, timeoutMs, log }) {
  * the caller can be read; after that a failed source is reported in its own section.
  */
 export async function buildInsightsSnapshot({ principal, signal } = {}, {
-  lotRevisions, modelAcceptanceConfig, servicePorts, now = Date.now, sectionTimeoutMs = SECTION_TIMEOUT_MS, log = console.warn,
+  lotRevisions, modelAcceptanceConfig, servicePorts, env, readEvidence, now = Date.now, sectionTimeoutMs = SECTION_TIMEOUT_MS, log = console.warn,
 } = {}) {
   const store = lotRevisions?.enabled === true ? lotRevisions.store : undefined;
   if (!(isSessionPrincipal(principal) || isDemoPrincipal(principal)) || typeof store?.getAccountPlans !== "function") {
@@ -139,7 +140,8 @@ export async function buildInsightsSnapshot({ principal, signal } = {}, {
   const options = { signal, timeoutMs: sectionTimeoutMs, log };
   const plans = planReader({ store, ownerSessionId: principal.sessionId });
   const latestRead = readSection("latestPlan", LatestPlanSectionSchema, (bounded) => latestPlan(plans, bounded), options);
-  const [latest, delivery, schedule, modelSection, historySection, cardSection] = await Promise.all([
+  const evidence = (bounded) => ({ env, read: readEvidence, signal: bounded });
+  const [latest, delivery, schedule, modelSection, historySection, cardSection, checks, photos] = await Promise.all([
     latestRead,
     // The same entry as the latest-lot cards, so the two can never name different lots.
     latestRead.then((read) => (read.status === "ready" ? ready(deliveryOf(read.data, today)) : read)),
@@ -148,6 +150,10 @@ export async function buildInsightsSnapshot({ principal, signal } = {}, {
     readSection("history", HistorySectionSchema, (bounded) => history(servicePorts, bounded), options),
     readSection("jobCard", JobCardSectionSchema,
       (bounded) => jobCard(plans, { principal, servicePorts }, bounded), options),
+    readSection("softwareChecks", SoftwareChecksSectionSchema,
+      (bounded) => softwareChecks(evidence(bounded)), options),
+    readSection("photoAccuracy", PhotoAccuracySectionSchema,
+      (bounded) => photoAccuracy(evidence(bounded)), options),
   ]);
   return {
     ok: true,
@@ -159,8 +165,8 @@ export async function buildInsightsSnapshot({ principal, signal } = {}, {
       latestPlan: latest,
       models: modelSection,
       history: historySection,
-      softwareChecks: notConnected(),
-      photoAccuracy: notConnected(),
+      softwareChecks: checks,
+      photoAccuracy: photos,
       jobCard: cardSection,
       delivery,
       planning: schedule,

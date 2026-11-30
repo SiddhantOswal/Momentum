@@ -80,6 +80,84 @@ export const JobCardSchema = z.object({
   pages: z.number().int().positive(),
 }).strict();
 
+export const RELEASE_SUITE_IDS = Object.freeze(["unit", "evals_offline", "browser", "web_build"]);
+
+const commit = z.string().regex(/^[0-9a-f]{40}$/);
+const suiteResult = {
+  id: z.enum(RELEASE_SUITE_IDS),
+  status: z.enum(["passed", "failed", "not_run"]),
+  total: count.nullable(),
+  passed: count.nullable(),
+  failed: count.nullable(),
+  skipped: count.nullable(),
+};
+// A build has no tests to count, and a suite that did not run has no result to count.
+const countsAgree = ({ id, status, total, passed, failed, skipped }) => {
+  const counts = [total, passed, failed, skipped];
+  if (id === "web_build" || status === "not_run") return counts.every((value) => value === null);
+  return counts.every((value) => value !== null) && total === passed + failed + skipped &&
+    (status !== "passed" || failed === 0);
+};
+const suiteList = (shape) => z.array(z.object(shape).strict().refine(countsAgree))
+  .length(RELEASE_SUITE_IDS.length)
+  .refine((suites) => new Set(suites.map(({ id }) => id)).size === suites.length);
+
+/** config/release-checks.json after a run (ADR-0019). */
+export const ReleaseChecksFileSchema = z.object({
+  schemaVersion: z.literal(1),
+  status: z.literal("recorded"),
+  testedCommit: commit,
+  testedAt: TimestampSchema,
+  tool: z.string().min(1),
+  nodeVersion: z.string().min(1),
+  suites: suiteList({ ...suiteResult, command: z.string().min(1), durationMs: count.nullable() }),
+}).strict();
+
+const photoCounts = {
+  total: z.literal(10),
+  matched: count,
+  mismatched: count,
+  failed: count,
+};
+const addsUp = ({ total, matched, mismatched, failed }) => matched + mismatched + failed === total;
+
+/** config/photo-accuracy.json after a run (ADR-0019). */
+export const PhotoAccuracyFileSchema = z.object({
+  schemaVersion: z.literal(1),
+  status: z.literal("recorded"),
+  testedCommit: commit,
+  ranAt: TimestampSchema,
+  tool: z.string().min(1),
+  productPath: z.literal("POST /evidence/classify-photo"),
+  registryVersion: z.string().min(1),
+  model: z.string().min(1),
+  settingsVersion: z.string().min(1),
+  promptVersion: z.string().min(1),
+  ...photoCounts,
+  results: z.array(z.object({
+    photoId: z.string().min(1),
+    photoSha256: z.string().regex(/^[0-9a-f]{64}$/),
+    outcome: z.enum(["matched", "mismatched", "failed"]),
+    errorCode: z.string().nullable(),
+  }).strict()).length(10),
+}).strict().refine((file) => addsUp(file) && ["matched", "mismatched", "failed"]
+  .every((outcome) => file.results.filter((result) => result.outcome === outcome).length === file[outcome]));
+
+export const SoftwareChecksSchema = z.object({
+  testedCommit: commit,
+  testedAt: TimestampSchema,
+  suites: suiteList(suiteResult),
+}).strict();
+
+export const PhotoAccuracySchema = z.object({
+  testedCommit: commit,
+  ranAt: TimestampSchema,
+  model: z.string().min(1),
+  ...photoCounts,
+}).strict().refine(addsUp);
+
+export const SoftwareChecksSectionSchema = section(SoftwareChecksSchema);
+export const PhotoAccuracySectionSchema = section(PhotoAccuracySchema);
 export const JobCardSectionSchema = section(JobCardSchema);
 export const HistorySectionSchema = section(HistorySchema);
 export const LatestPlanSectionSchema = section(LatestPlanSchema);
@@ -114,8 +192,8 @@ export const InsightsPageResponseSchema = z.object({
     models: ModelsSectionSchema,
     // Not built yet. Each gains its data shape with the ticket that connects it.
     history: HistorySectionSchema,
-    softwareChecks: UnavailableSchema,
-    photoAccuracy: UnavailableSchema,
+    softwareChecks: SoftwareChecksSectionSchema,
+    photoAccuracy: PhotoAccuracySectionSchema,
     jobCard: JobCardSectionSchema,
     delivery: DeliverySectionSchema,
     planning: PlanningSectionSchema,

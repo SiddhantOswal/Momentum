@@ -391,11 +391,22 @@ Web results (branch `arc/ARC-FIN-INS-02-lot-cards`; independent QA NOT RUN)
 - Test plan: New `release-evidence` test; `test/release-config-files.test.js`, `test/release-snapshot-tool.test.js`, `test/container-build-context.test.js`; live ten-photo run.
 - Rollback: Move traffic to the prior revision; without matching files the cards show not connected.
 
-Results (NOT RUN)
+Results (software-checks part and both Insights cards, branch `arc/ARC-FIN-INS-06-release-checks`; the ticket is not complete; independent QA NOT RUN)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `fe5db9a` | `node --test` over the files in `test/` and `evals/` that name the changed modules, insights or the release lists, on the same source before the commit | 551 tests, 549 pass, 2 fail: both `release-config-files` tests, because `config/photo-accuracy.json` is on another branch | Release engineer (builder), 30 November 2026 |
+| `fe5db9a` | `release-config-files`, `release-snapshot-tool`, `container-build-context` and `release-evidence` on a copy with the photo file of `c31b1a3` and its two allowlist entries added | 25 pass, 0 fail | Same |
+| `fe5db9a` | `npm run build` in `web/`; `PLAYWRIGHT_PORT=4403 PLAYWRIGHT_CHANNEL=chrome npx playwright test test/browser/home-insights.spec.js` | 66 pass, 0 fail | Same |
+| `2c0304a` | `release-evidence` (with the new contracts, reader and tool copied in) and the browser spec against the previous source | Unit: 7 fail, 12 pass. Browser: 5 fail, 61 pass | Same |
+| `fe5db9a` | The tool's suite runner against a two-test sample repository with real `npm`, `node --test` and Playwright, on the same source before the commit | Counts, skip and the failing browser test recorded as reported | Same |
+| | `tools/record-release-checks.mjs` on this repository; full unit, eval and browser suites; screenshots; live backend; real phone | NOT RUN | |
+
+- Run on the final commit, with a clean tree: `node tools/record-release-checks.mjs`. It writes the file even when a suite fails and then exits 1. `--skip <suite id>` records `not_run`; `--replace` is needed over an earlier record. Browser tests are `not_run` unless the web build passed.
+- The deployment sets `USTAAD_RELEASE_COMMIT` to the tested commit. `.env.example` does not list it.
+- Merging with the photo branch: keep both `!config/...` lines in `.dockerignore` and both names in `CONFIG_FILES`.
+- Ask Insights says "shown on the page" for both sections. Phrases with figures gave 1,148 characters in the longest case against the 975 limit of ADR-0017.
+- Open: with both sections recorded, the "shown on the page" phrases make the longest-value case with the widest connecting text 1,207 characters, 7 over 1,200 (972 phrase characters; measured with a temporary test). A Gemini reply that long is refused and the code summary is shown. With the sections not connected the existing test passes.
 
 ### ARC-FIN-INS-07 Approved job card (P0)
 - Goal: page count and size from the stored PDF.

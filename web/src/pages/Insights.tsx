@@ -53,10 +53,9 @@ export function Insights() {
             <li>Negative lowers modeled risk.</li>
           </ul>
         </section>
-        {/* No stored record exists for the first two yet. */}
         <div className="c4" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <SoftwareChecks />
-          <PhotoScore />
+          <SoftwareChecks checks={page.softwareChecks} />
+          <PhotoScore score={page.photoAccuracy} />
           <ApprovedJobCard card={page.jobCard} />
         </div>
         <ConveyorScene />

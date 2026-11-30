@@ -1,12 +1,50 @@
 """Create an explicit, deterministic runtime-source archive. Never builds/uploads."""
 from pathlib import Path
-import argparse, datetime, gzip, hashlib, json, subprocess, tarfile
+import argparse, datetime, gzip, hashlib, json, re, subprocess, tarfile
 
 ROOT_FILES = ['Dockerfile', '.dockerignore', 'package.json', 'package-lock.json', 'index.mjs']
-CONFIG_FILES = ['gcp-storage.json', 'gcp-vertex-ai.json', 'model-acceptance.json', 'approved-photos.json', 'condition-ranges.json', 'weather.json', 'arc-models.json', 'arc.json', 'arc-scope.json', 'arc-metrics.json', 'gemini-prices.json', 'model-version-binding.json', 'account-limits.json', 'photo-accuracy.json']
+CONFIG_FILES = ['gcp-storage.json', 'gcp-vertex-ai.json', 'model-acceptance.json', 'approved-photos.json', 'condition-ranges.json', 'weather.json', 'arc-models.json', 'arc.json', 'arc-scope.json', 'arc-metrics.json', 'gemini-prices.json', 'model-version-binding.json', 'account-limits.json', 'release-checks.json', 'photo-accuracy.json']
+
+EVIDENCE_FILES = ['config/release-checks.json', 'config/photo-accuracy.json']
+# web/ is not shipped itself, but public/app is built from it.
+BUILD_OUTPUT = 'public/app/'
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+def recorded_commit(data):
+    try:
+        record = json.loads(data)
+    except ValueError:
+        return None
+    if not isinstance(record, dict) or record.get('status') != 'recorded':
+        return None
+    commit = record.get('testedCommit')
+    if not isinstance(commit, str) or not re.fullmatch('[0-9a-f]{40}', commit):
+        raise ValueError('A recorded evidence file does not name its tested commit.')
+    return commit
+
+def git_paths(root, *args):
+    try:
+        listed = subprocess.check_output(['git', '-C', str(root), *args], stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.CalledProcessError):
+        raise ValueError('The release tree could not be compared with the tested commit.')
+    return [name for name in listed.decode().split('\0') if name]
+
+def require_tested_tree(root, payload):
+    """Recorded evidence may ship only with the code it was recorded on (ADR-0019)."""
+    shipped = ROOT_FILES + ['src', 'public', 'assets', 'sql', 'prompts', 'ops/cloudbuild-private.yaml'] + ['config/' + name for name in CONFIG_FILES]
+    for evidence in EVIDENCE_FILES:
+        commit = recorded_commit(payload[evidence]) if evidence in payload else None
+        if commit is None:
+            continue
+        changed = git_paths(root, 'diff', '--name-only', '--no-renames', '-z', commit, '--', *shipped, 'web')
+        # Ignored files count too: the snapshot copies whatever is in a shipped directory.
+        changed += git_paths(root, 'ls-files', '--others', '-z', '--', *shipped)
+        changed += git_paths(root, 'ls-files', '--others', '--exclude-standard', '-z', '--', 'web')
+        other = sorted({name for name in changed if name not in EVIDENCE_FILES and not name.startswith(BUILD_OUTPUT)})
+        if other:
+            raise ValueError(evidence + ' was recorded on ' + commit + ', but these paths differ from it: ' + ', '.join(other))
 
 def prepare_snapshot(root, output, head):
     root, output = Path(root).resolve(), Path(output).resolve()
@@ -33,6 +71,7 @@ def prepare_snapshot(root, output, head):
         if path.suffix in ['.js', '.mjs', '.json', '.yaml'] and any(marker in data for marker in [b'-----BEGIN PRIVATE KEY-----', b'-----BEGIN RSA PRIVATE KEY-----']):
             raise ValueError('Private-key material rejected from release input.')
         payload[name] = data
+    require_tested_tree(root, payload)
     output.mkdir(parents=True, exist_ok=False)
     hashes = {name: digest(data) for name, data in payload.items()}
     manifest = json.dumps(hashes, sort_keys=True, separators=(',', ':')).encode()
