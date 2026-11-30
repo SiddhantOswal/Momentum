@@ -44,7 +44,7 @@ export function useArcConversation() {
   // Checked each time the panel opens, never polled (contract section 7).
   const checkConnection = useCallback(async (): Promise<Connection> => {
     const read = await getArcSession();
-    const next: Connection = !read.ok && read.code === "ARC_NOT_ENABLED" ? "not_connected" : "connected";
+    const next: Connection = read.ok ? "connected" : read.code === "ARC_NOT_ENABLED" ? "not_connected" : "unknown";
     setConnection(next);
     setSession(read.ok ? read.data : null);
     refreshBudget();

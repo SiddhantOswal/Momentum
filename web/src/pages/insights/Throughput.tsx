@@ -30,7 +30,7 @@ export function Throughput({ history }: { history: PageSection<History> }) {
       {history.status === "ready"
         ? <Boxes history={history.data} />
         : <SectionState section={history} card="throughput" reading="Reading modeled history…"
-          empty="No modeled lots are recorded from May to November." unavailable="Modeled history could not be read." />}
+          empty="No modeled lots are recorded from May to November." unavailable="Modeled history could not be read." notConfigured="Modeled history is not connected." />}
     </Card>
   );
 }

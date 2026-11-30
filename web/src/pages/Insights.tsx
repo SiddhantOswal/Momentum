@@ -25,7 +25,7 @@ import "./insights/insights.css";
  * job record and /api/status; elements with no stored record show the not-connected state. */
 export function Insights() {
   const { view } = useLive();
-  const page = useInsightsPage(view.lots);
+  const page = useInsightsPage(view);
   const latest = page.latestPlan;
   const status = useModelStatus();
   // Questions about these figures go to Arc; the page has no chat of its own.
@@ -68,7 +68,7 @@ export function Insights() {
         {/* No source data, so the card keeps the designed empty look and shows no figure. */}
         <div className="c12" style={{ paddingTop: 8 }}>
           <h2 className="t" style={{ margin: 0 }}>Not connected yet</h2>
-          <div className="lb" style={{ fontSize: 14, marginTop: 2 }}>Sketches only. They need plant data.</div>
+          <div className="lb" style={{ fontSize: 14, marginTop: 2 }}>A sketch only. It needs plant data.</div>
         </div>
         <Capacity />
       </div>
