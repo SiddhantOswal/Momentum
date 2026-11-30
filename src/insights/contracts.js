@@ -1,7 +1,7 @@
 // Response shapes of GET /insights/page (ADR-0016), shared by the page and the Arc summary.
 import { z } from "zod";
 import { DateSchema, DefectSchema, TargetUseClassSchema, TimestampSchema } from "../schemas.js";
-import { AccountPlanEntrySchema } from "../state-schemas.js";
+import { AccountPlanEntrySchema, DueDateSourceSchema } from "../state-schemas.js";
 
 export const INSIGHTS_PAGE_VERSION = "insights-page-v1";
 export const INSIGHTS_TIME_ZONE = "Asia/Kolkata";
@@ -18,8 +18,10 @@ const section = (data) => z.discriminatedUnion("status", [
   z.object({ status: z.literal("ready"), data }).strict(), EmptySchema, UnavailableSchema,
 ]);
 
+const PlanStatusSchema = z.enum(["draft", "approving", "approved"]);
+
 export const LatestPlanSchema = AccountPlanEntrySchema.safeExtend({
-  status: z.enum(["draft", "approving", "approved"]),
+  status: PlanStatusSchema,
   approvedAt: TimestampSchema.nullable(),
 });
 
@@ -33,7 +35,32 @@ export const ModelsSchema = z.object({
   }).strict()).length(5),
 }).strict();
 
+const { shape: entry } = AccountPlanEntrySchema;
+const scheduledPlan = {
+  dueDate: entry.dueDate,
+  dueDateSource: DueDateSourceSchema,
+  daysRemaining: z.number().int().nullable(),
+  late: z.boolean().nullable(),
+  lotId: entry.lotId,
+  jobId: entry.jobId,
+  itemCode: entry.itemCode,
+  plannedAt: entry.plannedAt,
+  status: PlanStatusSchema,
+};
+
+export const DeliverySchema = z.object({
+  ...scheduledPlan,
+  approvedAt: TimestampSchema.nullable(),
+  dispatch: z.object({ status: z.literal("not_connected") }).strict(),
+}).strict();
+
+export const PlanningSchema = z.object({
+  rows: z.array(z.object({ ...scheduledPlan, quantity: entry.quantity }).strict()).min(1).max(20),
+}).strict();
+
 export const LatestPlanSectionSchema = section(LatestPlanSchema);
+export const DeliverySectionSchema = section(DeliverySchema);
+export const PlanningSectionSchema = section(PlanningSchema);
 export const ModelsSectionSchema = section(ModelsSchema);
 
 export const InsightsPageResponseSchema = z.object({
@@ -50,8 +77,8 @@ export const InsightsPageResponseSchema = z.object({
     softwareChecks: UnavailableSchema,
     photoAccuracy: UnavailableSchema,
     jobCard: UnavailableSchema,
-    delivery: UnavailableSchema,
-    planning: UnavailableSchema,
+    delivery: DeliverySectionSchema,
+    planning: PlanningSectionSchema,
     capacity: UnavailableSchema,
   }).strict(),
 }).strict();
