@@ -1,7 +1,7 @@
 # Cloud change: Gemini and database limits for the finals
 
 - Date written: 30 November 2026; replaced on 1 December 2026 with the owner's new values and spend ceiling.
-- Status: NOT APPLIED. The budget alert below is the only cloud command of this record; its result is under "Budget alert".
+- Status: NOT APPLIED. The budget alert and the BigQuery quota have been applied; no limit setting of the service has.
 - Service: Cloud Run `momentum`, `asia-south1`, project `prepagent-hack`.
 
 ## Owner decision, 1 December 2026
@@ -79,7 +79,7 @@ Cost per attempt: 2.29 INR on average over 4 recorded attempts; a full-length ex
 ## What the limits do not control
 
 - Vertex AI capacity: HTTP 429 `RESOURCE_EXHAUSTED` was seen on the router role on 30 November. Raising these limits does not raise Google's quota. No quota request has been made.
-- Project BigQuery quotas: none set.
+- BigQuery: a project daily query quota is set, below.
 
 ## Commands (NOT RUN)
 
@@ -111,3 +111,24 @@ gcloud billing budgets create --billing-account=<account> --display-name="Moment
   --budget-amount=20000INR --start-date=2026-12-01 --end-date=2027-01-09 --credit-types-treatment=exclude-all-credits \
   --threshold-rule=percent=0.25 --threshold-rule=percent=0.50 --threshold-rule=percent=0.75 --threshold-rule=percent=0.90
 ```
+
+## BigQuery daily query quota
+
+Owner decision, 1 December 2026: cap the project at 1 TiB of query data a day, from the default of 200 TiB.
+
+- Reason: a ceiling on database spend that normal use does not reach. The highest day from 24 to 30 November was 4.15 GiB.
+- Effect when reached: every BigQuery query in the project is refused until the quota day ends (midnight US Pacific time).
+- Cost: none to set. At the cap, about 550 INR a day by an estimate from list price that was not checked against the invoice. Held at the cap on many days it would pass the spend ceiling, so it is lowered after the finals to 50 GiB a day.
+- Command:
+
+```
+curl -X POST -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "Content-Type: application/json" \
+  "https://serviceusage.googleapis.com/v1beta1/projects/prepagent-hack/services/bigquery.googleapis.com/consumerQuotaMetrics/bigquery.googleapis.com%2Fquota%2Fquery%2Fusage/limits/%2Fd%2Fproject/consumerOverrides?force=true" \
+  -d '{"overrideValue":"1048576"}'
+```
+
+The value is in MiB. After the finals the same call with `51200`.
+
+- Rollback: delete the override (`DELETE` on the name the command returns, with `force=true`).
+- Result: applied 1 December 2026; read back as 1,048,576 MiB (operation `quf.p33-514663464609-5a077102-d6c7-41e8-89b9-e8bf5bb5706c`). The 50 GiB step after the finals is NOT RUN.
+
