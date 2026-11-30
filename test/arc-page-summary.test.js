@@ -39,7 +39,7 @@ test("facts bind each snapshot value to its label and unit", () => {
     model_scores: "holdout R2 on 219 modeled lots: Warp 0.47, Delamination 0.52, Strength 0.39, Print 0.64, Crack 0.11",
     model_use: "low confidence for Crack",
     model_drivers: "attribution on request",
-    history_months: "modeled 2026-05 to 2026-09: 16 lots, 14,100 boxes; 2026-09 top main defect Delamination, 62.5% of lots",
+    history_months: "modeled history 2026-05 to 2026-09: 16 lots, 14,100 boxes; 2026-09 led by Delamination, 62.5% of lots",
     delivery_date: "delivery date 2026-12-09, 9 days away",
     delivery_dispatch: "dispatch not connected",
     planning_counts: "planned lots: 1, late: 0, undated: 0",
@@ -83,9 +83,9 @@ test("empty, unavailable and not yet described sections are stated as they are",
 test("history names the months that have lots and the main defect of the latest one", async () => {
   const of = async (counts) => phrase(await factsOf([], { months: historyMonths(counts) }), "history_months");
   assert.equal(await of({ "2026-06": { CRACK: [1, 1] } }),
-    "modeled 2026-06: 1 lot, 1 box; 2026-06 top main defect Crack, 100% of lots");
+    "modeled history 2026-06: 1 lot, 1 box; 2026-06 led by Crack, 100% of lots");
   assert.equal(await of({ "2026-07": { WARP: [9, 90] }, "2026-08": { PRINT: [1, 10], CRACK: [1, 10], WARP: [1, 5] } }),
-    "modeled 2026-07 to 2026-08: 12 lots, 115 boxes; 2026-08 3 main defects tied at 33.33% of lots each");
+    "modeled history 2026-07 to 2026-08: 12 lots, 115 boxes; 2026-08 3 main defects tied at 33.33% of lots each");
   assert.equal(phrase(await factsOf([], { months: historyMonths({}) }), "history_state"), "defect history (no history yet)");
 });
 

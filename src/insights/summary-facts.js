@@ -156,10 +156,10 @@ function historyFacts({ months }) {
   const most = Math.max(...groups.map(([, group]) => group.lots));
   const top = groups.filter(([, group]) => group.lots === most);
   const share = `${shown(top[0][1].sharePct)}%`;
-  const main = top.length === 1 ? `top main defect ${DEFECT_NAMES[top[0][0]]}, ${share} of lots`
+  const main = top.length === 1 ? `led by ${DEFECT_NAMES[top[0][0]]}, ${share} of lots`
     : `${top.length} main defects tied at ${share} of lots each`;
   return [fact("history_months", "the modeled lot history and the latest main defect",
-    `modeled ${range}: ${counted(total("lots"), "lot")}, ${counted(total("boxes"), "box", "boxes")}; ${latest.month} ${main}`)];
+    `modeled history ${range}: ${counted(total("lots"), "lot")}, ${counted(total("boxes"), "box", "boxes")}; ${latest.month} ${main}`)];
 }
 
 function jobCardFacts({ itemCode, pages, bytes }) {

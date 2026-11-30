@@ -158,7 +158,7 @@ test("NF-SUM-4 every scrap figure and score keeps its modeled label and none is 
       "modeled recommended scrap 10.11% (321.5 kg, INR 19,000)",
       "modeled recommended scrap lower than entered by 135.28 kg and INR 4,456.7",
       "holdout R2 on 219 modeled lots: Warp 0.47",
-      "modeled 2026-05 to 2026-09: 16 lots, 14,100 boxes",
+      "modeled history 2026-05 to 2026-09: 16 lots, 14,100 boxes",
     ]) assert.ok(turn.answerText.toLowerCase().includes(labelled.toLowerCase()), labelled);
     assert.doesNotMatch(turn.answerText, /measured|actual|saving|saved/i);
   }
