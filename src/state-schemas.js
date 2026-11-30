@@ -1,6 +1,11 @@
 import { z } from "zod";
 import {
+  CurrencySchema,
+  DateSchema,
+  DefectSchema,
   JobIdSchema,
+  LeverChangeSchema,
+  LeversSchema,
   OrderExtractionApiResponseSchema,
   OrderOperatorFieldsSchema,
   ProvenancedValueSchema,
@@ -330,6 +335,54 @@ export const LotRevisionDocSchema = z.object({
   }).strict().nullable(),
   approvingLeaseExpiresAt: TimestampSchema.nullable(),
   approvedAt: TimestampSchema.nullable(),
+}).strict();
+
+export const PlanRiskSchema = z.object({
+  scrapPct: z.number().min(0).max(125).nullable(),
+  scrapKg: z.number().nonnegative(),
+  scrapCost: z.number().nonnegative(),
+  currency: CurrencySchema,
+  primaryDefect: DefectSchema,
+}).strict();
+
+export const DueDateSourceSchema = z.enum([
+  "order_review",        // dueDate is set
+  "not_on_order",        // the review has no delivery date
+  "review_unavailable",  // the review could not be loaded or did not match
+  "no_review",           // planned without a review reference
+]);
+
+const PlanSettingsSchema = z.object({ levers: LeversSchema, risk: PlanRiskSchema }).strict();
+
+export const AccountPlanEntrySchema = z.object({
+  lotId: LotIdSchema,
+  jobId: ArcJobIdSchema,
+  revisionNumber: z.number().int().positive(),
+  // The revision's createdAt, so a replay or an approval never moves a plan up the list.
+  plannedAt: TimestampSchema,
+  orderId: z.string().min(1).max(120),
+  itemCode: z.string().min(1).max(80),
+  quantity: z.number().int().positive(),
+  inkColors: z.number().int().min(0).max(4),
+  dueDate: DateSchema.nullable(),
+  dueDateSource: DueDateSourceSchema,
+  baseline: PlanSettingsSchema,
+  recommended: PlanSettingsSchema,
+  changes: z.array(LeverChangeSchema.pick({ lever: true, from: true, to: true })).max(3),
+  savings: z.object({ kg: z.number().finite(), amount: z.number().finite(), currency: CurrencySchema }).strict(),
+}).strict().refine((entry) => (entry.dueDate !== null) === (entry.dueDateSource === "order_review"), {
+  path: ["dueDate"], message: "a due date is set exactly when it came from the order review",
+});
+
+export const ACCOUNT_PLAN_LIMIT = 20;
+
+// account_plans/{ownerSessionId}: derived from lot revisions, so older releases can ignore it.
+export const AccountPlansDocSchema = z.object({
+  ...base,
+  ownerSessionId: SessionIdSchema,
+  // Newest plannedAt first. Draft or approved status stays on the revision.
+  entries: z.array(AccountPlanEntrySchema).max(ACCOUNT_PLAN_LIMIT),
+  version: z.number().int().nonnegative(),
 }).strict();
 
 export const WeatherObservationDocSchema = z.object({

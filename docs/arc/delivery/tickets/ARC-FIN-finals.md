@@ -77,6 +77,15 @@ Results (built and tested offline on 30 November 2026; F1.6 NOT RUN; independent
 | | F1.6, five samples with history evidence on, timed against 60 s | NOT RUN: needs live BigQuery and Vertex AI | |
 | | Real Google sign-in on another domain; Firebase settings on the deployed project | NOT RUN: tests use a stand-in for Firebase | |
 
+After the independent check (verdict: merge with fixes)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `8320c21` | `npm test`, `npm run eval:offline`, web build, `npm run test:ui` | 1452 tests: 1450 pass, 0 fail, 2 skipped; 215 of 215; built; 238 passed | Delivery lead |
+| `8320c21` | Remove each new check in turn and run `test/google-full-access.test.js` | Each removal fails one test | Delivery lead |
+
+Open: the route matrix covers 11 routes on stand-in services; `getInsights` and `prepareJob` have no adapter in any sign-in mode. The photo `lotId` ownership check applies to Google principals only.
+
 Kept or changed against the ticket text:
 
 - Feedback that names a `lotId` is still refused (404) for Google accounts, on the design review instruction (ADR-0014 on `arc/ARC-FIN-integration`, `027a1e5`). `sql/similar_runs.sql` and `sql/seen_before.sql` show operator notes joined on `lot_id` to every account. It stays until the owner decides.
@@ -185,11 +194,34 @@ Behaviour to know:
 - Test plan: New `account-plan-index` test; `test/firestore-lot-store.test.js`; `test/arc-lot-parity.test.js`.
 - Rollback: Move traffic to the prior revision. R1 ignores the new collection.
 
-Results (NOT RUN)
+Results (built on branch `arc/ARC-FIN-INS-01-plan-index`; independent QA NOT RUN)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `56a13b2` | `node --test test/account-plan-index.test.js` | 9 pass, 0 fail | Backend engineer (builder) |
+| `3557a1f` | `node --test test/account-plan-capture.test.js` | 6 pass, 0 fail | Backend engineer (builder) |
+| `3557a1f` | 13 single changes to the new source lines, each run against the two files above | Each made at least one test fail | Backend engineer (builder) |
+| `e5094cf` | `npm test`, including `test/firestore-lot-store.test.js` and `test/arc-lot-parity.test.js` | 1418 tests: 1416 pass, 0 fail, 2 skip | Backend engineer (builder) |
+| `e5094cf` | `npm run eval:offline` | 215 pass, 0 fail; suites reported NOT BUILT are unchanged | Backend engineer (builder) |
+| `e5094cf` | `npm run build` in `web/`, `npm run test:ui` | NOT RUN (no file under `web/` changed) | |
+| | Live Firestore, TTL policy (`changes/2026-11-30-account-plans-ttl.md`) | NOT RUN | |
+
+- A planned order ID longer than 120 characters, or item code longer than 80, is refused with a validation error before planning: the index schema in ADR-0015 stops there, and the failure would otherwise come after planning.
+
+Repair round 1, after independent QA of `82cc1d2` (merge with fixes). QA of the repair NOT RUN.
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `0b4dfb8` | `npm test` | 1424 tests: 1422 pass, 0 fail, 2 skip | Backend engineer (builder) |
+| `0b4dfb8` | `npm run eval:offline` | 215 pass, 0 fail | Backend engineer (builder) |
+| `0b4dfb8` | 10 single source changes: Singapore day (two ways), lot ID match removed, caller abort swallowed, null scrap percentage as 0, index read outside the transaction, both length limits moved by one either way | Each made a test fail | Backend engineer (builder) |
+
+Known limits, behaviour unchanged:
+
+- Superseded drafts count toward the 20 entries. On the fake store, one approved lot followed by 20 plans of a second lot dropped the approved lot from the index; after the last draft was superseded by a condition edit, `latestPlan` returned `no_plan` although the approved revision still exists.
+- Concurrent plans by one account contend on the index document. On the fake store, 2 or 3 at once all committed; with 4, 5 and 6 at once, 1, 2 and 3 were refused with `SERVICE_UNAVAILABLE`. Live Firestore behaviour is UNVERIFIED.
+- The index schema is strict. If a later release adds a field and is rolled back, the older release fails to read the documents already written with it, and planning is blocked for those accounts until the documents are deleted.
+- Open: the live value of `USTAAD_ENABLE_DURABLE_PO_REVIEWS` was not read. With it off every entry reads `review_unavailable`.
 
 ### ARC-FIN-INS-02 Latest-lot cards (P0)
 - Goal: quantity, scrap, saving, changed settings, bars and settings card from the latest plan.
@@ -200,11 +232,18 @@ Results (NOT RUN)
 - Test plan: New `insights-page-http` test; browser spec with two accounts, extending `test/browser/home-insights.spec.js`; card-by-card check against `GET /jobs/:id` in both themes and phone width.
 - Rollback: Move traffic to the prior revision.
 
-Results (NOT RUN)
+Results (backend for `latestPlan` and `models` only; the ticket is not complete)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `e5094cf` | `node --test test/insights-page-http.test.js` | 10 pass, 0 fail | Backend engineer (builder) |
+| `e5094cf` | 12 single changes to the route, snapshot and registration, each run against that file | Each made at least one test fail | Backend engineer (builder) |
+| `e5094cf` | `npm test` and `npm run eval:offline` | 1416 of 1418 pass, 2 skip; evals 215 of 215 pass | Backend engineer (builder) |
+| | Web cards, browser spec, card check against `GET /jobs/:id` in both themes and phone width, `npm run test:ui` | NOT RUN | |
+
+- `history`, `softwareChecks`, `photoAccuracy`, `jobCard`, `delivery`, `planning` and `capacity` return `unavailable` with `not_connected`.
+- A request with any query parameter is refused with 400.
+- Arc does not read the snapshot yet (SUM-01).
 
 ### ARC-FIN-INS-03 Low-confidence warning (P0)
 - Goal: warn from model status, including for accounts with no lots.

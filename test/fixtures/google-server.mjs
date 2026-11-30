@@ -34,7 +34,8 @@ const fakePorts = module(`
   const adapters = Object.fromEntries(["getApprovedPhotos", "classifyApprovedPhoto", "currentConditions",
     "findSimilarRuns", "findSeenBefore", "getImpactSummary", "queryMetric", "saveFeedback"].map((name) => [name, ok(name)]));
   adapters.getApprovedPhotoImage = async () => ({ ok: true, contentType: "image/jpeg", bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]) });
-  adapters.diagnoseDefectPhoto = async () => ({ ok: true, recognised: false });
+  adapters.diagnoseDefectPhoto = async () => ({ ok: true, recognised: true, diagnosis: { label: "WARP", severity: "LOW" } });
+  adapters.findSimilarRuns = async () => ({ ok: true, runId: "8c1f4d2e-6a7b-4c3d-9e0f-1a2b3c4d5e6f", evidence: [] });
   adapters.getStoredJobSheet = async ({ jobId }) => ({ ...jobSheetFixture, jobId,
     order: { ...jobSheetFixture.order, orderId: "TEST-PO-1" }, createdAt: "2026-11-30T00:00:00.000Z", plantId: "PLANT-01",
     evidence: [], savings: { kg: 0, amount: 0, currency: "INR" }, status: "DRAFT", approvedAt: null, cardUri: null });

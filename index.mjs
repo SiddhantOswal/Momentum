@@ -58,6 +58,7 @@ import { getJob } from "./src/commands/get-job.js";
 import { getLot } from "./src/commands/get-lot.js";
 import { updateLotConditions } from "./src/commands/update-conditions.js";
 import { registerJobCardRoutes } from "./src/job-card-routes.js";
+import { registerInsightsRoutes } from "./src/insights-routes.js";
 import { createWeatherCache, readWeather } from "./src/commands/read-weather.js";
 import { registerPhotoRoutes } from "./src/photo-routes.js";
 import { findSeenBefore } from "./src/commands/history.js";
@@ -1047,6 +1048,7 @@ app.put("/lots/:lotId/conditions", async (c) => {
 });
 
 registerJobCardRoutes(app, { requireSupervisor, commandResponse, commandContext });
+registerInsightsRoutes(app, { requireSupervisor, commandResponse, commandContext });
 
 app.post("/jobs/:id/feedback", async (c) => {
   const authorizationFailure = await requireSupervisor(c);

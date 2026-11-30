@@ -805,3 +805,29 @@ Proposed:
 - **F4. Billing credits.** A founder checks in the console that credits cover Vertex AI and Cloud Run.
 - **F5. Old drafts.** With the approve guard on, the 4 existing DRAFT rows become read-only. Acceptable?
 - Q9 (manual approval checkbox) blocks step 7b; it is already open in the spec.
+
+## 10. Finals additions (30 November 2026)
+
+Design for the work in `finals-plan.md`. The ADRs hold the contracts, failure modes, cost and rollback.
+
+| ADR | Subject |
+|---|---|
+| [ADR-0014](adr/ADR-0014-full-access-and-account-privacy.md) | Full access for verified Google accounts; what stays private |
+| [ADR-0015](adr/ADR-0015-latest-lot-index.md) | `account_plans` index and due date capture |
+| [ADR-0016](adr/ADR-0016-insights-snapshot-contract.md) | Insights snapshot, capacity and attribution contracts |
+| [ADR-0017](adr/ADR-0017-arc-page-summary.md) | Arc page summary |
+| [ADR-0018](adr/ADR-0018-photo-serving-and-upload-safety.md) | Approved photos and upload safety |
+| [ADR-0019](adr/ADR-0019-release-evidence-files.md) | Release evidence files |
+
+New routes (planned, not built):
+
+| Route | Auth | Notes |
+|---|---|---|
+| `GET /insights/page` | signed in | Snapshot; per-section status (ADR-0016) |
+| `PUT /insights/capacity` | signed in, same origin | Entered operator hours (ADR-0016) |
+| `GET /insights/attribution?jobId=` | signed in, owned job | BigQuery only, no Gemini (ADR-0016) |
+| `GET /evidence/approved-photos/:photoId/image` | signed in | Verified, stripped image (ADR-0018) |
+
+Changed: `GET /evidence/approved-photos` adds `imageUrl`; `POST /evidence/diagnose-photo` returns no storage URI (ADR-0018); `GET /impact/summary` requires sign-in (ADR-0014); Arc gains the fixed action `summarize_insights` (ADR-0017).
+
+New stored data: Firestore `account_plans`, `account_capacity`; storage prefix `uploads/`. New environment value: `USTAAD_RELEASE_COMMIT`.
