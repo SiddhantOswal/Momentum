@@ -33,3 +33,4 @@ config
 *.log
 
 !config/approved-photos.json
+!config/photo-accuracy.json

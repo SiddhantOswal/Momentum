@@ -19,6 +19,15 @@ function replyDeclarations(scope) {
       },
     },
     {
+      name: "reply_not_recorded",
+      description: "Say that Momentum holds no data for an in-scope question: measured savings, a forecast of future results, or a plant sensor reading.",
+      parameters: {
+        type: "OBJECT",
+        properties: { subject: { type: "STRING", enum: [...scope.notRecordedSubjects] } },
+        required: ["subject"],
+      },
+    },
+    {
       name: "ask_clarification",
       description: "Ask the user for the one thing a request is missing.",
       parameters: {

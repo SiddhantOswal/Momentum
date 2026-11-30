@@ -56,7 +56,7 @@ const unavailable = (reasonCode) => ({ ok: false, error: { code: "SERVICE_UNAVAI
 function notAdmitted(admission) {
   if (admission.code !== "PHOTO_DAILY_LIMIT_REACHED") return unavailable(admission.code);
   return { ok: false, status: 429, error: { code: admission.code, retryAfterSeconds: admission.retryAfterSeconds,
-    message: "You have reached today's photo upload limit. Try again after midnight IST." } };
+    message: "You have reached today's upload limit for photos and purchase orders. Try again after midnight IST." } };
 }
 
 // The name depends only on the account, the day and the cleaned bytes, so a retry finds its own object.

@@ -1,7 +1,33 @@
+import { createHash } from "node:crypto";
 import { OrderOperatorFieldsSchema } from "../schemas.js";
 import { liveActor } from "./live-events.js";
 import { readPurchaseOrderUpload } from "./purchase-order-upload.js";
 import { validationFailure } from "./validation.js";
+
+const refused = (status, code, message, extra = {}) => ({ ok: false, status, error: { code, message, ...extra } });
+
+/** Counts an uploaded order against the account's daily limit before it is stored or read. */
+async function admitUploadedOrder({ fileBytes }, { orderId }, { principal, signal, servicePorts, executionMode }) {
+  if (!principal?.sessionId) return refused(401, "DEMO_SESSION_REQUIRED", "Sign in to upload an order.");
+  // Checked first, so an order that could never be planned does not use up an upload.
+  if (executionMode === "live-service" && !orderId?.startsWith("TEST-")) {
+    return validationFailure([{
+      field: "orderId",
+      path: ["operatorFields", "orderId"],
+      code: "test_order_required",
+      message: "Enter an order ID that starts with TEST- followed by the PO number.",
+    }], "Operator-supplied order context is invalid.");
+  }
+  // Marked as an order, so a photo already counted today is not taken for it.
+  const photoHash = createHash("sha256").update("purchase-order\n").update(fileBytes).digest("hex");
+  const admission = await servicePorts.orderUpload.admit({ principal, photoHash, signal });
+  if (admission.ok) return admission;
+  if (admission.code !== "PHOTO_DAILY_LIMIT_REACHED") {
+    return refused(503, "SERVICE_UNAVAILABLE", "The upload could not be counted, so the order was not read. Try again.");
+  }
+  return refused(429, admission.code, "You have reached today's upload limit for photos and purchase orders. Try again after midnight IST.",
+    { retryAfterSeconds: admission.retryAfterSeconds });
+}
 
 /**
  * Reads one purchase order into a review record. `fields` holds the upload
@@ -22,6 +48,7 @@ export async function readOrder({ fields = {}, reviewId } = {}, {
     invalidMessage: "Purchase order upload is invalid.",
     executionMode,
     purchaseOrderPolicy,
+    uploadsOpen: Boolean(servicePorts?.orderUpload),
   });
   if (!upload.ok) return upload;
 
@@ -55,9 +82,17 @@ export async function readOrder({ fields = {}, reviewId } = {}, {
     }], "Purchase order line selection is invalid.");
   }
 
+  let storage;
+  if (upload.uploaded) {
+    const admitted = await admitUploadedOrder(upload, operatorFields.data, { principal, signal, servicePorts, executionMode });
+    if (!admitted.ok) return admitted;
+    storage = { accountId: principal.sessionId, dayWindow: admitted.dayWindow };
+  }
+
   const extraction = await servicePorts.extractOrderForReview({
     file: upload.file,
     operatorFields: operatorFields.data,
+    ...(storage === undefined ? {} : { upload: storage }),
     ...(selectedLineIndex === undefined ? {} : { selectedLineIndex }),
     ...(typeof principal?.sessionId === "string" ? { ownerSessionId: principal.sessionId } : {}),
     ...(reviewId === undefined ? {} : { reviewId }),

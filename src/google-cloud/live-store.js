@@ -76,6 +76,8 @@ function memoryBackend() {
   };
 }
 
+const LISTENER_RETRY_MS = 5000;
+
 function firestoreBackend(db, ownerId) {
   const root = ownerId ? db.collection("account_live").doc(ownerId) : db;
   const lotsRef = root.collection("lots");
@@ -87,13 +89,23 @@ function firestoreBackend(db, ownerId) {
   let eventsReady = false;
   const ready = () => lotsReady && eventsReady;
   const emit = () => { for (const listener of listeners) listener(current, ready()); };
+  // A listener that reports an error has stopped for good, so both are opened again after a pause.
+  // Subscribers keep the last view meanwhile.
+  const restart = (error) => {
+    if (!unsubscribe) return;
+    console.error(JSON.stringify({ event: "live_listener_failed", code: String(error?.code ?? "unknown").slice(0, 40) }));
+    unsubscribe();
+    unsubscribe = undefined;
+    lotsReady = eventsReady = false;
+    setTimeout(() => { if (listeners.size > 0 && !unsubscribe) start(); }, LISTENER_RETRY_MS);
+  };
   const start = () => {
     const stopLots = lotsRef.orderBy("updatedAt", "desc").limit(LOT_LIMIT).onSnapshot(
       (snap) => { lotsReady = true; current = { ...current, lots: snap.docs.map((d) => d.data()).filter(listed) }; emit(); },
-      () => { /* the listener retries on its own; subscribers keep the last view */ });
+      restart);
     const stopEvents = eventsRef.orderBy("at", "desc").limit(EVENT_LIMIT).onSnapshot(
       (snap) => { eventsReady = true; current = { ...current, events: snap.docs.map((d) => d.data()) }; emit(); },
-      () => {});
+      restart);
     unsubscribe = () => { stopLots(); stopEvents(); };
   };
   return {

@@ -40,14 +40,14 @@ export function SampleOrders({ lots, job }: { lots: LiveLot[]; job?: Result<JobR
     ],
   }));
   return (
-    <Card title="Approved sample orders" span={8} className="hm-orders">
+    <Card title="Recent orders" span={8} className="hm-orders">
       <div className="hm-cont">
         <span style={{ fontSize: 15, fontWeight: 600 }}>Continue review</span>
         <span className="lb">Open reviews are not listed here yet.</span>
       </div>
-      <Table label="Lots from approved sample orders" rowHeight={56}
+      <Table label="Recent lots" rowHeight={56}
         columns={[{ label: "Lot", width: "170px" }, { label: "Stage", width: "150px" }, { label: "Model flag", width: "184px" }, { label: "Status", width: "1fr" }]}
-        rows={rows} empty="No lots yet. Try a sample order to start one." />
+        rows={rows} empty="No lots yet. Start one from a purchase order." />
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12, borderTop: "1px solid var(--ln)", paddingTop: 14, marginTop: 2 }}>
         <span className="lb" style={{ fontSize: 14, color: "var(--tx)" }}>
           {sheet && `Humidity ${formatNumber(sheet.conditions.ambientRhPct, 1)}% ${sheet.conditions.supervisorConfirmed ? "confirmed" : "entered"}. Paper moisture ${formatNumber(sheet.conditions.paperMoisturePct, 1)}%.`}

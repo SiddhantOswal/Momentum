@@ -1105,3 +1105,41 @@ test('the phone sheet has no sideways scroll on the review and conditions cards'
   await expect(panel.getByRole('region', { name: 'Planned settings' })).toBeVisible();
   await expectNoSidewaysScroll(page);
 });
+
+test('closing Arc keeps the conditions the operator typed', async ({ page }) => {
+  await mockTurns(page, [{ events: (id) => oneStep(id, { tool: 'set_conditions', kind: 'lot_preparation', resultRef: { kind: 'lot', id: LOT_ID } }) }]);
+  await page.route(/\/lots\/[^/]+$/, (route) => route.fulfill(json(200, { ok: true, lot: LOT, revision: null })));
+  const panel = await openArc(page);
+  await type(panel, 'Humidity is 44 percent');
+  const rows = panel.getByRole('region', { name: 'Conditions' });
+  await expect(rows.getByLabel('Humidity')).toHaveValue('44');
+  await rows.getByLabel('Humidity').fill('51');
+  await rows.getByLabel('Ambient temperature').fill('29');
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await page.getByRole('button', { name: 'Open Arc by Momentum' }).click();
+  await expect(rows.getByLabel('Humidity')).toHaveValue('51');
+  await expect(rows.getByLabel('Ambient temperature')).toHaveValue('29');
+  await expect(rows.getByLabel('Paper moisture')).toHaveValue('7.1');
+});
+
+test('following a next step link closes Arc and shows the page', async ({ page }) => {
+  await mockTurns(page, [], session({ activeLots: [{ lotId: LOT_ID, stage: 'conditions', currentJobId: null, currentRevision: 0 }] }));
+  const panel = await openArc(page, { hash: '#/home' });
+  await panel.getByRole('link', { name: 'Confirm conditions' }).click();
+  await expect(page).toHaveURL(/#\/new-lot\/conditions$/);
+  await expect(panel).toBeHidden();
+});
+
+test('a later conditions card shows the newer saved value, not one typed on an earlier card', async ({ page }) => {
+  const setConditions = { events: (id) => oneStep(id, { tool: 'set_conditions', kind: 'lot_preparation', resultRef: { kind: 'lot', id: LOT_ID } }) };
+  await mockTurns(page, [setConditions, setConditions]);
+  let lot = LOT;
+  await page.route(/\/lots\/[^/]+$/, (route) => route.fulfill(json(200, { ok: true, lot, revision: null })));
+  const panel = await openArc(page);
+  await type(panel, 'Humidity is 44 percent');
+  await panel.getByRole('region', { name: 'Conditions' }).getByLabel('Humidity').fill('51');
+  lot = { ...LOT, draftConditions: LOT.draftConditions.map((entry) => (entry.field === 'ambientRhPct' ? { ...entry, value: 62 } : entry)) };
+  await type(panel, 'Humidity is 62 percent');
+  await expect(panel.getByRole('region', { name: 'Conditions' }).last().getByLabel('Humidity')).toHaveValue('62');
+});

@@ -734,7 +734,7 @@ Steps: sign in with any verified Google account; open any page or ask Arc; plan,
 | Empty | A new account sees empty states, never another account's records |
 | Partial | A feature whose source fails shows as unavailable; the rest work |
 | Failed | A sign-in failure says to sign in again |
-| Blocked | Unverified email or a non-Google provider; a flag off on the revision; a real order or non-sample file |
+| Blocked | Unverified email or a non-Google provider; a flag off on the revision; a non-sample file while order upload is off |
 | Off-topic | J5 |
 | Insufficient data | J4 |
 
@@ -742,7 +742,7 @@ Steps: sign in with any verified Google account; open any page or ask Arc; plan,
 - F1.2 With the flags on, every service port reports available and every route returns 200 for a Google user with a valid request, including Arc metrics with catalog values, history, similar lots, conditions, impact and both photo routes.
 - F1.3 A second account requesting the first account's job, card, lot, turn or upload gets 404, including a photo upload that names the other account's `lotId`.
 - F1.4 No tool or message lets Arc approve. Approval needs the checkbox, Approve and the current revision fingerprint.
-- F1.5 A real order or a file outside the sample allowlist is refused for every account, before any charge.
+- F1.5 While order upload is switched off, a file outside the sample allowlist is refused for every account, before any charge. Switched on, an uploaded order follows ADR-0020: one shared daily limit with photos, a `TEST-` order ID, deletion after 30 days and the same human approval.
 - F1.6 All five samples plan with history evidence on within the 60 s route limit; each time is recorded.
 - F1.7 One account that exceeds its request limit is refused with a message saying when to retry, while another account on the same network address keeps working. BigQuery-backed routes have a tighter limit and a bounded cache, and keep their byte caps.
 - F1.8 The README, landing page and screen text no longer say these features are off.

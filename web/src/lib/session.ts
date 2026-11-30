@@ -1,4 +1,4 @@
-import { ensureSession, type Defect, type Result } from "./api";
+import { ensureSession, leaveIfSignedOut, type Defect, type Result } from "./api";
 
 export { ensureSession };
 
@@ -8,6 +8,7 @@ export async function send<T>(path: string, init: RequestInit): Promise<Result<T
     const response = await fetch(path, { credentials: "same-origin", ...init, headers: { Accept: "application/json", ...init.headers } });
     const body = await response.json().catch(() => undefined);
     if (!response.ok || body?.ok === false) {
+      leaveIfSignedOut(response.status, body?.error?.code);
       const issue = body?.error?.issues?.[0]?.message;
       return { ok: false, status: response.status, error: issue ?? body?.error?.message ?? `Request failed (${response.status})` };
     }

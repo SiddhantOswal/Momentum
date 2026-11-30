@@ -24,7 +24,7 @@ Citations are from `arc/ARC-FIN-integration` at `058e08d`.
 5. `POST /evidence/diagnose-photo` accepts `lotId` only when `accountOwnsJob` or `accountOwnsLot` (or the demo equivalents) is true; otherwise 404. Today any matching string is published (`src/commands/photos.js`, `diagnoseUploadedPhoto`).
 6. `GET /impact/summary` gets `requireSupervisor`. It has none today (`index.mjs:1179-1181`), so turning the flag on would expose a BigQuery-backed route without sign-in.
 7. Approval does not change: checkbox, revision fingerprint, `beginApproval`, human only. No Arc tool approves.
-8. Real orders stay refused (`index.mjs` `purchaseOrderPolicy.acceptRealOrders: false`) and the sample allowlist stays.
+8. Real orders stay refused (`index.mjs` `purchaseOrderPolicy.acceptRealOrders: false`) and the sample allowlist stays. Replaced by ADR-0020.
 9. Per-account rate limit (ACC-02): the limiter's `getSessionId` also reads the Firebase principal. Today it reads only the demo cookie (`index.mjs:209-215`), and the `/api/*` style limiters run before sign-in is verified, so the account limit has to be applied after `requireSupervisor` (and in the Arc auth step) and not in the existing pre-auth middleware. The counter is in memory per instance, like the current one.
 
 ## Plan points that do not fit the code

@@ -19,7 +19,7 @@ test("the active config gives crack the advisory class and the other four the op
     const model = active.models.find((entry) => entry.defect === defect);
     // One plain phrasing for every target; it names the lots as modelled, not measured.
     assert.match(targetUse[defect].reason,
-      new RegExp(`^Model fit on ${active.holdout.sampleCount} modelled September 2026 lots: ${model.r2.toFixed(2)} \\(R²\\)`),
+      new RegExp(`^Model fit on ${active.holdout.sampleCount} modeled September 2026 lots: ${model.r2.toFixed(2)} \\(R²\\)`),
       `${defect} reason cites its holdout fit`);
     assert.doesNotMatch(targetUse[defect].reason, /\bholdout\b|\bR2\b|accura/i);
   }

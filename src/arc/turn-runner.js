@@ -29,7 +29,7 @@ const turnError = (code) => Object.assign(new Error(code), { code });
 const safeCode = (value) => typeof value === "string" && /^[A-Z][A-Z0-9_]{0,63}$/.test(value) ? value : "SERVICE_UNAVAILABLE";
 const callSchema = z.strictObject({ name: ToolNameSchema, args: z.record(z.string(), z.unknown()) });
 const replySchema = z.object({
-  code: z.enum(["reply_out_of_scope", "ask_clarification", "explain_cannot_approve"]),
+  code: z.enum(["reply_out_of_scope", "reply_not_recorded", "ask_clarification", "explain_cannot_approve"]),
   args: z.record(z.string(), z.unknown()).optional(),
 }).strict();
 const answerTextSchema = z.string().trim().min(1).max(1200);

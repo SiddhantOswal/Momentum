@@ -1,7 +1,8 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Card } from "../components/m";
 import { formatNumber } from "../lib/api";
-import type { ExtractedLine, Extraction } from "./newlot/api";
+import { ensureSession } from "../lib/session";
+import { call, type ExtractedLine, type Extraction, type Status } from "./newlot/api";
 import { changeContext, chooseLine, chooseSample, chooseUpload, editOrderValue, readOrder } from "./newlot/actions";
 import { FieldInput, FieldSelect, IdsBar, NewLotPage, StatusIcon, Toasts, useToasts } from "./newlot/parts";
 import { SAMPLES, updateLot, useLot, type LotState } from "./newlot/store";
@@ -38,11 +39,25 @@ function orderProblem(lot: LotState): string | undefined {
   return undefined;
 }
 
+/** Whether the server reads orders other than the samples. Until it says so, only samples are offered. */
+function useOrderUploadOpen() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let current = true;
+    void ensureSession().then(() => call<Status>("/api/status")).then((status) => {
+      if (current && status.ok) setOpen(status.data.runtimeAvailability?.orderUploadOpen === true);
+    });
+    return () => { current = false; };
+  }, []);
+  return open;
+}
+
 function PurchaseOrderCard({ lot, onToast }: { lot: LotState; onToast: ReturnType<typeof useToasts>["show"] }) {
   const [busy, setBusy] = useState<"" | "sample" | "read">("");
   const [error, setError] = useState<string>();
   const fileInput = useRef<HTMLInputElement>(null);
   const contextReady = Object.values(lot.context).every((value) => value.trim() !== "");
+  const uploadOpen = useOrderUploadOpen();
 
   const pickSample = async (id: (typeof SAMPLES)[number]["id"]) => {
     setBusy("sample"); setError(undefined);
@@ -99,9 +114,12 @@ function PurchaseOrderCard({ lot, onToast }: { lot: LotState; onToast: ReturnTyp
             {busy === "read" ? "Reading the order" : "Read order with Gemini"}
           </Button>
           <span className="lb" style={{ fontSize: 13 }}>
-            {!lot.file ? "Pick an approved sample." : !contextReady ? "Enter the order ID and the loaded paper first." : "Gemini reads the file once; the catalog match runs in code."}
+            {!lot.file ? (uploadOpen ? "Pick a sample or upload an order." : "Pick an approved sample.") : !contextReady ? "Enter the order ID and the loaded paper first." : "Gemini reads the file once; the catalog match runs in code."}
           </span>
         </div>
+        {uploadOpen && <p className="lb" style={{ margin: "10px 0 0", fontSize: 13 }}>
+          Uploaded orders share the daily photo upload limit and are deleted after 30 days.
+        </p>}
         {error && <p className="err" role="alert">{error}</p>}
       </div>
     </Card>

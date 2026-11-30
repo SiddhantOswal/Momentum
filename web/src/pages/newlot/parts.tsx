@@ -15,8 +15,9 @@ export function NewLotPage({ step, sub, ids, toasts, children }: {
       <PageHeader title="New lot" sub={sub} />
       <Stepper current={step} />
       {ids}
-      {children}
+      {/* Before the content: on narrow screens a message sits in the page, where it can be seen. */}
       {toasts}
+      {children}
     </div>
   );
 }

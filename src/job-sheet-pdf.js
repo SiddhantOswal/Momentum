@@ -146,7 +146,7 @@ function collectText(jobSheet, explanationHeading, approvedAt) {
   // Totals and savings name their targets only when some target is left out of them.
   const coverage = counted.length < 5 ? ` (covers ${counted.join(", ")})` : "";
   const lines = [
-    ["title", "Production Job Sheet"],
+    ["title", "Production Job Card"],
     ["line", `Job ID: ${jobSheet.jobId}`],
     ["line", `Status: ${jobSheet.status}`],
     ...(jobSheet.status === "APPROVED" && approvedAt ? [["line", `Approval recorded: ${minuteOf(approvedAt)}`]] : []),
@@ -371,7 +371,7 @@ export async function renderJobSheetPdf(input, {
     compress: false,
     subset: true,
     info: {
-      Title: `Production Job Sheet ${jobSheet.jobId}`,
+      Title: `Production Job Card ${jobSheet.jobId}`,
       Subject: `Order ${jobSheet.order.orderId}`,
     },
   });

@@ -121,12 +121,30 @@ export function Frame({ route, theme, toggleTheme, children }: { route: Route; t
   }, []);
 
   useEffect(() => { setMenuOpen(false); }, [route.id]);
+  // A new page starts at its top, with the keyboard there too.
+  const shownRoute = useRef(route.id);
+  useEffect(() => {
+    if (shownRoute.current === route.id) return;
+    shownRoute.current = route.id;
+    window.scrollTo(0, 0);
+    mainRef.current?.focus({ preventScroll: true });
+  }, [route.id]);
   useEffect(() => {
     if (!menuOpen) return;
     menuCloseRef.current?.focus();
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") closeMenu(); };
+    // A tap outside the drawer, or on any of its links (including the current page), closes it.
+    const onClick = (event: MouseEvent) => {
+      const target = event.target as Element;
+      if (menuRef.current?.contains(target)) return;
+      if (!target.closest("#side-nav") || target.closest("#side-nav a")) setMenuOpen(false);
+    };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    document.addEventListener("click", onClick);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("click", onClick);
+    };
   }, [menuOpen, closeMenu]);
 
   return (

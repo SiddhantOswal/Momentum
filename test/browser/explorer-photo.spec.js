@@ -123,10 +123,8 @@ for (const theme of ['dark', 'light']) {
     await expect(page.locator('.pe-floor')).toHaveText(/Conditions on this job\s*47% humidity confirmed/);
 
     await expect(page.getByText('Modeled lots', { exact: true })).toHaveCount(0);
-    const history = page.getByRole('combobox', { name: 'Historical evidence' });
-    await expect(history.locator('option:not([disabled])')).toHaveText(['Warp', 'Delamination', 'Strength', 'Print', 'Crack']);
-    await history.selectOption('Delamination');
-    await expect(history).toHaveValue('Delamination');
+    await expect(page.getByRole('heading', { name: 'Historical evidence' })).toBeVisible();
+    await expect(page.getByRole('combobox')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Open Insights' })).toHaveAttribute('href', '#/insights');
     await expect(page.getByText('Fit score 0.64 on 219 modeled lots', { exact: true })).toBeVisible();
     await expect(page.getByText('Low confidence. Fit score 0.11 on 219 modeled lots', { exact: true })).toBeVisible();

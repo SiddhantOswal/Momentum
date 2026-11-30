@@ -704,6 +704,50 @@ Results (NOT RUN)
 |---|---|---|---|
 | | NOT RUN | | |
 
+### ARC-FIN-ORD-01 Uploaded purchase orders (P0)
+
+- Goal: a signed-in account uploads a PDF or JPEG purchase order, Gemini reads it, and a catalog item can be planned and approved (ADR-0020).
+- Owner: backend and frontend engineers. Depends on PHO-02 (daily upload limit, `uploads/` lifecycle rule).
+- Acceptance:
+  1. With the gate closed, a file outside the samples is refused before any charge, as before.
+  2. With the gate open, the owner reads an uploaded order; it is counted once against the shared daily limit before storage or Gemini; the next upload over the limit gets a 429 that says when to retry.
+  3. A missing `TEST-` order ID is refused before the order is counted.
+  4. The file is stored under `uploads/<account>/<date>/` and no response names it.
+  5. An uploaded order cannot be planned without its owner's stored review.
+  6. An item outside the catalog stops at review.
+  7. Text in an uploaded file changes no tool, approval or figure.
+- Test plan: command and service tests with a fake store and a recorded model reply; an injection case in `evals/po-injection.test.js`; browser tests for both gate states; after deployment, one real PDF and one phone photo of an order read live (needs the release owner).
+
+Status 30 November 2026: built, gate closed. Affected unit tests, `npm run eval:offline` (238 pass) and four browser files (185 pass) were run; full suites NOT RUN until the batch milestone. Services run live from a developer machine on 30 November (changes/2026-11-30-live-upload-check.md). On a deployment, and with a phone photo: NOT RUN. To open the gate the release sets `USTAAD_ENABLE_ORDER_UPLOAD=true`.
+
+### ARC-FIN-PHO-03 Approved photo results (P1)
+
+Inspection, 30 November 2026: the ten photos were downloaded at their pinned generations; size and SHA-256 matched the registry for all ten; no EXIF data in the first 64 KB; no people seen at reduced size. Third-party brands are readable on the boxes in photos 1, 2, 7, 8 and 9, and other firms' goods appear behind the boxes in photos 3, 5, 6, 8 and 10. Photo 2 has a handwritten number and photo 8 a web address. Small print was not read at full size. The owner accepted showing them as they are; Om's confirmation that no customer confidentiality agreement covers them is open.
+
+Label check, 30 November 2026: the classification service was run from a developer machine against Vertex AI (`gemini-3.5-flash`), three times over the ten photos for each variant. These runs are not on the deployed product path and are not the release record.
+
+| Variant | Matched, of 30 | Result |
+|---|---|---|
+| Current prompt `photo/v1` and settings | 21 | Photos 1, 4 to 7, 9 and 10 matched in every run; 2, 3 and 8 matched in none |
+| Draft prompt with fuller definitions of each defect | 7 | Rejected |
+| Current prompt, thinking level HIGH | 20 | Rejected |
+
+No prompt or setting was changed. Ten matches of ten (QA-06) is BLOCKED: the owner reported that the domain expert confirmed the labels of photos 2 (crack), 3 (crushed) and 8 (print). The model reads photo 8 as delamination and photo 3 as no defect. Next step: the domain expert describes what shows each defect in those three photos, or the product keeps 7 of 10.
+
+Release record: `tools/record-photo-accuracy.mjs` writes `config/photo-accuracy.json` from the deployed revision (ADR-0019). Tool tests pass; the live run is NOT RUN.
+
+
+### ARC-FIN-QA07 Arc answers (P0)
+
+Part 1, 30 November 2026 (ledger V3, V8):
+- Router prompt `router/v2` says what each function answers, so questions about the plant's data are no longer refused as off topic.
+- A new reply, `reply_not_recorded`, says what is missing for measured savings, forecasts and plant sensor readings (`config/arc-scope.json`, `arc-scope-v2`). The text is fixed in the config and holds no figure.
+- List steps say what to do next instead of "Arc finished the requested steps."; a defect history answer states the average rate.
+
+Live routing check, 30 November 2026, from a developer machine with the router role, 21 questions three times each: 63 calls, 57 returned a function and all 57 were the expected one; 6 failed. A follow-up on four of those questions showed Vertex 429 (resource exhausted). The check ran without the app's retry. "What savings does the model estimate?" went to the not-recorded reply (measured savings or forecast). Not covered: the deployed Arc turn, response times against spec 3.5.
+
+Open: AR-20, AR-34, AR-41, AR-46.
+
 ### ARC-FIN-SEC Security review repairs (P0)
 - Goal: close the review findings M1 to M3, L1 and L2 on integration `2c0304a`.
 - Depends on: INS-04, INS-05, INS-07, GEM-01, GEM-02.
@@ -730,3 +774,53 @@ Results (branch `arc/ARC-FIN-SEC-fixes`; re-review NOT RUN; no cloud call)
 - Changed assertions: failures were required to be uncached and are now kept 30 s (history, attribution, job card). The preflight request-error test uses a local target, because other hosts are now refused.
 - Open (owner): `costShareInr` 280; billing alert amount and recipients. At maximum explanation output (7.84 INR before input) 120 calls cost 941.21 INR, above the 800 INR cap.
 - NOT RUN: `npm test`, `npm run eval:offline`, web build, browser tests, Docker image build.
+
+### ARC-FIN-QA11 Layout and accessibility (P2)
+
+Part 1, 30 November 2026, measured by `test/browser/layout-contrast.spec.js` on 12 pages, dark and light, at 1280x720, 834x1112 and 375x812, with the local server and no lot data:
+- V13: no page scrolls sideways. States with lot data were not measured.
+- CT-01: three muted-text pairs were below 4.5:1. `--dim` in `web/public/arc-tokens.css` is now `#7D8792` (dark, from `#7B8590`) and `#5C6772` (light, from `#66717C`); the design source keeps the old values. Text over images, gradients and translucent layers is not measured.
+- V14: not a fault. With the phone menu open, every link has its name.
+
+Open: F36, SE-02, V15, the landing stamp overlap, ARC-QA-04 leftovers and the two intermittent tests.
+
+30 November 2026, AR-34, AR-41 and F36: typed conditions and settings are kept when the Arc panel is closed and reopened (until the page reloads or they are confirmed); a page link inside Arc closes the panel; the phone menu closes on a tap outside it and on any of its links. Three new browser tests failed without the change and pass with it; `arc-shell`, `arc-screens` and `ask-insights` 104 passed.
+
+30 November 2026, SE-02 and V15: a request refused with `AUTHENTICATION_REQUIRED` or `INVALID_AUTHENTICATION` sends the browser to `/login` (an ended demo session does not). The Plant Explorer defect list, which changed nothing, is removed; the Insights link stays. Browser files `explorer-photo`, `arc-shell`, `arc-screens`, `new-lot`, `ask-insights` and `home-insights`: 251 passed. Not checked against a live Google session.
+
+### ARC-FIN-V19 Arc response times (P2)
+
+Measured 30 November 2026 from a developer machine against live Vertex AI, one call at a time. These are not task-run records of a deployed app, so they do not confirm the targets in spec 3.5 (still proposed).
+
+| Step | Successful runs | p50 | p95 | Slowest | Target p50 / p95 |
+|---|---|---|---|---|---|
+| Router call (no app retry; 6 of 63 failed) | 57 | 1.3 s | 4.8 s | 12.5 s | 2 s / 4 s |
+| Order read, with upload and catalog match | 20 | 7.4 s | 10.0 s | 12.3 s | 8 s / 15 s |
+| Photo diagnosis, with upload | 20 | 6.3 s | 9.0 s | 13.6 s | 6 s / 10 s |
+
+Router p95 and photo p50 are over their targets. Each role now has a time limit (ARC-FIN-GEM-03). No code change here. NOT MEASURED: first visible event, explanation, answer writer, `plan_lot`, a typed data question end to end; they need a deployment.
+
+### ARC-FIN-QA12 Checks not run before (P1 to P3)
+
+30 November 2026, at `5716aa6`: an independent tester reproduced 28 findings, found 24 gone and left COLD-01, LOAD-01 and SLOW-01 NOT RUN (they need a deployment). The full table is kept with the audit records.
+
+Fixed: F09, F16, F20, F22, F23, F24, F26, F28, F30, F31, F37, F42, F43, SR-10, SR-11c, SR-16, B16, B18, C03, D01, D02, D03. B16: the New Lot card now shows the same limits line as Arc, and the approval checkbox keeps "I reviewed the settings and limits on this card."
+
+Not changed: B02 (`/classic` is kept for the offline backup, owner decision); B03 (the approval line shows no demo wording, ARC-M6-21); C02 (needs the domain expert); C04, C05 (wording variants, no change); F40 (removing or rewiring Revise is a design change).
+
+Skipped by owner decision, 30 November: the landing stamp overlap, ARC-QA-04 leftovers and the two intermittent tests.
+
+After the fixes: `npm test` 1690 tests, 1688 pass, 2 skipped; evals 242 of 242; web and site builds ok; browser 337 passed. Of the fixes, F09, F20, F24, F26, F28, F30, F31, F37, F42, F43, SR-11c and SR-16 have no new test.
+
+### ARC-FIN-B2-REVIEW Batch 2 review and test, 1 December 2026
+
+An independent code review and an independent test of `3c1282b` both returned conditional go. The test re-ran every suite with the same counts as above.
+
+Fixed after them: an unconfirmed typed value no longer shows on a later Arc card; a failed status check keeps a running approval pending; a first plan whose inputs changed keeps its lot ID; a discarded or second failed plan no longer shows an older partial result; the review tick is cleared when a failed approval re-reads the card; phone messages are on screen; New Lot shows the limits line; the upload gate requires Google sign-in and counts an order separately from a photo; Explorer skips a replaced or unreadable tab plan; the trace read returns to sign-in; the live listener and stream retries are tidied; a modified click on an Arc link leaves Arc open; Recovery says when its comparison is out of date.
+
+Owner decision, 1 December (operator card): while a newer revision waits for approval, the approved card shows no settings and says to check with the supervisor.
+
+After the fixes: `npm test` 1691 tests, 1689 pass, 2 skipped; evals 243 of 243; web build ok; browser 340 passed (two untracked probe files left by the tester were not run). Five new tests were confirmed to fail without the fixes. These fixes were not reviewed again independently.
+
+Not changed: "Nothing was stored" on a blocked order is said even if removing the file failed; an identity-provider error during a session check sends the browser to sign-in; the planned limit counts an attempt whose result is discarded. NOT RUN: anything on a deployment, a live Google session, a phone.
+

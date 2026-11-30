@@ -124,7 +124,8 @@
   .m .nl .fr { grid-template-columns: 1fr minmax(150px, 190px); }
   .m .nl .ctx { grid-template-columns: 1fr; }
   .m .nl .route { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 10px; }
-  .m .nl .tsts { top: auto; bottom: 16px; right: 16px; }
+  /* In the page, so a message never covers the button below it. */
+  .m .nl .tsts { position: static; width: auto; max-width: none; }
   .m .nl .bar { flex-wrap: wrap; }
   .m .nl .bar > * { white-space: normal; }
 }

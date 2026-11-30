@@ -6,10 +6,11 @@ import {
   type Defect, type DraftCondition, type JobRecord, type LeverKey, type LotRecord, type OrderReview, type OrderReviewLine,
   type RevisionBlock, type StoredJob,
 } from "../../lib/arc";
+import { modelLimits } from "../../lib/model-limits";
 import { href } from "../../lib/routes";
 import { LEVERS } from "../../lib/session";
 import { Button, ButtonLink, Icon, IdleMark } from "../m";
-import { ArcSteps, Loading, NotConnectedNote, Problem, ReviewCheck, ScreenHead, Tabs, useArcScreen } from "./parts";
+import { ArcSteps, Loading, NotConnectedNote, Problem, ReviewCheck, ScreenHead, Tabs, useArcScreen, useExchangeId } from "./parts";
 
 export type StepProblem = { words: string; onRetry?: () => void; retryAt?: number };
 
@@ -64,18 +65,6 @@ export function tradeOffLine(job: StoredJob): string | null {
   return job.recommended.risk.scrapCost < job.baseline.risk.scrapCost ? `${rises.join(" ")} Total cost still falls.` : rises.join(" ");
 }
 
-/** What the stored job records about how far each model can be trusted. */
-function modelLimits(job: StoredJob): string {
-  const targetUse = job.recommended.risk.targetUse ?? job.baseline.risk.targetUse;
-  if (!targetUse) return "This job does not record how far each model can be trusted.";
-  const uses = Object.entries(targetUse) as [Defect, { useClass: string }][];
-  const named = (useClass: string) => uses.filter(([, use]) => use.useClass === useClass).map(([defect]) => DEFECT_NAMES[defect]);
-  const lines = [
-    ...named("advisory").map((name) => `${name} is low confidence and does not choose settings.`),
-    ...named("abstain").map((name) => `${name} has no estimate.`),
-  ];
-  return lines.length ? lines.join(" ") : "All five estimates are used to choose settings.";
-}
 
 // After APPROVAL_IN_PROGRESS the card reads the job once more after this wait.
 const APPROVAL_RECHECK_MS = 3000;
@@ -242,6 +231,10 @@ function valuesFrom(params: Record<string, string | number | boolean> | undefine
   return Object.fromEntries(Object.entries(params).filter(([key]) => key !== "paperMoistureSource").map(([key, value]) => [key, String(value)]));
 }
 
+// What the operator typed on a card but has not confirmed, so closing the panel does not lose it. A card
+// Arc draws later has its own ID, so it starts from the values saved by then.
+const typedDrafts = new Map<string, Partial<Values>>();
+
 /**
  * Arc-Lot-Conditions: the five conditions and seven planned settings the operator confirms.
  * Confirm conditions sends them as one action; the server saves the conditions on the lot with
@@ -253,10 +246,12 @@ export function LotConditions({ lotId, initial, problem }: {
   const { send, busy } = useArcScreen();
   const [tab, setTab] = useState<"conditions" | "settings">("conditions");
   const [lot, setLot] = useState<{ record?: LotRecord; words?: string } | null>(lotId ? null : { words: arcWords("LOT_NOT_FOUND") });
-  const [values, setValues] = useState<Values>(() => ({ ...blankValues(), ...valuesFrom(initial) }));
+  const draftKey = `${useExchangeId()} ${lotId}`;
+  const [values, setValues] = useState<Values>(() => ({ ...blankValues(), ...valuesFrom(initial), ...typedDrafts.get(draftKey) }));
   const form = useId();
   // The pre-filled moisture stays the example until the operator enters a value, even the same number.
-  const [ownMoisture, setOwnMoisture] = useState(() => initial?.paperMoistureSource === "confirmed");
+  const [ownMoisture, setOwnMoisture] = useState(() => initial?.paperMoistureSource === "confirmed" ||
+    typedDrafts.get(draftKey)?.paperMoisturePct !== undefined);
   useEffect(() => {
     if (!lotId) return;
     const controller = new AbortController();
@@ -265,15 +260,19 @@ export function LotConditions({ lotId, initial, problem }: {
       setLot(read.ok ? { record: read.data } : { words: arcWords(read.code) });
       // Values already stored on the lot fill the form unless this card was drawn from a turn's own values.
       if (read.ok && !initial) {
-        setValues((current) => ({ ...current, ...Object.fromEntries(read.data.lot.draftConditions.map(({ field, value }) => [field, String(value)])) }));
+        setValues((current) => ({
+          ...current, ...Object.fromEntries(read.data.lot.draftConditions.map(({ field, value }) => [field, String(value)])),
+          ...typedDrafts.get(draftKey),
+        }));
         if (read.data.lot.draftConditions.some(({ field, sourceDetail }) => field === "paperMoisturePct" && sourceDetail !== "example")) setOwnMoisture(true);
       }
     });
     return () => controller.abort();
-  }, [lotId, initial]);
+  }, [lotId, initial, draftKey]);
 
   const set = (field: FieldKey, value: string) => {
     if (field === "paperMoisturePct") setOwnMoisture(true);
+    typedDrafts.set(draftKey, { ...typedDrafts.get(draftKey), [field]: value });
     setValues((current) => ({ ...current, [field]: value }));
   };
   const exampleKept = !ownMoisture && values.paperMoisturePct === EXAMPLE_MOISTURE;
@@ -285,6 +284,7 @@ export function LotConditions({ lotId, initial, problem }: {
     if (!ready || !lotId) return;
     const number = (field: FieldKey) => Number(values[field].trim());
     const moisture = number("paperMoisturePct");
+    typedDrafts.delete(draftKey);
     send({
       kind: "action", actionId: "confirm_conditions",
       params: {
