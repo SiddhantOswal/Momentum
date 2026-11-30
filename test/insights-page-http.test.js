@@ -95,9 +95,11 @@ test("the page returns the contract, with the latest plan and the model scores",
   assert.equal(body.sections.models.data.split, modelAcceptanceConfig.splitId);
   assert.deepEqual(body.sections.models.data.rows, modelAcceptanceConfig.models.map(({ defect, r2, sampleCount }) =>
     ({ defect, r2, sampleCount, useClass: modelAcceptanceConfig.targetUse[defect].useClass })));
-  // No history port is configured here (INS-05 reports that as not_configured).
-  assert.deepEqual(body.sections.history, { status: "unavailable", reason: "not_configured" });
-  for (const name of ["softwareChecks", "photoAccuracy", "jobCard", "capacity"]) {
+  // No history or job-card port is configured here (INS-05 and INS-07 report that as not_configured).
+  for (const name of ["history", "jobCard"]) {
+    assert.deepEqual(body.sections[name], { status: "unavailable", reason: "not_configured" }, name);
+  }
+  for (const name of ["softwareChecks", "photoAccuracy", "capacity"]) {
     assert.deepEqual(body.sections[name], { status: "unavailable", reason: "not_connected" }, name);
   }
   assert.throws(() => LatestPlanSchema.parse({ ...body.sections.latestPlan.data, ownerSessionId: planned.sessionId }));

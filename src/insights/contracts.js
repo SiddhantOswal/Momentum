@@ -71,6 +71,16 @@ export const HistorySchema = z.object({
   }).strict()).length(7),
 }).strict();
 
+export const JobCardSchema = z.object({
+  jobId: AccountPlanEntrySchema.shape.jobId,
+  lotId: AccountPlanEntrySchema.shape.lotId,
+  itemCode: AccountPlanEntrySchema.shape.itemCode,
+  approvedAt: TimestampSchema,
+  bytes: z.number().int().positive(),
+  pages: z.number().int().positive(),
+}).strict();
+
+export const JobCardSectionSchema = section(JobCardSchema);
 export const HistorySectionSchema = section(HistorySchema);
 export const LatestPlanSectionSchema = section(LatestPlanSchema);
 export const DeliverySectionSchema = section(DeliverySchema);
@@ -106,7 +116,7 @@ export const InsightsPageResponseSchema = z.object({
     history: HistorySectionSchema,
     softwareChecks: UnavailableSchema,
     photoAccuracy: UnavailableSchema,
-    jobCard: UnavailableSchema,
+    jobCard: JobCardSectionSchema,
     delivery: DeliverySectionSchema,
     planning: PlanningSectionSchema,
     capacity: UnavailableSchema,

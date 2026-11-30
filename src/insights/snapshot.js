@@ -1,14 +1,15 @@
 // The one reading of the Insights data, used by the page route and, later, the Arc summary
 // (ADR-0016). Each section loads on its own, so a failed source never blanks the others.
-import { isDemoPrincipal } from "../hackathon-demo-auth.js";
+import { demoOwnsJob, isDemoPrincipal } from "../hackathon-demo-auth.js";
 import { getModelAcceptanceSummary, isModelSetAccepted } from "../model-acceptance.js";
 import { DefectSchema } from "../schemas.js";
 import { readTargetUse } from "../target-eligibility.js";
-import { isSessionPrincipal } from "../user-session-auth.js";
+import { accountOwnsJob, isSessionPrincipal } from "../user-session-auth.js";
 import {
-  HistorySectionSchema, INSIGHTS_PAGE_VERSION, INSIGHTS_TIME_ZONE, LatestPlanSectionSchema, ModelsSectionSchema,
-  PlanningSectionSchema,
+  HistorySectionSchema, INSIGHTS_PAGE_VERSION, INSIGHTS_TIME_ZONE, JobCardSectionSchema, LatestPlanSectionSchema,
+  ModelsSectionSchema, PlanningSectionSchema,
 } from "./contracts.js";
+import { jobCardFigures } from "./job-card-figures.js";
 import { deliveryOf, planningRows } from "./schedule.js";
 
 export const SECTION_TIMEOUT_MS = 10_000;
@@ -58,9 +59,13 @@ async function latestPlan(plans, signal) {
   return noPlan();
 }
 
-async function planning(plans, today, signal) {
+async function allVisible(plans, signal) {
   const entries = await plans.entries(signal);
-  const visible = (await Promise.all(entries.map((entry) => plans.visible(entry, signal)))).filter(Boolean);
+  return (await Promise.all(entries.map((entry) => plans.visible(entry, signal)))).filter(Boolean);
+}
+
+async function planning(plans, today, signal) {
+  const visible = await allVisible(plans, signal);
   return visible.length ? ready({ rows: planningRows(visible, today) }) : noPlan();
 }
 
@@ -83,6 +88,19 @@ async function history(servicePorts, signal) {
   return months.some((month) => month.lots > 0)
     ? ready({ basis: "modeled", months })
     : { status: "empty", reason: "no_history" };
+}
+
+// The most recently approved plan. An unreadable card is reported, never replaced by an older one.
+async function jobCard(plans, { principal, servicePorts }, signal) {
+  if (servicePorts?.availability?.getJobCard !== true) return notConfigured();
+  const [plan] = (await allVisible(plans, signal))
+    .filter(({ status, jobId }) => status === "approved" &&
+      (accountOwnsJob(principal, jobId) || demoOwnsJob(principal, jobId)))
+    .sort((a, b) => b.approvedAt.localeCompare(a.approvedAt));
+  if (!plan) return { status: "empty", reason: "no_approved_plan" };
+  const { jobId, lotId, itemCode, approvedAt } = plan;
+  const figures = await jobCardFigures({ jobId, principal, signal, getJobCard: servicePorts.getJobCard });
+  return ready({ jobId, lotId, itemCode, approvedAt, ...figures });
 }
 
 async function readSection(name, schema, load, { signal, timeoutMs, log }) {
@@ -121,13 +139,15 @@ export async function buildInsightsSnapshot({ principal, signal } = {}, {
   const options = { signal, timeoutMs: sectionTimeoutMs, log };
   const plans = planReader({ store, ownerSessionId: principal.sessionId });
   const latestRead = readSection("latestPlan", LatestPlanSectionSchema, (bounded) => latestPlan(plans, bounded), options);
-  const [latest, delivery, schedule, modelSection, historySection] = await Promise.all([
+  const [latest, delivery, schedule, modelSection, historySection, cardSection] = await Promise.all([
     latestRead,
     // The same entry as the latest-lot cards, so the two can never name different lots.
     latestRead.then((read) => (read.status === "ready" ? ready(deliveryOf(read.data, today)) : read)),
     readSection("planning", PlanningSectionSchema, (bounded) => planning(plans, today, bounded), options),
     readSection("models", ModelsSectionSchema, async () => models(modelAcceptanceConfig), options),
     readSection("history", HistorySectionSchema, (bounded) => history(servicePorts, bounded), options),
+    readSection("jobCard", JobCardSectionSchema,
+      (bounded) => jobCard(plans, { principal, servicePorts }, bounded), options),
   ]);
   return {
     ok: true,
@@ -141,7 +161,7 @@ export async function buildInsightsSnapshot({ principal, signal } = {}, {
       history: historySection,
       softwareChecks: notConnected(),
       photoAccuracy: notConnected(),
-      jobCard: notConnected(),
+      jobCard: cardSection,
       delivery,
       planning: schedule,
       capacity: notConnected(),
