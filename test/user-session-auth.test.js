@@ -74,3 +74,10 @@ test("a session check that cannot reach the identity provider does not end the s
     assert.deepEqual([result.status, result.error.code], [401, "INVALID_AUTHENTICATION"], String(code));
   }
 });
+
+test("a failed public key download keeps the session, and a bad signature still ends it", async () => {
+  const failing = (message) => createUserSessionAuth({ projectId: "prepagent-hack", now: () => NOW,
+    auth: { ...fakeAuth(claims()), verifySessionCookie: async () => { throw Object.assign(new Error(message), { code: "auth/argument-error" }); } } });
+  assert.equal((await failing("Error fetching public keys for Google certs: timeout").authenticate("good")).status, 503);
+  assert.equal((await failing("Firebase session cookie has invalid signature.").authenticate("good")).status, 401);
+});

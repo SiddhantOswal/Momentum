@@ -731,3 +731,14 @@ test('a message is on screen on a phone', async ({ page }) => {
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(message).toBeInViewport();
 });
+
+test('a session that has ended leaves no lot behind for the next account on the tab', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (location.pathname.startsWith('/app')) sessionStorage.setItem('momentum-new-lot', JSON.stringify({ itemCode: 'PKBX0041' }));
+  });
+  const ended = json(401, { ok: false, error: { code: 'INVALID_AUTHENTICATION', message: 'Your session has ended. Sign in again.' } });
+  await page.route((url) => /^\/(api|conditions|jobs|insights|evidence|impact)\b/.test(url.pathname), (route) => route.fulfill(ended));
+  await page.goto('/app/#/new-lot/order');
+  await page.waitForURL(/\/login/);
+  expect(await page.evaluate(() => sessionStorage.getItem('momentum-new-lot'))).toBeNull();
+});

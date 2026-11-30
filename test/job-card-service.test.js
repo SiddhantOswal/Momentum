@@ -308,5 +308,6 @@ test("a card is kept while its approval update is still running", async () => {
   const result = await service.approveJob({ jobId: "JOB-TEST-42" });
   assert.equal(result.ok, false);
   assert.match(result.error.message, /card was retained/);
+  assert.equal(result.approvalPending, true);
   assert.equal(deleted.length, 0);
 });

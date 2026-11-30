@@ -173,7 +173,7 @@ export function createJobCardService({ repository, storage, renderPdf, bucket, r
         if (error?.name === "AbortError") throw error;
         // The update may still succeed, and the job would then point at this card.
         if (error?.code === "BIGQUERY_APPROVAL_PENDING") {
-          return unavailable("Approval is not confirmed yet; the card was retained. Check the job again shortly.");
+          return { ...unavailable("Approval is not confirmed yet; the card was retained. Check the job again shortly."), approvalPending: true };
         }
         if (uploaded?.name && uploaded?.generation) {
           if (approvalAttempted) {

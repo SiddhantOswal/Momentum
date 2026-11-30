@@ -79,7 +79,7 @@ export function readSessionCookie(path) {
   return `${SESSION_COOKIE}=${value}`;
 }
 
-function checkedBase(base) {
+export function checkedBase(base) {
   let url;
   try {
     url = new URL(base);

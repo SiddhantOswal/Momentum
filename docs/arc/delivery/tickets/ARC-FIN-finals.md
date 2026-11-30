@@ -844,3 +844,18 @@ Owner decisions: the two minor open items are fixed, and Arc's Revise, which cha
 - A session check that cannot reach the identity provider answers 503 `IDENTITY_PROVIDER_UNAVAILABLE` for API calls and no longer sends the browser to sign-in from them. Opening a page in that state still goes to the sign-in page.
 
 On `b64c778` plus these changes: `npm test` 1711 tests, 1709 pass, 2 skipped; evals 243 of 243; web build ok; browser 344 passed. Not reviewed independently. Not checked against a live identity provider.
+
+### Gate repair round 1, code (1 December)
+
+Repaired: the photo record tool sends the session cookie only to this project's hosts and writes nothing when the photo route does not answer (security S2); a saved lot is dropped when the sign-in has ended (S4); a failed public key download answers 503 and keeps the session; an approval still being recorded keeps the revision APPROVING; Arc no longer says no lot is in progress before it has read the session; a stale comment removed.
+
+Not repaired: a refused or repeated order upload still writes a new storage object (S1), and an uploaded order photo keeps its metadata (S5). Order upload stays off (`USTAAD_ENABLE_ORDER_UPLOAD` unset) until both are fixed. Ask Insights after a failed session check still opens Arc without a message.
+
+| Check | Result |
+|---|---|
+| `node --test` on user session, approve guard, job card, photo record, preflight and page summary tests | 136 tests; one assertion on the old test host corrected, then the photo record file passed |
+| `npm --prefix web run build` | Exit 0 |
+| Browser specs `new-lot`, `arc-screens`, `arc-shell`, Chrome | 139 passed |
+| Independent re-check | NOT RUN: the agents reached their weekly limit, so these repairs were made and checked by the delivery lead |
+
+Owner statements of 1 December, relayed by the QA-hardening session: all ten approved photos stay and the score stays at 7 of 10; no customer confidentiality agreement covers the brands visible in them (closes the open point in ARC-FIN-PHO-03); any release goes to a preview URL before production.

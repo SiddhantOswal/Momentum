@@ -147,6 +147,15 @@ test("an approval that fails returns the revision to CURRENT so it can be tried 
   assert.equal(context.read("lot_revisions", jobOne).approvingLeaseExpiresAt, null);
 });
 
+test("an approval still being recorded keeps the revision APPROVING", async () => {
+  const context = setup({ approve: () => ({ ok: false, approvalPending: true, error: { code: "SERVICE_UNAVAILABLE", message: "Not confirmed yet." } }) });
+  await context.planned();
+  const result = await context.approve(valid);
+  assert.equal(result.ok, false);
+  assert.equal(context.read("lot_revisions", jobOne).status, "APPROVING");
+  assert.equal((await context.approve(valid)).error.code, "APPROVAL_IN_PROGRESS");
+});
+
 test("an approval that throws returns the revision to CURRENT and rethrows", async () => {
   const context = setup({ approve: async () => { throw new Error("boom"); } });
   await context.planned();

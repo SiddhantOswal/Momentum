@@ -23,9 +23,17 @@ export function renewSession() {
 // What the server answers when the Google sign-in cookie is missing or has ended.
 const SIGNED_OUT = new Set(["AUTHENTICATION_REQUIRED", "INVALID_AUTHENTICATION"]);
 
+// Whatever a page keeps for the signed-in account is dropped here. Pages register it, so this
+// module imports none of them.
+const forget = new Set<() => void>();
+export function onSignedOut(drop: () => void) { forget.add(drop); }
+
 /** Goes to the sign-in page when a request was refused because nobody is signed in. */
 export function leaveIfSignedOut(status: number, code: unknown) {
-  if (status === 401 && typeof code === "string" && SIGNED_OUT.has(code)) location.assign("/login");
+  if (status !== 401 || typeof code !== "string" || !SIGNED_OUT.has(code)) return;
+  // The next account to sign in on this tab must not see the lot that was in progress.
+  for (const drop of forget) drop();
+  location.assign("/login");
 }
 
 async function request<T>(path: string, init?: RequestInit, retried = false): Promise<Result<T>> {

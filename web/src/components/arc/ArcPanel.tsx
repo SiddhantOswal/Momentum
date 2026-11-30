@@ -132,7 +132,8 @@ const NEXT_STEP: Record<LotStage, { title: string; sub: string; action: string; 
 
 function NextForYou({ session }: { session: ArcSession | null }) {
   const lot = session?.activeLots.at(-1);
-  if (!lot) return <NotConnected title="Next for you" missing="No lot is in progress." />;
+  // Without a session answer nothing is known about lots, so neither state is claimed.
+  if (!lot) return <NotConnected title="Next for you" missing={session ? "No lot is in progress." : "The current lot has not been read."} />;
   const next = NEXT_STEP[lot.stage];
   return (
     <section className="cd kr" aria-labelledby="arc-next-title">

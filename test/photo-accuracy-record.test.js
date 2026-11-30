@@ -12,7 +12,7 @@ const answer = (photo, patch = {}) => Response.json({
 const run = (reply, options = {}) => {
   const requests = [];
   const record = recordPhotoAccuracy({
-    base: "https://momentum.example", cookie: "__session=abc", commit: "a".repeat(40), registry, model: "model-1", generation,
+    base: "https://momentum-ai.cloud.run", cookie: "__session=abc", commit: "a".repeat(40), registry, model: "model-1", generation,
     pause: 0, now: () => new Date("2026-12-01T00:00:00Z"),
     fetchImpl: async (url, init) => {
       const photo = registry.photos.find((entry) => entry.id === JSON.parse(init.body).photoId);
@@ -38,8 +38,8 @@ test("the record counts matched, mismatched and failed calls and writes no label
   assert.equal(result.testedCommit, "a".repeat(40));
   assert.doesNotMatch(JSON.stringify(result), /expectedLabel|"label"|CRACK|DELAM|STRENGTH|PRINT|WARP/);
   assert.equal(requests.length, 10, "a failed call is not repeated");
-  assert.equal(requests[0].url, "https://momentum.example/evidence/classify-photo");
-  assert.equal(requests[0].headers.Origin, "https://momentum.example");
+  assert.equal(requests[0].url, "https://momentum-ai.cloud.run/evidence/classify-photo");
+  assert.equal(requests[0].headers.Origin, "https://momentum-ai.cloud.run");
 });
 
 test("a refused session writes no record", async () => {
@@ -54,8 +54,8 @@ test("a revision whose photo, model or settings differ from this checkout writes
   }
 });
 
-test("a short commit or a plain http address is refused before any call", async () => {
-  for (const options of [{ commit: "abc123" }, { base: "http://momentum.example" }]) {
+test("a short commit, a plain http address or another host is refused before any call", async () => {
+  for (const options of [{ commit: "abc123" }, { base: "http://momentum-ai.cloud.run" }, { base: "https://momentum.example" }]) {
     const { record, requests } = run((photo) => answer(photo), options);
     await assert.rejects(record, TypeError);
     assert.equal(requests.length, 0);

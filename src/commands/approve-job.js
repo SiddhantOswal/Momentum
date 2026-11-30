@@ -74,7 +74,9 @@ export async function approveJob(input = {}, deps) {
     if (guard.began) await settleRevision(input.jobId, false, deps);
     throw error;
   }
-  if (guard.began) await settleRevision(input.jobId, result?.ok === true, deps);
+  // An update that is still running may yet record the approval. The revision stays APPROVING until
+  // the lease expires, so its conditions cannot be replaced in the meantime.
+  if (guard.began && result?.approvalPending !== true) await settleRevision(input.jobId, result?.ok === true, deps);
   return result;
 }
 

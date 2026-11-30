@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { arcModelSettings } from "../src/arc-model-settings.js";
-import { readSessionCookie } from "./release-preflight.mjs";
+import { checkedBase, readSessionCookie } from "./release-preflight.mjs";
 
 const OUTPUT = new URL("../config/photo-accuracy.json", import.meta.url);
 const TOOL = "tools/record-photo-accuracy.mjs";
@@ -17,9 +17,8 @@ const ERROR_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
 export async function recordPhotoAccuracy({
   base, cookie, commit, registry, model, generation, fetchImpl = fetch, pause = PAUSE_MS, now = () => new Date(),
 }) {
-  const url = new URL("/evidence/classify-photo", base);
-  const local = url.hostname === "127.0.0.1" || url.hostname === "localhost";
-  if (url.protocol !== "https:" && !local) throw new TypeError("BASE must use https.");
+  // The session cookie goes only to this project's own hosts.
+  const url = new URL("/evidence/classify-photo", checkedBase(base));
   if (!/^[0-9a-f]{40}$/.test(commit ?? "")) throw new TypeError("--commit takes the full 40 character commit that is deployed.");
   if (registry.photos.length !== 10) throw new TypeError("The photo registry must list ten photos.");
   const results = [];
@@ -40,6 +39,10 @@ export async function recordPhotoAccuracy({
     }
     // A sign-in or origin refusal says nothing about the model, so nothing is recorded.
     if (status === 401 || status === 403) throw new Error(`The revision refused the session (${status}). Nothing was written.`);
+    // A missing route or a page that is not JSON means the product was never asked.
+    if (index === 0 && (status === 404 || (status !== undefined && body === undefined))) {
+      throw new Error("The photo route did not answer. Nothing was written.");
+    }
     const answered = status === 200 && body?.ok === true && body.isRealModelPrediction === true;
     if (answered && (body.photoId !== photo.id || body.photoSha256 !== photo.sha256 || body.model !== model ||
         body.generation?.settingsVersion !== generation.settingsVersion || body.generation?.promptVersion !== generation.promptVersion)) {

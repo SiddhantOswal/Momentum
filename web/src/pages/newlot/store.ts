@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { onSignedOut } from "../../lib/api";
 import { LEVERS, type LeverKey } from "../../lib/session";
 import type { Explanation, Extraction, JobSheet, PlanOutputs, PlanResult, Revision } from "./api";
 
@@ -90,6 +91,8 @@ export function clearLocalLot() {
   try { sessionStorage.removeItem(KEY); } catch { /* Storage may be unavailable. */ }
   for (const listener of listeners) listener();
 }
+
+onSignedOut(clearLocalLot);
 
 export function getLot() { return state; }
 
