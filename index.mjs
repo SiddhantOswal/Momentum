@@ -1109,6 +1109,11 @@ app.post("/jobs/:id/feedback", async (c) => {
 });
 
 app.get("/conditions/weather", async (c) => {
+  // The public weather record is shared, but fetching it is paid, so Google mode asks for a session.
+  if (userSessionAuth) {
+    const authorizationFailure = await requireSupervisor(c);
+    if (authorizationFailure) return authorizationFailure;
+  }
   const result = await readWeather({}, commandContext(c));
   if (!result.ok) return commandResponse(c, result);
   return c.json(result, 200, { "Cache-Control": "no-store" });

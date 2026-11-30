@@ -40,6 +40,7 @@ const fakePorts = module(`
     order: { ...jobSheetFixture.order, orderId: "TEST-PO-1" }, createdAt: "2026-11-30T00:00:00.000Z", plantId: "PLANT-01",
     evidence: [], savings: { kg: 0, amount: 0, currency: "INR" }, status: "DRAFT", approvedAt: null, cardUri: null });
   adapters.extractOrderForReview = async () => { throw new Error("A refused file reached extraction."); };
+  adapters.weatherProvider = async () => ({ ok: true, ambientRhPct: 60, ambientTempC: 25, observedAt: "2026-11-30T06:00:00.000Z" });
   adapters.jobIdempotency = { durableRequested: true, store: new InMemoryIdempotencyStore({ leaseMs: 30000 }) };
   adapters.lotRevisions = { enabled: true, enforceGuard: true, store: lotBackend().lotStore };
   export const servicePorts = createServicePorts(adapters);

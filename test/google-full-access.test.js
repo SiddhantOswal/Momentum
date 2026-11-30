@@ -9,6 +9,7 @@ import { diagnoseUploadedPhoto } from "../src/commands/photos.js";
 import { updateLotConditions } from "../src/commands/update-conditions.js";
 import { createCurrentConditionsService } from "../src/google-cloud/current-conditions-service.js";
 import { createConfiguredServicePorts } from "../src/service-ports.js";
+import { createHackathonDemoAuthenticator } from "../src/hackathon-demo-auth.js";
 import { createUserSessionAuth, SESSION_COOKIE } from "../src/user-session-auth.js";
 import { lotBackend } from "./fixtures/arc-lot-flow.js";
 import { action, events, fixture } from "./fixtures/arc-turn-runner.js";
@@ -147,6 +148,7 @@ const photoForm = (lotId) => {
 };
 const openRoutes = (uid) => [
   ["/api/auth/me"],
+  ["/conditions/weather"],
   ["/conditions/current?shift=DAY"],
   ["/impact/summary"],
   ["/evidence/approved-photos"],
@@ -344,3 +346,17 @@ test("one account's floor events never appear in another account's feed", async 
   assert.deepEqual(await feed("owner"), ["defect.logged"]);
   assert.deepEqual(await feed("stranger"), []);
 });
+
+test("a demo session cannot attach a photo event to another session's lot", async () => {
+  const auth = createHackathonDemoAuthenticator({ mode: "HACKATHON_DEMO", signingKey: "d".repeat(64), syntheticOnly: true, auditEnabled: true });
+  const principal = auth.authenticate(auth.issue(ORIGIN), ORIGIN).principal;
+  const calls = [];
+  const deps = { principal, liveStore: { publish: async () => {} },
+    servicePorts: { diagnoseDefectPhoto: async () => { calls.push(1); return { ok: true, recognised: false }; } } };
+  const file = new File([new Uint8Array([0xff, 0xd8, 0xff])], "sheet.jpg", { type: "image/jpeg" });
+  const refused = await diagnoseUploadedPhoto({ fields: { file, lotId: `LOT-HACK-${"f".repeat(32)}-${"1".repeat(12)}` } }, deps);
+  assert.deepEqual([refused.status, calls.length], [404, 0]);
+  const own = await diagnoseUploadedPhoto({ fields: { file, lotId: `LOT-HACK-${principal.sessionId}-${"1".repeat(12)}` } }, deps);
+  assert.equal(own.ok, true);
+});
+
