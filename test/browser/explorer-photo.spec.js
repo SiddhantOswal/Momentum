@@ -67,6 +67,16 @@ async function open(page, hash, theme = 'dark') {
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 }
 
+// A real JPEG drawn by the browser under test, as the upload control needs one it can decode.
+async function drawnPhoto(page, { width = 64, height = 48 } = {}) {
+  const data = await page.evaluate(([w, h]) => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+    canvas.getContext('2d').fillRect(0, 0, w / 2, h);
+    return canvas.toDataURL('image/jpeg').split(',')[1];
+  }, [width, height]);
+  return { name: 'sheet.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(data, 'base64') };
+}
+
 async function expectNoRetiredCopy(page) {
   const text = await page.locator('main').innerText();
   expect(text).not.toMatch(/synthetic/i);
@@ -316,11 +326,11 @@ test('an uploaded photo is labelled as uploaded, never as an approved reference'
     '/evidence/diagnose-photo': route => {
       uploads += 1;
       return route.fulfill(json(200, { ok: true, source: 'vertex-gemini', isRealModelPrediction: true, recognised: true,
-        diagnosis: { label: 'WARP', severity: 'MEDIUM', confidence: 0.8, visibleSigns: ['Sheet edge lifts at one corner'] } }));
+        diagnosis: { label: 'WARP', severity: 'MEDIUM', visibleSigns: ['Sheet edge lifts at one corner'] } }));
     },
   });
   await open(page, '#/photo');
-  await page.locator('input[type=file]').setInputFiles({ name: 'sheet.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]) });
+  await page.locator('input[type=file]').setInputFiles(await drawnPhoto(page));
   await expect(page.getByRole('heading', { name: 'Uploaded photo' })).toBeVisible();
   await expect(page.getByText('Do not upload photos of people.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Approved photo 1', exact: true })).toHaveAttribute('aria-pressed', 'false');
@@ -339,7 +349,7 @@ test('an uploaded photo is labelled as uploaded, never as an approved reference'
 test('the privacy note is on the upload control before any file is chosen', async ({ page }) => {
   await mockBackend(page);
   await open(page, '#/photo');
-  const note = 'Do not upload photos of people. JPEG, PNG or WebP, up to 8 MiB.';
+  const note = 'Do not upload photos of people. JPEG, PNG or WebP, up to 8 MiB. Uploaded photos are stored privately and deleted after 7 days. A deleted copy can be recovered for up to 7 more days.';
   await expect(page.getByText(note)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Other photo' })).toHaveAccessibleDescription(note);
   await expect(page.getByLabel('Choose a photo to upload')).toHaveAttribute('aria-describedby', 'pd-upload-note');
@@ -366,6 +376,43 @@ test('a refused file is stopped in the browser and sends nothing', async ({ page
     await expect(diagnosis.getByText('Not run', { exact: true })).toHaveCount(0);
   }
   expect(calls.filter(call => call.startsWith('POST'))).toEqual([]);
+});
+
+test('the photo sent is a redrawn JPEG without the file\'s metadata, scaled to the longest side allowed', async ({ page }) => {
+  let sent;
+  await mockBackend(page, {
+    '/evidence/diagnose-photo': route => { sent = route.request().postDataBuffer(); return route.fulfill(json(200, { ok: true, source: 'vertex-gemini', recognised: false, message: 'Take a closer photo.' })); },
+  });
+  await open(page, '#/photo');
+  const photo = await drawnPhoto(page, { width: 5000, height: 100 });
+  const note = Buffer.from('Exif\0\0GPS 18.5204N');
+  const exif = Buffer.concat([Buffer.from([0xff, 0xe1, 0, note.length + 2]), note]);
+  await page.locator('input[type=file]').setInputFiles({ ...photo, buffer: Buffer.concat([photo.buffer.subarray(0, 2), exif, photo.buffer.subarray(2)]) });
+  const preview = page.getByRole('img', { name: 'The photo you chose to upload' });
+  await expect.poll(() => preview.evaluate(image => [image.naturalWidth, image.naturalHeight])).toEqual([4096, 82]);
+  await page.getByRole('button', { name: 'Run diagnosis' }).click();
+  await expect(page.locator('.pd-field').first()).toHaveText(/Not recognised as corrugated board/);
+  expect(sent.includes(Buffer.from([0xff, 0xd8, 0xff]))).toBe(true);
+  expect(sent.includes(Buffer.from('GPS 18.5204N'))).toBe(false);
+});
+
+test('a file the browser cannot draw is refused and sends nothing', async ({ page }) => {
+  const calls = await mockBackend(page);
+  await open(page, '#/photo');
+  await page.locator('input[type=file]').setInputFiles({ name: 'sheet.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]) });
+  await expect(page.getByRole('alert')).toHaveText('This photo file could not be read. Choose another JPEG, PNG or WebP photo.');
+  await expect(page.getByRole('heading', { name: 'Approved photo 1 of 10' })).toBeVisible();
+  expect(calls.filter(call => call.startsWith('POST'))).toEqual([]);
+});
+
+test('the daily upload limit is said in words and no result is shown', async ({ page }) => {
+  const message = 'You have reached today\'s photo upload limit. Try again after midnight IST.';
+  await mockBackend(page, { '/evidence/diagnose-photo': json(429, { ok: false, error: { code: 'PHOTO_DAILY_LIMIT_REACHED', message } }) });
+  await open(page, '#/photo');
+  await page.locator('input[type=file]').setInputFiles(await drawnPhoto(page));
+  await page.getByRole('button', { name: 'Run diagnosis' }).click();
+  await expect(page.getByRole('alert')).toHaveText(message);
+  await expect(page.locator('.pd-field').first()).toHaveText(/Likely defect\s*–/);
 });
 
 // Holds a route's answer until the test releases it.
@@ -398,12 +445,12 @@ test('a late approved-photo result stays with its photo', async ({ page }) => {
 });
 
 test('a late upload result never shows under an approved photo', async ({ page }) => {
-  const late = held({ ok: true, source: 'vertex-gemini', recognised: true, diagnosis: { label: 'WARP', severity: 'HIGH', confidence: 0.9, visibleSigns: ['Bowed sheet'] } });
+  const late = held({ ok: true, source: 'vertex-gemini', recognised: true, diagnosis: { label: 'WARP', severity: 'HIGH', visibleSigns: ['Bowed sheet'] } });
   await mockBackend(page, { '/evidence/diagnose-photo': late.handler });
   await open(page, '#/photo');
   const diagnosis = page.locator('section', { has: page.getByRole('heading', { name: 'Diagnosis' }) });
 
-  await page.locator('input[type=file]').setInputFiles({ name: 'sheet.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]) });
+  await page.locator('input[type=file]').setInputFiles(await drawnPhoto(page));
   await expect(page.getByRole('heading', { name: 'Uploaded photo' })).toBeVisible();
   await page.getByRole('button', { name: 'Run diagnosis' }).click();
   await page.getByRole('button', { name: 'Approved photo 2', exact: true }).click();
@@ -490,7 +537,7 @@ test('#/explorer fits a phone screen without sideways scrolling', async ({ page 
 test('#/photo fits a phone screen with a diagnosis and a history result on it', async ({ page }) => {
   await mockBackend(page, {
     '/evidence/diagnose-photo': json(200, { ok: true, source: 'vertex-gemini', recognised: true,
-      diagnosis: { label: 'DELAM', severity: 'MEDIUM', confidence: 0.7, visibleSigns: ['Liner separating from the flute along the long edge of the sheet'] } }),
+      diagnosis: { label: 'DELAM', severity: 'MEDIUM', visibleSigns: ['Liner separating from the flute along the long edge of the sheet'] } }),
     '/evidence/seen-before': json(200, { ok: true, source: 'bigquery', defect: 'DELAM', caseCount: 1234, avgRateWhenMain: 12.75, costWhenMain: 1234567, goodRuns: null, badRuns: null, notes: [] }),
   });
   await page.setViewportSize({ width: 375, height: 800 });
@@ -498,7 +545,7 @@ test('#/photo fits a phone screen with a diagnosis and a history result on it', 
   await expect(page.getByRole('heading', { name: 'Approved photo 1 of 10' })).toBeVisible();
   expect(await sidewaysOverflow(page)).toEqual([]);
 
-  await page.locator('input[type=file]').setInputFiles({ name: 'sheet.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]) });
+  await page.locator('input[type=file]').setInputFiles(await drawnPhoto(page));
   await page.getByRole('button', { name: 'Run diagnosis' }).click();
   await expect(page.locator('.pd-field').first()).toHaveText(/Delamination/);
   await page.getByRole('button', { name: 'Search history' }).click();

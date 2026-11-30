@@ -4,7 +4,7 @@ import { getJson } from "../lib/api";
 import "./photo/photo.css";
 import {
   classifyPhoto, defectName, diagnoseUpload, UPLOAD_ACCEPT, UPLOAD_REFUSED, uploadAllowed,
-  type ApprovedPhotos, type Classification, type Label, type UploadDiagnosis,
+  type ApprovedPhotos, prepareUpload, UPLOAD_UNREADABLE, type Classification, type Label, type UploadDiagnosis,
 } from "./photo/api";
 import { SeenBeforeCard } from "./photo/SeenBefore";
 
@@ -28,6 +28,9 @@ export function PhotoDiagnosis() {
   const hide = (id: string) => setHidden((ids) => new Set(ids).add(id));
   const showAgain = (id: string) => setHidden((ids) => new Set([...ids].filter((other) => other !== id)));
   const uploads = useRef(0);
+  const [preparing, setPreparing] = useState(false);
+  // Counts selections, so a photo that finishes preparing late does not replace a newer choice.
+  const selection = useRef(0);
   const picker = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -40,10 +43,18 @@ export function PhotoDiagnosis() {
   }, []);
   useEffect(() => () => { if (source.kind === "upload") URL.revokeObjectURL(source.url); }, [source]);
 
-  const choose = (next: Source) => { setSource(next); setRefusal(undefined); };
-  const pick = async (file?: File) => {
-    if (!file) return;
-    if (!(await uploadAllowed(file))) { setRefusal(UPLOAD_REFUSED); return; }
+  const choose = (next: Source) => { selection.current += 1; setPreparing(false); setSource(next); setRefusal(undefined); };
+  const pick = async (chosen?: File) => {
+    if (!chosen) return;
+    const mine = ++selection.current;
+    setRefusal(undefined);
+    if (!(await uploadAllowed(chosen))) { setRefusal(UPLOAD_REFUSED); return; }
+    if (mine !== selection.current) return;
+    setPreparing(true);
+    const file = await prepareUpload(chosen);
+    if (mine !== selection.current) return;
+    setPreparing(false);
+    if (!file) { setRefusal(UPLOAD_UNREADABLE); return; }
     uploads.current += 1;
     choose({ kind: "upload", key: `upload-${uploads.current}`, file, url: URL.createObjectURL(file) });
   };
@@ -54,7 +65,7 @@ export function PhotoDiagnosis() {
   const failure = key ? failures[key] : undefined;
   const busy = running !== undefined && running === key;
   // One diagnosis at a time, and none again for a photo that already has its result.
-  const canRun = running === undefined && key !== undefined && !outcome;
+  const canRun = running === undefined && !preparing && key !== undefined && !outcome;
 
   const run = async () => {
     if (!canRun || !key) return;
@@ -106,12 +117,14 @@ export function PhotoDiagnosis() {
             <p className="lb pd-msg" style={{ marginTop: 0 }}>Your photo, not an approved reference photo. The accuracy check was measured on the approved photos only.</p>
           )}
           <div className="pd-acts">
-            <Button arrow onClick={run} disabled={!canRun}>{busy ? "Reading the photo" : "Run diagnosis"}</Button>
-            <Button variant="secondary" onClick={() => picker.current?.click()} disabled={running !== undefined} aria-describedby="pd-upload-note">Other photo</Button>
+            <Button arrow onClick={run} disabled={!canRun}>{preparing ? "Preparing the photo" : busy ? "Reading the photo" : "Run diagnosis"}</Button>
+            <Button variant="secondary" onClick={() => picker.current?.click()} disabled={running !== undefined || preparing} aria-describedby="pd-upload-note">Other photo</Button>
             <input ref={picker} type="file" accept={UPLOAD_ACCEPT} hidden aria-label="Choose a photo to upload" aria-describedby="pd-upload-note"
               onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
           </div>
-          <p className="lb pd-msg" id="pd-upload-note">Do not upload photos of people. JPEG, PNG or WebP, up to 8 MiB.</p>
+          <p className="lb pd-msg" id="pd-upload-note">
+            Do not upload photos of people. JPEG, PNG or WebP, up to 8 MiB. Uploaded photos are stored privately and deleted after 7 days. A deleted copy can be recovered for up to 7 more days.
+          </p>
           {refusal && <p className="pd-msg bad" role="alert">{refusal}</p>}
           {failure && !outcome && <p className="pd-msg bad" role="alert">{failure}</p>}
         </Card>
