@@ -5,7 +5,17 @@ import { lowConfidence, newest, type StatusResponse } from "./home/data";
 import { Attribution } from "./insights/Attribution";
 import { ImpactCompare, ImpactTiles, SettingsCard, type ImpactResponse } from "./insights/Impact";
 import { ModelFit } from "./insights/ModelFit";
-import { ConveyorScene, EvidenceTiles, LowConfidenceNotice, MeasuredSavings, NotConnectedYet } from "./insights/Sections";
+import { ApprovedJobCard } from "./insights/ApprovedJobCard";
+import { Capacity } from "./insights/Capacity";
+import { ConveyorScene } from "./insights/ConveyorScene";
+import { DefectIntelligence } from "./insights/DefectIntelligence";
+import { DeliveryTimeline } from "./insights/DeliveryTimeline";
+import { LowConfidenceNotice } from "./insights/LowConfidenceNotice";
+import { MeasuredSavings } from "./insights/MeasuredSavings";
+import { PhotoScore } from "./insights/PhotoScore";
+import { ProductionPlanning } from "./insights/ProductionPlanning";
+import { SoftwareChecks } from "./insights/SoftwareChecks";
+import { Throughput } from "./insights/Throughput";
 import "./insights/insights.css";
 
 // Questions about these figures go to Arc, which answers from the same routes; the page has no
@@ -44,10 +54,24 @@ export function Insights() {
             <li>Negative lowers modeled risk.</li>
           </ul>
         </section>
-        <EvidenceTiles />
+        {/* U3 to U5: no stored record exists for these three yet. */}
+        <div className="c4" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <SoftwareChecks />
+          <PhotoScore />
+          <ApprovedJobCard />
+        </div>
         <ConveyorScene />
         <MeasuredSavings />
-        <NotConnectedYet />
+        {/* U6: no source data, so each card keeps the designed empty look and shows no figure. */}
+        <div className="c12" style={{ paddingTop: 8 }}>
+          <h2 className="t" style={{ margin: 0 }}>Not connected yet</h2>
+          <div className="lb" style={{ fontSize: 14, marginTop: 2 }}>Sketches only. They need plant data.</div>
+        </div>
+        <DefectIntelligence />
+        <DeliveryTimeline />
+        <Throughput />
+        <Capacity />
+        <ProductionPlanning />
       </div>
     </div>
   );
