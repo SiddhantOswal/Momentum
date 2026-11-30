@@ -171,3 +171,147 @@ test("a plan that cannot be listed is not made current", async () => {
   assert.equal(context.read("lot_revisions", job(1)).status, "PENDING");
   assert.equal(context.read("account_plans", owner), undefined);
 });
+
+const moisture = (value) => ({
+  field: "paperMoisturePct", value, unit: "%", provenance: "operator_entry", sourceDetail: "typed",
+  label: "Entered by operator", confirmed: false,
+});
+
+// Revisions numbered `n` on a lot of the caller's choosing, each planned a second after the last.
+function replanner(context) {
+  const registerOn = (lotNumber, n, conditions = []) => {
+    context.clock.now += 1_000;
+    return context.store.registerPending({
+      lotId: lot(lotNumber), ownerSessionId: owner, jobId: job(n), requestFingerprint: hex("e"), conditions,
+    });
+  };
+  const finishOn = (lotNumber, n, plan = planFields()) =>
+    context.store.makeCurrent({ lotId: lot(lotNumber), jobId: job(n), revisionFingerprint: hex("c"), plan });
+  const planOn = async (lotNumber, n, conditions) => {
+    await registerOn(lotNumber, n, conditions);
+    return finishOn(lotNumber, n);
+  };
+  const edit = (lotNumber, value) => context.store.saveConditions({
+    lotId: lot(lotNumber), ownerSessionId: owner, conditions: [moisture(value)], byRole: "Supervisor session",
+  });
+  const beginApproval = (n) => context.store.beginApproval({ jobId: job(n), revisionFingerprint: hex("c") });
+  const listed = async () => (await context.entries()).map(({ jobId }) => jobId);
+  return { registerOn, finishOn, planOn, edit, beginApproval, listed };
+}
+
+test("an approved lot stays listed through twenty and more re-plans of another lot", async () => {
+  const context = setup();
+  const { planOn, beginApproval, listed } = replanner(context);
+  await planOn(1, 1);
+  await beginApproval(1);
+  await context.store.finishApproval({ jobId: job(1), approved: true });
+  for (let n = 2; n <= 26; n += 1) await planOn(2, n);
+  assert.deepEqual(await listed(), [job(26), job(1)]);
+});
+
+test("a re-plan takes the replaced draft off the list in the same commit", async () => {
+  const context = setup();
+  const { planOn, registerOn, finishOn, listed } = replanner(context);
+  await planOn(1, 1);
+  await registerOn(1, 2);
+  const from = context.requests.length;
+  await finishOn(1, 2);
+  const made = context.requests.slice(from);
+  assert.equal(made.filter(({ url }) => url.pathname.endsWith(":commit")).length, 1);
+  assert.equal(made.filter(({ url }) => url.pathname.includes("/account_plans/")).length, 1);
+  assert.deepEqual(await listed(), [job(2)]);
+});
+
+test("a re-plan that brings no entry still unlists the draft it replaces", async () => {
+  const context = setup();
+  const { planOn, registerOn, finishOn, listed } = replanner(context);
+  await planOn(1, 1);
+  await registerOn(1, 2);
+  await finishOn(1, 2, null);
+  assert.deepEqual(await listed(), []);
+});
+
+test("a condition edit frees the superseded draft's place in one commit, reading only the index", async () => {
+  const context = setup();
+  const { planOn, edit, listed } = replanner(context);
+  await planOn(1, 1, [moisture(8.5)]);
+  await planOn(2, 2);
+  const from = context.requests.length;
+  await edit(1, 10.8);
+  const made = context.requests.slice(from);
+  const commit = JSON.parse(made.find(({ url }) => url.pathname.endsWith(":commit")).body);
+  const reads = made.filter(({ url }) => url.pathname.includes("/account_plans/"));
+  assert.equal(reads.length, 1);
+  assert.equal(reads[0].url.searchParams.get("transaction"), commit.transaction);
+  assert.equal(commit.writes.length, 3, "head, revision and index");
+  assert.deepEqual(await listed(), [job(2)]);
+});
+
+test("an edit that supersedes nothing leaves the index unread", async () => {
+  const context = setup();
+  const { planOn, edit } = replanner(context);
+  await planOn(1, 1, [moisture(8.5)]);
+  const from = context.requests.length;
+  await edit(1, 8.5);
+  assert.equal(context.requests.slice(from).some(({ url }) => url.pathname.includes("/account_plans/")), false);
+});
+
+test("a full index of twenty keeps its oldest plan when another draft is replaced", async () => {
+  const context = setup();
+  const { planOn, edit, listed } = replanner(context);
+  for (let n = 1; n <= 19; n += 1) await planOn(n, n);
+  await planOn(20, 20, [moisture(8.5)]);
+  await edit(20, 10.8);
+  assert.equal((await listed()).length, 19);
+  await planOn(20, 21, [moisture(10.8)]);
+  await planOn(20, 22, [moisture(10.8)]);
+  assert.equal((await listed()).length, 20);
+  assert.equal((await listed()).at(-1), job(1));
+});
+
+test("an approval under way keeps its place, and loses it only if it fails after a re-plan", async () => {
+  for (const approved of [true, false]) {
+    const context = setup();
+    const { planOn, beginApproval, listed } = replanner(context);
+    await planOn(1, 1);
+    await beginApproval(1);
+    await planOn(1, 2);
+    assert.deepEqual(await listed(), [job(2), job(1)], "approving");
+    await context.store.finishApproval({ jobId: job(1), approved });
+    assert.deepEqual(await listed(), approved ? [job(2), job(1)] : [job(2)]);
+  }
+});
+
+test("a failed approval with no newer plan leaves the draft listed", async () => {
+  const context = setup();
+  const { planOn, beginApproval, listed } = replanner(context);
+  await planOn(1, 1);
+  await beginApproval(1);
+  await context.store.finishApproval({ jobId: job(1), approved: false });
+  assert.deepEqual(await listed(), [job(1)]);
+});
+
+test("an index that still lists a replaced draft reads and updates as before", async () => {
+  const context = setup();
+  const { planOn, listed } = replanner(context);
+  await planOn(1, 1);
+  // Written before replaced drafts were unlisted: the revision is superseded and its entry remains.
+  const name = `${DOCS}/lot_revisions/${job(1)}`;
+  const revision = context.firestore.docs.get(name);
+  context.firestore.docs.set(name, { ...revision, fields: { ...revision.fields, status: { stringValue: "SUPERSEDED" } } });
+  assert.deepEqual(await listed(), [job(1)]);
+  assert.equal((await planOn(1, 2)).ok, true);
+  assert.deepEqual(await listed(), [job(2), job(1)]);
+});
+
+test("a superseding edit is not saved when the index cannot be read as written", async () => {
+  const context = setup();
+  const { planOn, edit } = replanner(context);
+  await planOn(1, 1, [moisture(8.5)]);
+  const name = `${DOCS}/account_plans/${owner}`;
+  const index = context.firestore.docs.get(name);
+  context.firestore.docs.set(name, { ...index, fields: { ...index.fields, extra: { stringValue: "later field" } } });
+  await assert.rejects(edit(1, 10.8), { code: "SERVICE_UNAVAILABLE" });
+  assert.equal(context.read("lot_revisions", job(1)).status, "CURRENT");
+  assert.equal(context.read("lot_heads", lot(1)).draftConditions[0].value, 8.5);
+});

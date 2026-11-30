@@ -153,6 +153,20 @@ test("the card follows the newest visible revision through approval and replacem
   assert.equal((await latest()).data.jobId, newer.jobId, "a superseded draft is skipped");
 });
 
+test("a replaced draft still on an older index is shown nowhere", async () => {
+  const context = setup();
+  const older = await context.plan("first", 1);
+  const newer = await context.plan("first", 2);
+  // Indexes written before replaced drafts were unlisted keep the entry; the revision decides.
+  const name = [...context.firestore.docs.keys()].find((key) => key.endsWith(`/lot_revisions/${newer.jobId}`));
+  const revision = context.firestore.docs.get(name);
+  context.firestore.docs.set(name, { ...revision, fields: { ...revision.fields, status: { stringValue: "SUPERSEDED" } } });
+  const { sections } = (await context.page("first")).body;
+  assert.equal(sections.latestPlan.data.jobId, older.jobId);
+  assert.equal(sections.delivery.data.jobId, older.jobId);
+  assert.deepEqual(sections.planning.data.rows.map(({ jobId }) => jobId), [older.jobId]);
+});
+
 test("an account whose listed plans are all hidden has no plan to show", async () => {
   const context = setup();
   const planned = await context.plan("first", 1);
