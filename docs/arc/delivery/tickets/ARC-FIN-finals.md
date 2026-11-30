@@ -783,3 +783,5 @@ Part 1, 30 November 2026, measured by `test/browser/layout-contrast.spec.js` on 
 - V14: not a fault. With the phone menu open, every link has its name.
 
 Open: F36, SE-02, V15, the landing stamp overlap, ARC-QA-04 leftovers and the two intermittent tests.
+
+30 November 2026, AR-34, AR-41 and F36: typed conditions and settings are kept when the Arc panel is closed and reopened (until the page reloads or they are confirmed); a page link inside Arc closes the panel; the phone menu closes on a tap outside it and on any of its links. Three new browser tests failed without the change and pass with it; `arc-shell`, `arc-screens` and `ask-insights` 104 passed.

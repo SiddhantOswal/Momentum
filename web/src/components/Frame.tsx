@@ -125,8 +125,18 @@ export function Frame({ route, theme, toggleTheme, children }: { route: Route; t
     if (!menuOpen) return;
     menuCloseRef.current?.focus();
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") closeMenu(); };
+    // A tap outside the drawer, or on any of its links (including the current page), closes it.
+    const onClick = (event: MouseEvent) => {
+      const target = event.target as Element;
+      if (menuRef.current?.contains(target)) return;
+      if (!target.closest("#side-nav") || target.closest("#side-nav a")) setMenuOpen(false);
+    };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    document.addEventListener("click", onClick);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("click", onClick);
+    };
   }, [menuOpen, closeMenu]);
 
   return (

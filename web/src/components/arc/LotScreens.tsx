@@ -242,6 +242,10 @@ function valuesFrom(params: Record<string, string | number | boolean> | undefine
   return Object.fromEntries(Object.entries(params).filter(([key]) => key !== "paperMoistureSource").map(([key, value]) => [key, String(value)]));
 }
 
+// What the operator typed but has not confirmed, so closing the panel does not lose it. The key holds the
+// card's own starting values, so a card Arc draws with newer values starts from those.
+const typedDrafts = new Map<string, Partial<Values>>();
+
 /**
  * Arc-Lot-Conditions: the five conditions and seven planned settings the operator confirms.
  * Confirm conditions sends them as one action; the server saves the conditions on the lot with
@@ -253,10 +257,12 @@ export function LotConditions({ lotId, initial, problem }: {
   const { send, busy } = useArcScreen();
   const [tab, setTab] = useState<"conditions" | "settings">("conditions");
   const [lot, setLot] = useState<{ record?: LotRecord; words?: string } | null>(lotId ? null : { words: arcWords("LOT_NOT_FOUND") });
-  const [values, setValues] = useState<Values>(() => ({ ...blankValues(), ...valuesFrom(initial) }));
+  const draftKey = `${lotId} ${JSON.stringify(initial ?? null)}`;
+  const [values, setValues] = useState<Values>(() => ({ ...blankValues(), ...valuesFrom(initial), ...typedDrafts.get(draftKey) }));
   const form = useId();
   // The pre-filled moisture stays the example until the operator enters a value, even the same number.
-  const [ownMoisture, setOwnMoisture] = useState(() => initial?.paperMoistureSource === "confirmed");
+  const [ownMoisture, setOwnMoisture] = useState(() => initial?.paperMoistureSource === "confirmed" ||
+    typedDrafts.get(draftKey)?.paperMoisturePct !== undefined);
   useEffect(() => {
     if (!lotId) return;
     const controller = new AbortController();
@@ -265,15 +271,19 @@ export function LotConditions({ lotId, initial, problem }: {
       setLot(read.ok ? { record: read.data } : { words: arcWords(read.code) });
       // Values already stored on the lot fill the form unless this card was drawn from a turn's own values.
       if (read.ok && !initial) {
-        setValues((current) => ({ ...current, ...Object.fromEntries(read.data.lot.draftConditions.map(({ field, value }) => [field, String(value)])) }));
+        setValues((current) => ({
+          ...current, ...Object.fromEntries(read.data.lot.draftConditions.map(({ field, value }) => [field, String(value)])),
+          ...typedDrafts.get(draftKey),
+        }));
         if (read.data.lot.draftConditions.some(({ field, sourceDetail }) => field === "paperMoisturePct" && sourceDetail !== "example")) setOwnMoisture(true);
       }
     });
     return () => controller.abort();
-  }, [lotId, initial]);
+  }, [lotId, initial, draftKey]);
 
   const set = (field: FieldKey, value: string) => {
     if (field === "paperMoisturePct") setOwnMoisture(true);
+    typedDrafts.set(draftKey, { ...typedDrafts.get(draftKey), [field]: value });
     setValues((current) => ({ ...current, [field]: value }));
   };
   const exampleKept = !ownMoisture && values.paperMoisturePct === EXAMPLE_MOISTURE;
@@ -285,6 +295,7 @@ export function LotConditions({ lotId, initial, problem }: {
     if (!ready || !lotId) return;
     const number = (field: FieldKey) => Number(values[field].trim());
     const moisture = number("paperMoisturePct");
+    typedDrafts.delete(draftKey);
     send({
       kind: "action", actionId: "confirm_conditions",
       params: {

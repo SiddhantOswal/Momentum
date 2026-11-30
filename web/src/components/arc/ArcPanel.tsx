@@ -284,7 +284,9 @@ export function ArcPanel({ hostName, conversation, onClose }: { hostName: string
     : onLot || onDefect ? "Tell Arc what to change" : "Ask a follow-up";
 
   return (
-    <aside id="arc-panel" className="arcp" role="dialog" aria-label="Arc by Momentum">
+    // A link to a page leaves Arc, so the page it opens is not left hidden behind the panel.
+    <aside id="arc-panel" className="arcp" role="dialog" aria-label="Arc by Momentum"
+      onClick={(event) => { if ((event.target as Element).closest('a[href]:not([target="_blank"])')) onClose(); }}>
       <div className="ah">
         <ArcMark size={36} />
         <div className="nm"><b>Arc</b><span>by Momentum</span></div>

@@ -399,3 +399,15 @@ for (const [tool, words] of [
     await expect(panel.getByRole('alert')).toHaveText(words);
   });
 }
+
+test('the phone menu closes on a tap outside it and on the current page link', async ({ page }) => {
+  await page.setViewportSize({ width: 440, height: 956 });
+  await page.goto('/app/#/home');
+  const menu = page.getByRole('button', { name: 'Menu' });
+  await menu.click();
+  await page.mouse.click(420, 500);
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await menu.click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home', exact: true }).click();
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+});
