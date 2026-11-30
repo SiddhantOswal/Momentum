@@ -48,6 +48,8 @@ BASE=https://momentum-ai.cloud.run node tools/release-preflight.mjs \
   --require-lot --require-all --out <directory outside the repository>
 ```
 
+`BASE` must be `https://momentum-ai.cloud.run`, a run.app URL or tag URL of service `momentum`, or this machine. If a public check fails, the cookie is not sent and the signed-in checks are NOT RUN.
+
 Exit 0 means every check passed; 1 means a check failed; 2 means a check was NOT RUN. Add `--expect-off <names>` or `--order-upload off` only for a feature the founders decided to leave off, and write the decision down. Without `--cookie-file` only the public checks run.
 
 The preflight does not check: the serving revision, lot revision and approve-guard flags, TTL policies, BigQuery or Vertex quota, billing, a planning run, a Gemini call, or a PDF download. These are checked below or in the acceptance script (`00-plan.md` section 5.6).
