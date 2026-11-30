@@ -95,7 +95,7 @@ test("the page returns the contract, with the latest plan and the model scores",
   assert.equal(body.sections.models.data.split, modelAcceptanceConfig.splitId);
   assert.deepEqual(body.sections.models.data.rows, modelAcceptanceConfig.models.map(({ defect, r2, sampleCount }) =>
     ({ defect, r2, sampleCount, useClass: modelAcceptanceConfig.targetUse[defect].useClass })));
-  for (const name of ["history", "softwareChecks", "photoAccuracy", "jobCard", "delivery", "planning", "capacity"]) {
+  for (const name of ["history", "softwareChecks", "photoAccuracy", "jobCard", "capacity"]) {
     assert.deepEqual(body.sections[name], { status: "unavailable", reason: "not_connected" }, name);
   }
   assert.throws(() => LatestPlanSchema.parse({ ...body.sections.latestPlan.data, ownerSessionId: planned.sessionId }));
@@ -171,7 +171,9 @@ test("a failed or stalled plan read leaves the models section ready", async () =
     assert.equal(status, 200);
     assert.deepEqual(body.sections.latestPlan, { status: "unavailable", reason: "source_failed" });
     assert.equal(body.sections.models.status, "ready");
-    assert.deepEqual(context.logged, [{ event: "momentum_insights_section_failed", section: "latestPlan", code }]);
+    // Planning reads the same index (INS-08), so it reports the same failure.
+    assert.deepEqual(context.logged.sort((a, b) => a.section.localeCompare(b.section)),
+      ["latestPlan", "planning"].map((section) => ({ event: "momentum_insights_section_failed", section, code })));
   }
 });
 

@@ -5,7 +5,10 @@ import { getModelAcceptanceSummary, isModelSetAccepted } from "../model-acceptan
 import { DefectSchema } from "../schemas.js";
 import { readTargetUse } from "../target-eligibility.js";
 import { isSessionPrincipal } from "../user-session-auth.js";
-import { INSIGHTS_PAGE_VERSION, INSIGHTS_TIME_ZONE, LatestPlanSectionSchema, ModelsSectionSchema } from "./contracts.js";
+import {
+  INSIGHTS_PAGE_VERSION, INSIGHTS_TIME_ZONE, LatestPlanSectionSchema, ModelsSectionSchema, PlanningSectionSchema,
+} from "./contracts.js";
+import { deliveryOf, planningRows } from "./schedule.js";
 
 export const SECTION_TIMEOUT_MS = 10_000;
 
@@ -13,22 +16,50 @@ export const SECTION_TIMEOUT_MS = 10_000;
 const PLAN_STATUS = Object.freeze({ CURRENT: "draft", APPROVING: "approving", APPROVED: "approved" });
 
 const ready = (data) => ({ status: "ready", data });
+const noPlan = () => ({ status: "empty", reason: "no_plan" });
 const notConnected = () => ({ status: "unavailable", reason: "not_connected" });
 // en-CA writes a date as YYYY-MM-DD.
 const dayIn = (timeZone, instant) => new Intl.DateTimeFormat("en-CA", {
   timeZone, year: "numeric", month: "2-digit", day: "2-digit",
 }).format(instant);
 
-async function latestPlan({ store, ownerSessionId, signal }) {
-  const entries = await store.getAccountPlans({ ownerSessionId, signal });
-  for (const entry of entries) {
-    signal.throwIfAborted();
-    const revision = await store.getRevision({ jobId: entry.jobId, signal });
-    const status = PLAN_STATUS[revision?.status];
-    if (!status || revision.lotId !== entry.lotId) continue;
-    return ready({ ...entry, status, approvedAt: status === "approved" ? revision.approvedAt : null });
+/**
+ * The account's plan list, shared by the sections that need it so each document is read once.
+ * Sections start together under equal deadlines, so the first reader's signal serves them all.
+ */
+function planReader({ store, ownerSessionId }) {
+  let index;
+  const revisions = new Map();
+  return {
+    entries(signal) {
+      index ??= store.getAccountPlans({ ownerSessionId, signal });
+      return index;
+    },
+    /** The entry with its revision's status, or null when there is nothing a person can act on. */
+    async visible(entry, signal) {
+      signal.throwIfAborted();
+      if (!revisions.has(entry.jobId)) revisions.set(entry.jobId, store.getRevision({ jobId: entry.jobId, signal }));
+      const revision = await revisions.get(entry.jobId);
+      const status = PLAN_STATUS[revision?.status];
+      if (!status || revision.lotId !== entry.lotId) return null;
+      return { ...entry, status, approvedAt: status === "approved" ? revision.approvedAt : null };
+    },
+  };
+}
+
+// Stops at the newest visible entry, so an unreadable older revision does not hide it.
+async function latestPlan(plans, signal) {
+  for (const entry of await plans.entries(signal)) {
+    const plan = await plans.visible(entry, signal);
+    if (plan) return ready(plan);
   }
-  return { status: "empty", reason: "no_plan" };
+  return noPlan();
+}
+
+async function planning(plans, today, signal) {
+  const entries = await plans.entries(signal);
+  const visible = (await Promise.all(entries.map((entry) => plans.visible(entry, signal)))).filter(Boolean);
+  return visible.length ? ready({ rows: planningRows(visible, today) }) : noPlan();
 }
 
 function models(record) {
@@ -76,10 +107,15 @@ export async function buildInsightsSnapshot({ principal, signal } = {}, {
     return { ok: false, status: 503, error: { code: "SERVICE_UNAVAILABLE", message: "Insights are not available." } };
   }
   const instant = now();
+  const today = dayIn(INSIGHTS_TIME_ZONE, instant);
   const options = { signal, timeoutMs: sectionTimeoutMs, log };
-  const [latest, modelSection] = await Promise.all([
-    readSection("latestPlan", LatestPlanSectionSchema,
-      (bounded) => latestPlan({ store, ownerSessionId: principal.sessionId, signal: bounded }), options),
+  const plans = planReader({ store, ownerSessionId: principal.sessionId });
+  const latestRead = readSection("latestPlan", LatestPlanSectionSchema, (bounded) => latestPlan(plans, bounded), options);
+  const [latest, delivery, schedule, modelSection] = await Promise.all([
+    latestRead,
+    // The same entry as the latest-lot cards, so the two can never name different lots.
+    latestRead.then((read) => (read.status === "ready" ? ready(deliveryOf(read.data, today)) : read)),
+    readSection("planning", PlanningSectionSchema, (bounded) => planning(plans, today, bounded), options),
     readSection("models", ModelsSectionSchema, async () => models(modelAcceptanceConfig), options),
   ]);
   return {
@@ -87,7 +123,7 @@ export async function buildInsightsSnapshot({ principal, signal } = {}, {
     version: INSIGHTS_PAGE_VERSION,
     generatedAt: new Date(instant).toISOString(),
     timeZone: INSIGHTS_TIME_ZONE,
-    today: dayIn(INSIGHTS_TIME_ZONE, instant),
+    today,
     sections: {
       latestPlan: latest,
       models: modelSection,
@@ -95,8 +131,8 @@ export async function buildInsightsSnapshot({ principal, signal } = {}, {
       softwareChecks: notConnected(),
       photoAccuracy: notConnected(),
       jobCard: notConnected(),
-      delivery: notConnected(),
-      planning: notConnected(),
+      delivery,
+      planning: schedule,
       capacity: notConnected(),
     },
   };
