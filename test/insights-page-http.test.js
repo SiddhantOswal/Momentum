@@ -95,7 +95,7 @@ test("the page returns the contract, with the latest plan and the model scores",
   assert.equal(body.sections.models.data.split, modelAcceptanceConfig.splitId);
   assert.deepEqual(body.sections.models.data.rows, modelAcceptanceConfig.models.map(({ defect, r2, sampleCount }) =>
     ({ defect, r2, sampleCount, useClass: modelAcceptanceConfig.targetUse[defect].useClass })));
-  for (const name of ["history", "softwareChecks", "photoAccuracy", "jobCard", "delivery", "planning", "capacity"]) {
+  for (const name of ["history", "softwareChecks", "photoAccuracy", "jobCard", "capacity"]) {
     assert.deepEqual(body.sections[name], { status: "unavailable", reason: "not_connected" }, name);
   }
   assert.throws(() => LatestPlanSchema.parse({ ...body.sections.latestPlan.data, ownerSessionId: planned.sessionId }));
@@ -153,6 +153,20 @@ test("the card follows the newest visible revision through approval and replacem
   assert.equal((await latest()).data.jobId, newer.jobId, "a superseded draft is skipped");
 });
 
+test("a replaced draft still on an older index is shown nowhere", async () => {
+  const context = setup();
+  const older = await context.plan("first", 1);
+  const newer = await context.plan("first", 2);
+  // Indexes written before replaced drafts were unlisted keep the entry; the revision decides.
+  const name = [...context.firestore.docs.keys()].find((key) => key.endsWith(`/lot_revisions/${newer.jobId}`));
+  const revision = context.firestore.docs.get(name);
+  context.firestore.docs.set(name, { ...revision, fields: { ...revision.fields, status: { stringValue: "SUPERSEDED" } } });
+  const { sections } = (await context.page("first")).body;
+  assert.equal(sections.latestPlan.data.jobId, older.jobId);
+  assert.equal(sections.delivery.data.jobId, older.jobId);
+  assert.deepEqual(sections.planning.data.rows.map(({ jobId }) => jobId), [older.jobId]);
+});
+
 test("an account whose listed plans are all hidden has no plan to show", async () => {
   const context = setup();
   const planned = await context.plan("first", 1);
@@ -171,7 +185,9 @@ test("a failed or stalled plan read leaves the models section ready", async () =
     assert.equal(status, 200);
     assert.deepEqual(body.sections.latestPlan, { status: "unavailable", reason: "source_failed" });
     assert.equal(body.sections.models.status, "ready");
-    assert.deepEqual(context.logged, [{ event: "momentum_insights_section_failed", section: "latestPlan", code }]);
+    // Planning reads the same index (INS-08), so it reports the same failure.
+    assert.deepEqual(context.logged.sort((a, b) => a.section.localeCompare(b.section)),
+      ["latestPlan", "planning"].map((section) => ({ event: "momentum_insights_section_failed", section, code })));
   }
 });
 
@@ -233,6 +249,33 @@ test("a caller that stops waiting gets its own abort, not an unavailable section
   await assert.rejects(buildInsightsSnapshot({ principal: await principalOf("first"), signal: caller.signal },
     { lotRevisions: { enabled: true, store }, modelAcceptanceConfig, log: (line) => logged.push(line) }), stopped);
   assert.deepEqual(logged, []);
+});
+
+test("a caller that stops during the index read causes no revision read", async () => {
+  const caller = new AbortController();
+  const stopped = Object.assign(new Error("The caller stopped."), { name: "AbortError" });
+  const reads = [];
+  const store = {
+    getAccountPlans: async () => { caller.abort(stopped); return [{ ...planFields(), jobId: "unread" }]; },
+    getRevision: async ({ jobId }) => { reads.push(jobId); return null; },
+  };
+  await assert.rejects(buildInsightsSnapshot({ principal: await principalOf("first"), signal: caller.signal },
+    { lotRevisions: { enabled: true, store }, modelAcceptanceConfig }), stopped);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(reads, []);
+});
+
+test("an aborted revision read fails its sections and is never read as a hidden plan", async () => {
+  const stopped = Object.assign(new Error("The read stopped."), { name: "AbortError" });
+  const store = {
+    getAccountPlans: async () => [{ ...planFields(), jobId: "stopped" }],
+    getRevision: async () => { throw stopped; },
+  };
+  const { sections } = await buildInsightsSnapshot({ principal: await principalOf("first") },
+    { lotRevisions: { enabled: true, store }, modelAcceptanceConfig, log: () => {} });
+  for (const name of ["latestPlan", "delivery", "planning"]) {
+    assert.deepEqual(sections[name], { status: "unavailable", reason: "source_failed" }, name);
+  }
 });
 
 test("a demo session reads its own index", async () => {
