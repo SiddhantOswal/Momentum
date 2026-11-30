@@ -72,7 +72,7 @@ The cap holds one value with no date range, so raising it for 3 to 5 December an
 ## 5. Preview revision
 
 ```sh
-gcloud run deploy momentum --project=prepagent-hack --region=asia-south1 --image=<image@digest> --no-traffic --tag=finals --revision-suffix=finals-rc1 --concurrency=20 --max-instances=4 --session-affinity --env-vars-file=<outside-repo>/preview.env.yaml --set-secrets=<names as captured in item 0>
+gcloud run deploy momentum --project=prepagent-hack --region=asia-south1 --image=<image@digest> --no-traffic --tag=finals --revision-suffix=finals-rc1 --concurrency=80 --max-instances=10 --session-affinity --env-vars-file=<outside-repo>/preview.env.yaml --set-secrets=<names as captured in item 0>
 ```
 
 - Reason: acceptance on the real configuration with no user traffic. It writes to production stores.
@@ -87,7 +87,7 @@ Console, Authentication, Settings, Authorized domains: add the tag host. List th
 
 ## 7. Production revision and traffic
 
-Deploy as item 5 with `--revision-suffix=finals-prod1`, no tag and the production environment file; read the settings back; then, after the gate verdict and a founder yes:
+Deploy as item 5 (concurrency 80, maximum 10) with `--revision-suffix=finals-prod1`, no tag and the production environment file; read the settings back; then, after the gate verdict and a founder yes:
 
 ```sh
 gcloud run services update-traffic momentum --project=prepagent-hack --region=asia-south1 --to-revisions=momentum-finals-prod1=100
@@ -111,24 +111,24 @@ Then set "Query usage per day" for the BigQuery API to the agreed value in Conso
 - Value: none yet; sized from the query above with the founders. A value set too low stops planning for everyone.
 - Cost: the quota itself and the read query: to be checked. Rollback: restore the previous value or remove the override. Result: NOT RUN.
 
-## 9. Minimum 2 instances for 3 and 4 December (founder)
+## 9. Minimum 2 instances for 3 to 5 December
 
 Preferred: include `--min-instances=2` in the item 7 deploy made on 3 December, or deploy the same image and environment files again:
 
 ```sh
-gcloud run deploy momentum --project=prepagent-hack --region=asia-south1 --image=<same image@digest> --no-traffic --revision-suffix=finals-warm --concurrency=20 --min-instances=2 --max-instances=4 --session-affinity --env-vars-file=<outside-repo>/prod.env.yaml --set-secrets=<as item 7>
+gcloud run deploy momentum --project=prepagent-hack --region=asia-south1 --image=<same image@digest> --no-traffic --revision-suffix=finals-warm --concurrency=80 --min-instances=2 --max-instances=10 --session-affinity --env-vars-file=<outside-repo>/prod.env.yaml --set-secrets=<as item 7>
 gcloud run services update-traffic momentum --project=prepagent-hack --region=asia-south1 --to-revisions=momentum-finals-warm=100
 ```
 
 - Reason: no cold start on stage (ADR-0006).
-- Open: ADR-0006 gives maximum 6 for these days; `finals-plan.md` states a maximum only for after judging. This record keeps 4. Founders to confirm.
-- In-process limits are counted on each instance, so two instances allow up to twice the per-account query limit.
+- Decided 1 December (Siddhant): concurrency 80, minimum 2 and maximum 10 for 3 to 5 December, then 0 and 4. Replaces the figures in ADR-0006. Not load tested.
+- In-process limits are counted on each instance, so ten instances allow up to ten times the per-account query limit.
 - Cost: two idle instances for the period: to be checked.
 - Rollback: traffic to `momentum-finals-prod1`. Result: NOT RUN.
 
 ## 10. After judging
 
-Deploy the same image with `--min-instances=0 --max-instances=4` and the "After the finals" JSON of `2026-11-30-finals-gemini-limits.md` (day cap 100 INR), no traffic, read back, then move traffic. This step is required to stay under the spend ceiling.
+Deploy the same image with `--concurrency=80 --min-instances=0 --max-instances=4` and the "After the finals" JSON of `2026-11-30-finals-gemini-limits.md` (day cap 100 INR), no traffic, read back, then move traffic. This step is required to stay under the spend ceiling.
 
 - Reason: end idle cost and the temporary cap. Cost: to be checked. Rollback: traffic to the prior revision. Result: NOT RUN.
 

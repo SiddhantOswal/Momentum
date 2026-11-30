@@ -133,6 +133,10 @@ Open:
 - Owner answers open: reserve share (proposed 280), presenter per-minute limit, instance count, presenter accounts, pitch time, billing alert, Vertex quota (6 of 63 live router calls failed on 30 November without the app retry, as reported by the QA-hardening session).
 - NOT RUN: five-sample timing, live injection run, cost re-measure, preview acceptance, rollback drill.
 
+## 2026-12-01: preview handover
+
+Limits (`98dcd64`) merged. The preview deployment will be run by a Codex session from `handover/PREVIEW-DEPLOY.md`; this session has deployed nothing.
+
 ## In progress
 
 - 2026-11-29: Arc Google-account access passed local verification. All eligible Firebase users receive full access to their own account. Preview verification is pending. See the [change record](changes/2026-11-29-google-account-arc.md) and [review](reviews/GOOGLE-ACCOUNT-ARC-review.md).
@@ -269,3 +273,5 @@ Asked only when a ticket needs them.
 | 2026-11-30 | Each account may upload 5 photos a day. Database reads are limited to 60 an hour and 500 a day per account, with presenter accounts exempt | Owner decision; the database figures were proposed subject to a count of one demo run | Siddhant |
 | 2026-12-01 | While a newer revision waits for approval, the operator card shows no settings and says to check with the supervisor | A draft usually exists because an input changed (ARC-FIN-B2-REVIEW) | Siddhant |
 | 2026-12-01 | Spend from the 25,000 INR credits may reach 20,000 INR at most. Finals day cap 3,500 INR, 100 INR from 6 December; per-user and daily call limits raised; account database requests 300 an hour and 2,000 a day. Replaces the 800 INR cap | Judges must not be stopped by our limits (ARC-FIN-LIM-01) | Siddhant |
+| 2026-12-01 | One release. Cloud Run for 3 to 5 December: concurrency 80, minimum 2 and maximum 10 instances, then 0 and 4. Replaces the ADR-0006 figures and the earlier 4 December only instruction | Venue load; recommendation of the QA-hardening session; not load tested | Siddhant |
+| 2026-12-01 | Two founder Google accounts present on 4 December and hold the Gemini reserve; the addresses live only in deployment configuration. Both top-50 and top-10 rounds are covered: the top-10 round is on 4 December | Pitch is 10 minutes plus 2 of questions, then 10 plus 5 | Siddhant |
