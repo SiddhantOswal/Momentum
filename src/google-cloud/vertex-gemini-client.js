@@ -212,20 +212,23 @@ export function createVertexGeminiClient({
   return Object.freeze({
     settingsVersion: settings.version,
 
-    async generateContent({ role, contents, tools, allowedFunctionNames, signal, onUsage, maxOutputTokens } = {}) {
+    async generateContent({ role, contents, tools, allowedFunctionNames, responseSchema, signal, onUsage, maxOutputTokens } = {}) {
       const roleSettings = roleSettingsFor(role);
       const outputLimit = maxOutputTokens === undefined ? roleSettings.maxOutputTokens : maxOutputTokens;
       if (!Array.isArray(contents) || contents.length === 0 ||
           (tools !== undefined && (!Array.isArray(tools) || tools.length === 0)) ||
           !Number.isInteger(outputLimit) || outputLimit < 1 || outputLimit > MAX_OUTPUT_TOKENS_LIMIT ||
-          (onUsage !== undefined && typeof onUsage !== "function")) {
+          (onUsage !== undefined && typeof onUsage !== "function") ||
+          (responseSchema !== undefined && (tools !== undefined || responseSchema === null || typeof responseSchema !== "object" ||
+            Buffer.byteLength(JSON.stringify(responseSchema), "utf8") > 16384))) {
         throw invalidRequest();
       }
       const toolConfig = toolConfigFor(roleSettings, tools, allowedFunctionNames);
       const body = requestBody(roleSettings, {
         contents,
         ...(tools === undefined ? {} : { tools, toolConfig }),
-        generationConfig: generationConfigFor(roleSettings, outputLimit),
+        generationConfig: generationConfigFor(roleSettings, outputLimit,
+          responseSchema === undefined ? {} : { responseMimeType: "application/json", responseSchema }),
       });
       if (Buffer.byteLength(JSON.stringify({ contents, tools, systemInstruction: body.systemInstruction }), "utf8") > MAX_REQUEST_BYTES) {
         throw invalidRequest();

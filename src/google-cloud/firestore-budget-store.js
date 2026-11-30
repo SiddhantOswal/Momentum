@@ -479,6 +479,7 @@ const ROLE_PURPOSE = Object.freeze({
   photo: "photo_diagnosis",
   router: "arc_router",
   writer: "arc_answer_writer",
+  summary: "arc_summary",
 });
 
 function usageError(code, message, extra = {}) {

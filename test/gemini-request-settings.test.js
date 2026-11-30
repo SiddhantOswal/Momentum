@@ -42,6 +42,7 @@ test("the settings file holds the RAI-5 safety block and the ADR-0008 thinking l
     photo: ["gemini-3.5-flash", "asia-south1", "MEDIUM", null],
     router: ["gemini-3.5-flash-lite", "asia-south1", "MINIMAL", "ANY"],
     writer: ["gemini-3.5-flash", "asia-south1", "LOW", null],
+    summary: ["gemini-3.5-flash", "asia-south1", "LOW", null],
     agent: ["gemini-3.5-flash", "asia-south1", "MEDIUM", "AUTO"],
   });
   for (const role of Object.values(config.roles)) assert.equal(role.includeThoughts, false);
