@@ -33,4 +33,4 @@ The bucket had no lifecycle configuration before, so clearing it restores the ea
 
 ## Result
 
-Not yet applied.
+Applied on 30 November 2026 at 16:31 IST. Read back: one rule, delete at age 30 for prefix `uploads/`; soft delete unchanged at 604800 seconds. Deletion of an aged object is not yet observed.
