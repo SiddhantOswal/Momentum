@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { Card, Icon, IdleMark, Table } from "../../components/m";
 import { formatNumber, type Result } from "../../lib/api";
 import { timeAgo, type LiveEvent, type LiveLot } from "../../lib/live";
-import { href } from "../../lib/routes";
+import { approvalHref, href } from "../../lib/routes";
+import { startSampleLot } from "../newlot/store";
 import { DEFECT_NAME, STATUS_VIEW, leverChange, leverLabel, sheetFor, type JobResponse } from "./data";
 
 const ReadyMark = () => (
@@ -39,14 +40,14 @@ export function SampleOrders({ lots, job }: { lots: LiveLot[]; job?: Result<JobR
     ],
   }));
   return (
-    <Card title="Approved sample orders" span={8} className="hm-orders">
+    <Card title="Recent orders" span={8} className="hm-orders">
       <div className="hm-cont">
         <span style={{ fontSize: 15, fontWeight: 600 }}>Continue review</span>
         <span className="lb">Open reviews are not listed here yet.</span>
       </div>
-      <Table label="Lots from approved sample orders" rowHeight={56}
+      <Table label="Recent lots" rowHeight={56}
         columns={[{ label: "Lot", width: "170px" }, { label: "Stage", width: "150px" }, { label: "Model flag", width: "184px" }, { label: "Status", width: "1fr" }]}
-        rows={rows} empty="No lots yet. Try a sample order to start one." />
+        rows={rows} empty="No lots yet. Start one from a purchase order." />
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12, borderTop: "1px solid var(--ln)", paddingTop: 14, marginTop: 2 }}>
         <span className="lb" style={{ fontSize: 14, color: "var(--tx)" }}>
           {sheet && `Humidity ${formatNumber(sheet.conditions.ambientRhPct, 1)}% ${sheet.conditions.supervisorConfirmed ? "confirmed" : "entered"}. Paper moisture ${formatNumber(sheet.conditions.paperMoisturePct, 1)}%.`}
@@ -60,7 +61,7 @@ export function SampleOrders({ lots, job }: { lots: LiveLot[]; job?: Result<JobR
 const PAPER: Record<string, string> = { RECYCLED: "Recycled", VIRGIN: "Virgin", MIXED: "Mixed" };
 
 /** The kraft job card: the newest draft that waits for a supervisor. */
-export function JobCardSummary({ lot, job }: { lot?: LiveLot; job?: Result<JobResponse> }) {
+export function JobCardSummary({ lot, lots, job }: { lot?: LiveLot; lots: LiveLot[]; job?: Result<JobResponse> }) {
   const order = sheetFor(job, lot)?.order;
   return (
     <section className="cd kr c4" aria-labelledby="hm-card-title" style={{ display: "flex", flexDirection: "column", padding: 22 }}>
@@ -83,14 +84,14 @@ export function JobCardSummary({ lot, job }: { lot?: LiveLot; job?: Result<JobRe
             </div>
             <div style={{ flex: 1, minHeight: 10 }} />
             <div style={{ fontSize: 14, color: "var(--mu)", marginBottom: 10 }}>Draft. A supervisor approves it.</div>
-            <a className="bt hm-open" href={href("new-lot/approve")}>Open job card<Icon name="arrow" /></a>
+            <a className="bt hm-open" href={approvalHref(lot.jobId)}>Open job card<Icon name="arrow" /></a>
           </>
         )
         : (
           <>
             <div style={{ fontSize: 15, color: "var(--mu)", marginTop: 14 }}>No draft is waiting for approval.</div>
             <div style={{ flex: 1, minHeight: 10 }} />
-            <a className="bt hm-open" href={href("new-lot/order")}>Try a sample order<Icon name="arrow" /></a>
+            <a className="bt hm-open" href={href("new-lot/order")} onClick={(click) => startSampleLot(click, lots)}>Try a sample order<Icon name="arrow" /></a>
           </>
         )}
     </section>

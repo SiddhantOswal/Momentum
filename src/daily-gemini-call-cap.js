@@ -9,6 +9,30 @@ const DEFAULT_CAP = 100;
 const DEFAULT_TIME_ZONE = "Asia/Kolkata";
 const REPLAY_MESSAGE = "This Gemini call was already reserved.";
 
+// Vertex AI refuses with 429 or 503 when capacity is short, and the same request usually
+// succeeds moments later. Waits are kept short so a retried call still fits the request limit.
+const TRANSIENT_STATUSES = new Set([429, 503]);
+const RETRY_WAITS_MS = Object.freeze([1000, 3000]);
+// The answer writer and the page summary fall back to code-written text instead of calling again
+// (spec J11, ADR-0012, ADR-0017).
+const SINGLE_ATTEMPT_ROLES = new Set(["writer", "summary"]);
+
+function transient(error) {
+  return error?.name === "VertexGeminiError" && TRANSIENT_STATUSES.has(error.detail?.status);
+}
+
+function pause(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const stop = () => { clearTimeout(timer); reject(signal.reason); };
+    const timer = setTimeout(() => { signal?.removeEventListener("abort", stop); resolve(); }, ms);
+    signal?.addEventListener("abort", stop, { once: true });
+  });
+}
+
 export class GeminiDailyCallCapError extends Error {
   constructor() {
     super("Gemini daily call cap is exhausted for this instance.");
@@ -110,7 +134,9 @@ function validateConfiguration(configuration) {
  * Wrap every runtime Gemini operation in attempted-call accounting. The local
  * fallback is for an isolated process; Cloud Run requires the shared store.
  */
-export function withDailyGeminiCallCap(client, configuration, { now = () => Date.now(), store } = {}) {
+export function withDailyGeminiCallCap(client, configuration, {
+  now = () => Date.now(), store, sleep = pause, random = Math.random,
+} = {}) {
   validateConfiguration(configuration);
   if (!client || typeof client.generateContent !== "function" ||
       typeof client.generateJson !== "function" || typeof now !== "function" ||
@@ -145,11 +171,10 @@ export function withDailyGeminiCallCap(client, configuration, { now = () => Date
     return entry;
   }
 
-  async function call(method, args) {
+  async function attempt(method, args, reservationKey, firstAttempt) {
     if (store) {
       const dayKey = currentDay();
       const caller = currentGeminiCaller();
-      const reservationKey = caller?.nextReservationKey?.();
       const reservation = await store.reserveAttempt({
         dayKey, timeZone: configuration.timeZone, limit: configuration.limit, signal: args?.signal,
         role: args?.role,
@@ -160,7 +185,8 @@ export function withDailyGeminiCallCap(client, configuration, { now = () => Date
           }),
         } : args?.budget,
       });
-      caller?.onReservation?.();
+      // Arc limits the calls in a turn. A retry is the same call, so only the budget counts it.
+      if (firstAttempt) caller?.onReservation?.();
       // A disconnect after commit still consumes the attempt, but must not
       // start a provider call on behalf of an already cancelled request.
       args?.signal?.throwIfAborted();
@@ -174,18 +200,22 @@ export function withDailyGeminiCallCap(client, configuration, { now = () => Date
         error.code = "GEMINI_USAGE_UNAVAILABLE";
         throw error;
       }
-      if (typeof store.recordUsage !== "function") return client[method](args);
+      if (typeof store.recordUsage !== "function") return { send: () => client[method](args) };
       const { budget: _budget, onUsage, ...providerArgs } = args ?? {};
-      let usage;
-      try {
-        return await client[method]({
-          ...providerArgs,
-          onUsage: (reported) => { usage = reported; onUsage?.(reported); },
-        });
-      } finally {
-        // A response that reported usage was billed, whether or not the caller could use it.
-        if (usage) await store.recordUsage({ role: args?.role, usage, reservation });
-      }
+      return {
+        send: async () => {
+          let usage;
+          try {
+            return await client[method]({
+              ...providerArgs,
+              onUsage: (reported) => { usage = reported; onUsage?.(reported); },
+            });
+          } finally {
+            // A response that reported usage was billed, whether or not the caller could use it.
+            if (usage) await store.recordUsage({ role: args?.role, usage, reservation });
+          }
+        },
+      };
     }
     const entry = counterFor(currentDay());
     if (entry.calls >= configuration.limit) throw new GeminiDailyCallCapError();
@@ -193,7 +223,35 @@ export function withDailyGeminiCallCap(client, configuration, { now = () => Date
     // Charge immediately before starting the provider request. A rejected
     // request or ambiguous timeout still consumes the reservation.
     entry.calls += 1;
-    return client[method](args);
+    return { send: () => client[method](args) };
+  }
+
+  async function call(method, args) {
+    const firstKey = currentGeminiCaller()?.nextReservationKey?.();
+    let refusal;
+    for (let number = 1; ; number += 1) {
+      // A retry is a new provider request, so it takes its own reservation. Its key is derived
+      // from the first one, which keeps a resumed step from being read as a different call.
+      const key = number === 1 || firstKey === undefined ? firstKey : `${firstKey}.r${number}`;
+      let admitted;
+      try {
+        admitted = await attempt(method, args, key, number === 1);
+      } catch (error) {
+        // If the budget refuses the retry, what went wrong is still the Vertex refusal.
+        if (refusal === undefined || args?.signal?.aborted) throw error;
+        throw refusal;
+      }
+      try {
+        return await admitted.send();
+      } catch (error) {
+        const wait = RETRY_WAITS_MS[number - 1];
+        if (wait === undefined || !transient(error) || SINGLE_ATTEMPT_ROLES.has(args?.role)) throw error;
+        refusal = error;
+        console.warn(JSON.stringify({ event: "gemini_retry", role: args?.role ?? null, status: error.detail.status, attempt: number }));
+        // Up to a quarter either side, so callers refused together do not return together.
+        await sleep(Math.round(wait * (0.75 + random() / 2)), args?.signal);
+      }
+    }
   }
 
   return Object.freeze({

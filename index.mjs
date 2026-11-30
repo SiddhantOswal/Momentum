@@ -2,11 +2,12 @@ import { isSameApplicationOrigin, sessionOrigin } from "./src/request-origin.js"
 import { getCookie, setCookie } from "hono/cookie";
 import { createHackathonDemoAuthenticator, HACKATHON_APPROVAL_NOTE } from "./src/hackathon-demo-auth.js";
 import { createGeminiCallerMiddleware } from "./src/gemini-caller-context.js";
-import { createPitchClaimExchange, PITCH_RESERVE_GRANT } from "./src/pitch-claim.js";
+import { createPitchReserveEligibility, createPitchClaimExchange, PITCH_RESERVE_GRANT } from "./src/pitch-claim.js";
 import { z } from "zod";
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
+import { compress } from "hono/compress";
 import { bodyLimit } from "hono/body-limit";
 import { serve } from "@hono/node-server";
 import {
@@ -26,6 +27,7 @@ import { readServerPort } from "./src/runtime-config.js";
 import { homePage } from "./src/operator-ui.js";
 import { createTraceRoutes } from "./src/trace-routes.js";
 import { isSampleDocument } from "./src/synthetic-po-allowlist.js";
+import { createAccountQueryLimit, QUERY_ROUTES } from "./src/account-query-limit.js";
 import { createArcModelPorts } from "./src/arc/model-ports.js";
 import { createArcRoutes } from "./src/arc/routes.js";
 import { createArcTurnRunner } from "./src/arc/turn-runner.js";
@@ -35,8 +37,7 @@ import { createFirestoreArcSessionStore } from "./src/google-cloud/firestore-arc
 import { createFirestoreArcTaskRunStore } from "./src/google-cloud/firestore-arc-task-run-store.js";
 import { streamSSE } from "hono/streaming";
 import { createLiveStore } from "./src/google-cloud/live-store.js";
-import { canApprove, initializeUserSessionAuth, SESSION_COOKIE } from "./src/user-session-auth.js";
-import { createWeatherProviderFromEnv } from "./src/google-cloud/weather-service.js";
+import { canApprove, initializeUserSessionAuth, isSessionPrincipal, SESSION_COOKIE } from "./src/user-session-auth.js";
 import { configureDurableTraces, traceRegistry } from "./src/trace-registry.js";
 import { createFirestoreTraceStore } from "./src/google-cloud/firestore-trace-store.js";
 import { fxRatesService } from "./src/fx-rates.js";
@@ -57,10 +58,10 @@ import { planLot } from "./src/commands/plan-lot.js";
 import { getJob } from "./src/commands/get-job.js";
 import { getLot } from "./src/commands/get-lot.js";
 import { updateLotConditions } from "./src/commands/update-conditions.js";
-import { approveJob } from "./src/commands/approve-job.js";
-import { getCard } from "./src/commands/get-card.js";
+import { registerJobCardRoutes } from "./src/job-card-routes.js";
+import { registerInsightsRoutes } from "./src/insights-routes.js";
 import { createWeatherCache, readWeather } from "./src/commands/read-weather.js";
-import { classifyApprovedPhoto, diagnoseUploadedPhoto, listApprovedPhotos } from "./src/commands/photos.js";
+import { registerPhotoRoutes } from "./src/photo-routes.js";
 import { findSeenBefore } from "./src/commands/history.js";
 import {
   firebaseWebClientConfig,
@@ -88,7 +89,7 @@ const demoMode = !isCloudRun && process.env.USTAAD_AUTHORIZATION_MODE !== "HACKA
 const executionMode = demoMode ? "demo" : isCloudRun ? "live-service" : "offline";
 const supervisorAuthenticator = await initializeFirebaseSupervisorAuthenticator(process.env);
 const supervisorWebConfig = firebaseWebClientConfig(process.env);
-// Production sign-in (USTAAD_AUTH_MODE=FIREBASE_SESSION): Google accounts, session cookie, roles by email.
+// Firebase sign-in grants every verified Google account access to its own records.
 const userSessionAuth = await initializeUserSessionAuth(process.env);
 const sessionWebConfig = userSessionAuth ? firebaseWebClientConfig({ ...process.env, USTAAD_FIREBASE_AUTH_ENABLED: "true" }) : undefined;
 // On Cloud Run sessions are bound only to a configured public origin, never to the request host.
@@ -103,7 +104,9 @@ if (hackathonAuth.enabled && !sessionOriginConfigured) {
   console.warn(JSON.stringify({ severity: "WARNING", event: "session_origin_missing",
     message: "USTAAD_PUBLIC_ORIGIN is unset or not an https origin, so this service issues and accepts no sessions." }));
 }
-const approvalAuthorizationConfigured = hackathonAuth.enabled ? hackathonAuth.configured : supervisorAuthenticator.configured;
+const approvalAuthorizationConfigured = userSessionAuth
+  ? userSessionAuth.configured
+  : hackathonAuth.enabled ? hackathonAuth.configured : supervisorAuthenticator.configured;
 const demoTraceOwners = new Map();
 // USTAAD_ENABLE_DURABLE_TRACES: trace events and owners also go to Firestore, so any instance can serve a run.
 const durableTraces = configureDurableTraces({
@@ -113,10 +116,24 @@ const durableTraces = configureDurableTraces({
 });
 // Central live store: Firestore in the cloud (opt-in), memory locally. Publishing never fails a request,
 // but is awaited: Cloud Run throttles CPU once a response is sent, so a fire-and-forget write can stall.
-const liveStore = createLiveStore({
+const liveStoreOptions = {
   enabled: process.env.USTAAD_ENABLE_LIVE_STORE === "true",
   projectId: process.env.PROJECT_ID ?? process.env.GOOGLE_CLOUD_PROJECT,
-});
+};
+const liveStore = createLiveStore(liveStoreOptions);
+const accountLiveStores = new Map();
+function liveStoreFor(principal) {
+  if (!isSessionPrincipal(principal)) return liveStore;
+  const ownerId = principal.sessionId;
+  let store = accountLiveStores.get(ownerId);
+  if (store) accountLiveStores.delete(ownerId);
+  else {
+    if (accountLiveStores.size >= 1000) accountLiveStores.delete(accountLiveStores.keys().next().value);
+    store = createLiveStore({ ...liveStoreOptions, ownerId });
+  }
+  accountLiveStores.set(ownerId, store);
+  return store;
+}
 function isSameOrigin({ origin, requestUrl }) {
   return isSameApplicationOrigin({ origin, requestUrl, cloudRun: isCloudRun, configuredOrigin: process.env.USTAAD_PUBLIC_ORIGIN });
 }
@@ -149,6 +166,7 @@ const jobIdempotency = selectJobIdempotencyStore({
 });
 const idempotencyStore = jobIdempotency.store;
 const jobCreationAvailable = jobSheetPersistenceAvailable &&
+  (!userSessionAuth || (servicePorts.lotRevisions.enabled && Boolean(servicePorts.lotRevisions.store))) &&
   typeof idempotencyStore?.claim === "function" &&
   (executionMode === "demo" ||
     (isModelSetAccepted(modelAcceptanceConfig) && approvalAuthorizationConfigured));
@@ -190,7 +208,7 @@ const clientIpKey = (c) => createIpKeyDeriver(process.env.USTAAD_DEMO_SESSION_SI
 // The code is read once from the Secret Manager value the service mounts as an env var, and only its digest is kept.
 const pitchExchange = createPitchClaimExchange(process.env.ARC_PITCH_RESERVE_CODE);
 const apiRateLimit = createApiRateLimitMiddleware({
-  ipLimit: 300,
+  ipLimit: 1200,
   getClientIp: resolveClientKey,
   getSessionId: (c) => {
     if (!hackathonAuth.configured) return undefined;
@@ -207,6 +225,7 @@ app.use("/api/arc/*", async (c, next) => {
 // Every Gemini call made while serving a request is charged to this session and address.
 app.use("*", createGeminiCallerMiddleware({
   getPrincipal: (c) => {
+    if (userSessionAuth) return c.get(SUPERVISOR_PRINCIPAL_CONTEXT_KEY);
     if (!hackathonAuth.configured) return undefined;
     const session = demoSession(c);
     return session.ok ? session.principal : undefined;
@@ -241,7 +260,7 @@ app.use("*", (c, next) => isArcRequest(c) ? next() : limitRequestBody(c, next));
 
 function responseForResult(c, result) {
   const actor = c.get("verifiedSupervisorPrincipal");
-  if (hackathonAuth.enabled && actor && result?.runId) {
+  if ((hackathonAuth.enabled || isSessionPrincipal(actor)) && actor && result?.runId) {
     if (durableTraces.claimOwner) {
       return durableTraces.claimOwner(result.runId, actor.sessionId).then(() => resultResponse(c, result));
     }
@@ -287,14 +306,19 @@ function demoAgentUnavailable(c) {
 
 const SUPERVISOR_PRINCIPAL_CONTEXT_KEY = "verifiedSupervisorPrincipal";
 const privilegedPortNames = [
-  "getApprovedPhotos", "classifyApprovedPhoto", "extractOrder", "currentConditions", "predictRisk", "optimizeRisk", "explainRisk",
+  "getApprovedPhotos", "getApprovedPhotoImage", "classifyApprovedPhoto", "extractOrder", "currentConditions", "predictRisk", "optimizeRisk", "explainRisk",
   "findSimilarRuns", "findSeenBefore", "prepareJob", "createDraftJobSheet",
   "getStoredJobSheet", "approveJob", "getJobCard", "saveFeedback", "getInsights",
 ];
 const localPrivilegedAdapterConfigured = privilegedPortNames.some((name) => servicePorts.availability[name] === true);
 
 // Shared by every command call from a route; Arc tools build the same set.
+// Presenters are the accounts already eligible for the pitch reserve.
+const accountQueryLimit = createAccountQueryLimit({
+  isExempt: createPitchReserveEligibility(process.env.USTAAD_PITCH_RESERVE_ACCOUNTS),
+});
 const commandDeps = Object.freeze({
+  accountQueryLimit,
   userSessionAuth,
   hackathonAuth,
   supervisorAuthenticator,
@@ -320,19 +344,22 @@ const commandDeps = Object.freeze({
   newCorrelationId: randomUUID,
   now: Date.now,
   log: (line) => console.info(line),
-  weatherProvider: createWeatherProviderFromEnv(process.env),
+  weatherProvider: servicePorts.weatherProvider,
   weatherCache: createWeatherCache(),
   purchaseOrderPolicy: Object.freeze({
-    acceptRealOrders: Boolean(userSessionAuth?.configured) && process.env.USTAAD_ACCEPT_REAL_ORDERS === "true",
+    // The shared plant upload adapter accepts approved samples until private storage and scanning are available.
+    acceptRealOrders: false,
     extractionAdapterConfigured: servicePorts.availability.extractOrderForReview === true,
     syntheticOnly: process.env.USTAAD_SYNTHETIC_ONLY === "true",
   }),
 });
 
 function commandContext(c) {
+  const principal = c.get(SUPERVISOR_PRINCIPAL_CONTEXT_KEY);
   return {
     ...commandDeps,
-    principal: c.get(SUPERVISOR_PRINCIPAL_CONTEXT_KEY),
+    principal,
+    liveStore: liveStoreFor(principal),
     signal: c.get(REQUEST_SIGNAL_CONTEXT_KEY),
   };
 }
@@ -350,6 +377,13 @@ async function requireSupervisor(c) {
   }, commandDeps);
   if (!result.ok) return commandResponse(c, result);
   if (result.principal) c.set(SUPERVISOR_PRINCIPAL_CONTEXT_KEY, result.principal);
+  if (isSessionPrincipal(result.principal) && QUERY_ROUTES.has(c.req.path)) {
+    const refused = accountQueryLimit.take(result.principal);
+    if (refused) {
+      c.header("Retry-After", String(refused.error.retryAfterSeconds));
+      return commandResponse(c, refused);
+    }
+  }
   return undefined;
 }
 
@@ -492,19 +526,32 @@ const webAppTypes = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".woff2": "font/woff2", ".woff": "font/woff",
 };
+async function signedIn(c) {
+  if (!userSessionAuth) return true;
+  return (await userSessionAuth.authenticate(getCookie(c, SESSION_COOKIE))).ok;
+}
+const redirectToLogin = (c) => {
+  c.header("Cache-Control", "no-store");
+  return c.redirect("/login", 302);
+};
 const webAppShell = async (c) => {
+  if (!(await signedIn(c))) return redirectToLogin(c);
   try {
     return c.body(await readFile(new URL("index.html", webAppRoot)), 200, { "Content-Type": webAppTypes[".html"], "Cache-Control": "no-store" });
   } catch {
     return c.notFound();
   }
 };
-app.get("/app", (c) => c.redirect("/app/", 301));
+app.get("/app", async (c) => {
+  if (!(await signedIn(c))) return redirectToLogin(c);
+  return c.redirect("/app/", 301);
+});
 app.get("/app/", webAppShell);
 app.get("/app/*", async (c) => {
   let relative = "";
   try { relative = decodeURIComponent(c.req.path.slice("/app/".length)); } catch { return c.notFound(); }
   const extension = relative.slice(relative.lastIndexOf(".")).toLowerCase();
+  if (relative === "index.html") return webAppShell(c);
   if (!/^[\w./-]+$/.test(relative) || relative.split("/").some((part) => part === ".." || part === "." || part === "") || !webAppTypes[extension]) {
     return webAppShell(c);
   }
@@ -618,7 +665,7 @@ app.route("/api/arc", createArcRoutes({
     taskRunStore: arcTaskRunStore,
     eventStore: createArcEventStore(arcFirestore),
     lotStore: arcLotStore,
-    deps: { ...commandDeps, runWriteEffect: createArcWriteEffects({ servicePorts }) },
+    deps: { ...commandDeps, liveStoreFor, runWriteEffect: createArcWriteEffects({ servicePorts }) },
     ...createArcModelPorts(servicePorts, { log: (entry) => console.error(JSON.stringify(entry)) }),
   })),
 }));
@@ -630,8 +677,18 @@ for (const path of ["/dashboard", "/dashboard/", "/dasboard", "/dasboard/"]) {
 app.get("/dashboard.css", async (c) => c.body(await readFile(new URL("./public/dashboard.css", import.meta.url)), 200, {
   "Content-Type": "text/css; charset=utf-8", "Cache-Control": "no-store",
 }));
-// 302, not 301: browsers cache a permanent redirect, and the root may change again.
-app.get("/", (c) => c.redirect("/app/", 302));
+// The landing page and sign-in page (built from site/ into public/site). If the build is missing,
+// the root keeps sending people to the app. 302, not 301: browsers cache a permanent redirect.
+const sitePage = (file, fallback) => async (c) => {
+  try {
+    return c.body(await readFile(new URL(`./public/site/${file}`, import.meta.url)), 200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=60" });
+  } catch {
+    return fallback(c);
+  }
+};
+app.get("/", compress(), sitePage("index.html", (c) => c.redirect("/app/", 302)));
+// No fallback for /login: a missing build is caught by test/site-build.test.js before it can ship.
+app.get("/login", compress(), sitePage("login.html", (c) => c.notFound()));
 // The previous interface, unlinked, until it is retired (ARC-M6-22).
 app.get("/classic", (c) => c.html(homePage));
 
@@ -694,6 +751,7 @@ app.post("/api/auth/pitch-claim", async (c) => {
 });
 
 app.post("/api/auth/demo-session", async (c) => {
+  if (!(await signedIn(c))) return c.json({ ok: false, error: { code: "SIGN_IN_REQUIRED", message: "Sign in to continue." } }, 401);
   if (!hackathonAuth.configured) return c.json({ ok: false, error: { code: "DEMO_AUTHORIZATION_NOT_CONFIGURED", message: "Sign-in is not set up on this deployment." } }, 503);
   if (!sameOrigin(c)) return c.json({ ok: false, error: { code: "ORIGIN_REQUIRED", message: "A same-origin request is required." } }, 403);
   const existing = getCookie(c, "__Host-ustaad-demo");
@@ -723,6 +781,7 @@ app.post("/api/auth/session", async (c) => {
 app.post("/api/auth/logout", (c) => {
   if (!sameOrigin(c)) return c.json({ ok: false, error: { code: "ORIGIN_REQUIRED", message: "A same-origin request is required." } }, 403);
   setCookie(c, SESSION_COOKIE, "", { secure: true, httpOnly: true, sameSite: "Lax", path: "/", maxAge: 0 });
+  setCookie(c, "__Host-ustaad-demo", "", { secure: true, httpOnly: true, sameSite: "Strict", path: "/", maxAge: 0 });
   return c.json({ ok: true }, 200, { "Cache-Control": "no-store" });
 });
 app.get("/api/auth/me", async (c) => {
@@ -758,8 +817,8 @@ app.get("/api/status", async (c) => {
   const session = hackathonAuth.configured ? demoSession(c) : undefined;
   const userSession = userSessionAuth ? await userSessionAuth.authenticate(getCookie(c, SESSION_COOKIE)) : undefined;
   return c.json(await getStatusWithBudget({}, {
-    ...commandDeps, principal: session?.ok ? session.principal : undefined,
-    sessionVerified: session?.ok === true || userSession?.ok === true,
+    ...commandDeps, principal: userSessionAuth ? userSession?.principal : session?.principal,
+    sessionVerified: userSessionAuth ? userSession?.ok === true : session?.ok === true,
     budgetViewCache: statusBudgetViews, signal: c.req.raw.signal,
   }), 200, { "Cache-Control": "no-store" });
 });
@@ -1001,35 +1060,8 @@ app.put("/lots/:lotId/conditions", async (c) => {
   return commandResponse(c, await updateLotConditions({ lotId: c.req.param("lotId"), body: request.body }, commandContext(c)));
 });
 
-app.post("/jobs/:id/approve", async (c) => {
-  const authorizationFailure = await requireSupervisor(c);
-  if (authorizationFailure) return authorizationFailure;
-  return commandResponse(c, await approveJob({
-    jobId: c.req.param("id"),
-    lang: c.req.query("lang"),
-    currency: c.req.query("currency"),
-    // Read only by the approve guard; with the guard off the body stays ignored, as before.
-    body: await c.req.json().catch(() => undefined),
-  }, commandContext(c)));
-});
-
-app.get("/jobs/:id/card.pdf", async (c) => {
-  const authorizationFailure = await requireSupervisor(c);
-  if (authorizationFailure) return authorizationFailure;
-  const result = await getCard({
-    jobId: c.req.param("id"),
-    lang: c.req.query("lang"),
-    currency: c.req.query("currency"),
-  }, commandContext(c));
-  if (result.ok && result.bytes instanceof Uint8Array) {
-    return c.body(result.bytes, 200, {
-      "Content-Type": result.contentType,
-      "Content-Disposition": `inline; filename="${result.filename}"`,
-      "Cache-Control": "private, no-store",
-    });
-  }
-  return commandResponse(c, result);
-});
+registerJobCardRoutes(app, { requireSupervisor, commandResponse, commandContext });
+registerInsightsRoutes(app, { requireSupervisor, commandResponse, commandContext });
 
 app.post("/jobs/:id/feedback", async (c) => {
   const authorizationFailure = await requireSupervisor(c);
@@ -1061,27 +1093,27 @@ app.post("/jobs/:id/feedback", async (c) => {
     }], "Feedback request failed validation.");
   }
 
+  const principal = c.get(SUPERVISOR_PRINCIPAL_CONTEXT_KEY);
+  if (isSessionPrincipal(principal) && feedback.data.lotId !== undefined) {
+    return c.json({ ok: false, error: { code: "NOT_FOUND", message: "The referenced lot was not found." } }, 404);
+  }
+
   const savedFeedback = await saveLinkedFeedback({
     ...feedback.data,
     signal: c.get(REQUEST_SIGNAL_CONTEXT_KEY),
   });
   if (savedFeedback?.ok) {
-    await liveStore.publish({ event: { type: "feedback.saved", lotId: feedback.data.jobId, text: `Actual scrap recorded for lot ${feedback.data.jobId}`, actor: liveActor(c.get(SUPERVISOR_PRINCIPAL_CONTEXT_KEY)) } });
+    await liveStoreFor(principal).publish({ event: { type: "feedback.saved", lotId: feedback.data.jobId, text: `Actual scrap recorded for lot ${feedback.data.jobId}`, actor: liveActor(principal) } });
   }
   return responseForResult(c, savedFeedback);
 });
 
-app.post("/evidence/diagnose-photo", async (c) => {
-  const authorizationFailure = await requireSupervisor(c);
-  if (authorizationFailure) return authorizationFailure;
-  let form;
-  try { form = await c.req.parseBody(); } catch {
-    return validationResponse(c, [{ field: "body", path: [], code: "invalid_multipart", message: "Send the photo as a multipart upload." }], "Photo upload is invalid.");
-  }
-  return commandResponse(c, await diagnoseUploadedPhoto({ fields: form }, commandContext(c)));
-});
-
 app.get("/conditions/weather", async (c) => {
+  // The public weather record is shared, but fetching it is paid, so Google mode asks for a session.
+  if (userSessionAuth) {
+    const authorizationFailure = await requireSupervisor(c);
+    if (authorizationFailure) return authorizationFailure;
+  }
   const result = await readWeather({}, commandContext(c));
   if (!result.ok) return commandResponse(c, result);
   return c.json(result, 200, { "Cache-Control": "no-store" });
@@ -1091,11 +1123,12 @@ app.get("/conditions/weather", async (c) => {
 app.get("/api/live", async (c) => {
   const authorizationFailure = await requireSupervisor(c);
   if (authorizationFailure) return authorizationFailure;
+  const store = liveStoreFor(c.get(SUPERVISOR_PRINCIPAL_CONTEXT_KEY));
   return streamSSE(c, async (stream) => {
     let closed = false;
     const queue = [];
     let wake;
-    const stop = await liveStore.watch((view) => { queue.push(view); wake?.(); });
+    const stop = await store.watch((view) => { queue.push(view); wake?.(); });
     stream.onAbort(() => { closed = true; stop(); wake?.(); });
     while (!closed) {
       if (queue.length === 0) {
@@ -1105,7 +1138,7 @@ app.get("/api/live", async (c) => {
         continue;
       }
       const view = queue.splice(0).at(-1);
-      await stream.writeSSE({ event: "floor", data: JSON.stringify({ mode: liveStore.mode, ...view }) });
+      await stream.writeSSE({ event: "floor", data: JSON.stringify({ mode: store.mode, ...view }) });
     }
   });
 });
@@ -1113,15 +1146,19 @@ app.get("/api/live", async (c) => {
 app.get("/api/lots", async (c) => {
   const authorizationFailure = await requireSupervisor(c);
   if (authorizationFailure) return authorizationFailure;
-  // Firestore delivers its first snapshot shortly after the listener starts; wait up to 2 s for it.
-  let latest = { lots: [], events: [] }, calls = 0, wake;
-  const stop = await liveStore.watch((v) => { latest = v; calls += 1; wake?.(); });
-  if (liveStore.mode === "firestore" && calls < 2) {
+  const store = liveStoreFor(c.get(SUPERVISOR_PRINCIPAL_CONTEXT_KEY));
+  // Firestore emits a cached view, then a snapshot for each collection.
+  let latest = { lots: [], events: [] }, wake;
+  const stop = await store.watch((view, ready) => {
+    latest = view;
+    if (ready) wake?.();
+  });
+  if (store.mode === "firestore" && !store.ready) {
     await Promise.race([new Promise((resolve) => { wake = resolve; }), new Promise((resolve) => setTimeout(resolve, 2000))]);
   }
   stop();
   const view = latest;
-  return c.json({ ok: true, mode: liveStore.mode, ...view }, 200, { "Cache-Control": "no-store" });
+  return c.json({ ok: true, mode: store.mode, ...view }, 200, { "Cache-Control": "no-store" });
 });
 
 app.get("/insights/summary", async (c) => {
@@ -1150,21 +1187,15 @@ app.get("/insights/summary", async (c) => {
 });
 
 app.get("/impact/summary", async (c) => {
+  // The older interface reads this without a session where Google sign-in is off, so only Google mode asks for one.
+  if (userSessionAuth) {
+    const authorizationFailure = await requireSupervisor(c);
+    if (authorizationFailure) return authorizationFailure;
+  }
   return commandResponse(c, await impactSummary({}, commandContext(c)));
 });
 
-app.get("/evidence/approved-photos", async (c) => {
-  const authorizationFailure = await requireSupervisor(c);
-  if (authorizationFailure) return authorizationFailure;
-  return commandResponse(c, await listApprovedPhotos({}, commandContext(c)));
-});
-app.post("/evidence/classify-photo", async (c) => {
-  const authorizationFailure = await requireSupervisor(c);
-  if (authorizationFailure) return authorizationFailure;
-  const request = await readJsonBody(c);
-  if (!request.ok) return request.response;
-  return commandResponse(c, await classifyApprovedPhoto(request.body, commandContext(c)));
-});
+registerPhotoRoutes(app, { requireSupervisor, readJsonBody, commandContext, commandResponse });
 
 app.post("/evidence/seen-before", async (c) => {
   const authorizationFailure = await requireSupervisor(c);

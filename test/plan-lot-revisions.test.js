@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import modelAcceptanceConfig from "../config/model-acceptance.json" with { type: "json" };
+import { approveJob } from "../src/commands/approve-job.js";
+import { authorizeSupervisor } from "../src/commands/authorize.js";
+import { getCard } from "../src/commands/get-card.js";
+import { getJob } from "../src/commands/get-job.js";
+import { createJobCardService } from "../src/google-cloud/job-card-service.js";
+import { mapJobSheetFromBigQuery, mapJobSheetToBigQuery } from "../src/bigquery-mapper.js";
+import { createUserSessionAuth } from "../src/user-session-auth.js";
+import { renderJobSheetPdf } from "../src/job-sheet-pdf.js";
 import { planLot } from "../src/commands/plan-lot.js";
 import { createFirestoreLotStore } from "../src/google-cloud/firestore-lot-store.js";
 import { fromFirestoreFields } from "../src/google-cloud/firestore-rest.js";
@@ -28,12 +37,12 @@ function jobFields(overrides = {}) {
   };
 }
 
-function setup({ enabled = true, failReads = false, submit } = {}) {
+function setup({ enabled = true, failReads = false, submit, account } = {}) {
   const firestore = fakeFirestore({ failReads });
   const store = createFirestoreLotStore({
     projectId: "prepagent-hack", fetchImpl: firestore.fetchImpl, tokenProvider: async () => "token",
   });
-  const principal = authenticator.authenticate(authenticator.issue(AUDIENCE), AUDIENCE).principal;
+  const principal = account ?? authenticator.authenticate(authenticator.issue(AUDIENCE), AUDIENCE).principal;
   const seen = [];
   const read = (collection, id) => {
     const doc = firestore.docs.get(`${DOCS}/${collection}/${id}`);
@@ -47,8 +56,8 @@ function setup({ enabled = true, failReads = false, submit } = {}) {
   };
   const deps = {
     principal, signal: new AbortController().signal, submitJob,
-    liveStore: { publish: async () => {} },
-    hackathonAuth: { enabled: true }, demoMode: false, executionMode: "offline",
+    liveStore: { publish: async () => {}, retire: async () => {} },
+    hackathonAuth: { enabled: !account }, demoMode: false, executionMode: "offline",
     purchaseOrderPolicy: { acceptRealOrders: false, extractionAdapterConfigured: false, syntheticOnly: false },
     lotRevisions: { enabled, enforceGuard: false, store },
   };
@@ -230,4 +239,130 @@ test("one client key reused for a second lot carries a different request fingerp
   await context.plan(jobFields({ lotId: lotFor("d") }), "one-key-two-lots");
   assert.equal(context.seen[0].identity.keyHash, context.seen[1].identity.keyHash);
   assert.notEqual(context.seen[0].identity.fingerprint, context.seen[1].identity.fingerprint);
+});
+
+test("a signed-in manager can plan, review, approve and read back an owned job card", async () => {
+  const timestamp = "2026-10-12T10:15:00.000Z";
+  const projectId = "prepagent-hack";
+  const userSessionAuth = createUserSessionAuth({
+    projectId,
+    auth: {
+      verifyIdToken: async () => { throw new Error("No ID token exchange in this test."); },
+      createSessionCookie: async () => { throw new Error("No session creation in this test."); },
+      verifySessionCookie: async (uid) => ({
+        uid, exp: Math.floor(Date.now() / 1000) + 3600, aud: projectId, email: `${uid}@gmail.com`, email_verified: true,
+        firebase: { sign_in_provider: "google.com" },
+      }),
+    },
+  });
+  const owner = await userSessionAuth.authenticate("owner");
+  const stranger = await userSessionAuth.authenticate("stranger");
+  assert.equal(owner.ok && stranger.ok, true);
+  const withoutRevisions = setup({ account: owner.principal, enabled: false });
+  assert.equal((await withoutRevisions.plan()).status, 503);
+  assert.equal(withoutRevisions.seen.length, 0);
+  const context = setup({ account: owner.principal });
+  const first = await context.plan();
+  assert.equal(first.ok, true);
+  assert.match(first.revision.lotId, /^LOT-USER-/);
+  const retry = await context.plan();
+  assert.deepEqual(retry.revision, first.revision);
+  const otherPlan = await planLot({ fields: jobFields(), idempotencyKey: "plan-key-0001" }, {
+    ...context.deps, principal: stranger.principal,
+  });
+  assert.equal(otherPlan.ok, true);
+  assert.notEqual(otherPlan.jobSheet.jobId, first.jobSheet.jobId);
+  const foreignRevision = await planLot({
+    fields: jobFields({ lotId: first.revision.lotId }), idempotencyKey: "foreign-update-key",
+  }, { ...context.deps, principal: stranger.principal });
+  assert.deepEqual([foreignRevision.status, foreignRevision.error.code], [404, "LOT_NOT_FOUND"]);
+
+  const current = await context.plan(jobFields({
+    lotId: first.revision.lotId, paperMoisturePct: "10.8",
+  }), "changed-input-key");
+  assert.equal(current.ok, true);
+  const jobId = current.jobSheet.jobId;
+  let stored = mapJobSheetFromBigQuery(mapJobSheetToBigQuery({
+    ...current.jobSheet, status: "DRAFT", order: { ...current.jobSheet.order, orderId: "TEST-PO-1" },
+  }, { plantId: "PLANT-01", createdAt: timestamp, savingsCost: current.jobSheet.savings.inr, currency: "INR" }));
+  const objects = new Map();
+  const cards = createJobCardService({
+    repository: {
+      get: async () => stored,
+      approve: async ({ cardUri, supervisorPrincipal, correlationId }) => {
+        stored = { ...stored, status: "APPROVED", cardUri, approvedAt: timestamp, approvalAudit: {
+          jobId, actorUid: supervisorPrincipal.uid, action: "APPROVE", previousStatus: "DRAFT", newStatus: "APPROVED",
+          decidedAt: timestamp, correlationId, decisionId: "577ad359-87dc-46fc-9340-8132f81c0058", cardUri,
+        } };
+        return { ok: true, data: stored };
+      },
+    },
+    storage: {
+      upload: async ({ name, bytes }) => {
+        objects.set(name, bytes);
+        return { name, generation: "1", gcsUri: `gs://prepagent-hack-data/${name}` };
+      },
+      download: async ({ name }) => ({ contentType: "application/pdf", bytes: objects.get(name) }),
+      delete: async ({ name }) => { objects.delete(name); },
+    },
+    renderPdf: renderJobSheetPdf,
+    bucket: "prepagent-hack-data",
+    requireApprovalAudit: true,
+  });
+  const deps = {
+    ...context.deps, userSessionAuth, executionMode: "live-service", modelAcceptanceConfig,
+    lotRevisions: { ...context.deps.lotRevisions, enforceGuard: true },
+    lookupStoredJobSheet: async () => ({ ok: true, jobSheet: stored }),
+    servicePorts: cards, log: () => {}, now: () => Date.parse(timestamp),
+    newCorrelationId: () => "bdd8cce3-6d05-4fc7-89a0-17fa06b73be4",
+  };
+  const readBack = await getJob({ jobId }, deps);
+  assert.deepEqual(readBack.revision, current.revision);
+  const denied = await getJob({ jobId }, {
+    ...deps, principal: stranger.principal,
+    lookupStoredJobSheet: async () => assert.fail("Read must stop before storage."),
+  });
+  assert.equal(denied.status, 404);
+  const foreignApproval = await authorizeSupervisor({
+    method: "POST", path: `/jobs/${jobId}/approve`, jobId, sessionCookie: "stranger",
+  }, { userSessionAuth, isSameOrigin: () => true });
+  assert.equal(foreignApproval.status, 404);
+  assert.equal((await approveJob({
+    jobId: first.jobSheet.jobId, body: { reviewConfirmed: true, revisionFingerprint: first.revision.fingerprint },
+  }, deps)).error.code, "REVISION_SUPERSEDED");
+  assert.equal((await approveJob({ jobId, body: {} }, deps)).error.code, "REVIEW_CONFIRMATION_REQUIRED");
+  assert.equal((await approveJob({
+    jobId, body: { reviewConfirmed: true, revisionFingerprint: "a".repeat(64) },
+  }, deps)).error.code, "REVISION_FINGERPRINT_MISMATCH");
+  assert.equal((await approveJob({
+    jobId, body: { reviewConfirmed: true, revisionFingerprint: readBack.revision.fingerprint },
+  }, { ...deps, principal: stranger.principal })).status, 404);
+  assert.equal((await approveJob({
+    jobId, body: { reviewConfirmed: true, revisionFingerprint: readBack.revision.fingerprint },
+  }, { ...deps, modelAcceptanceConfig: undefined })).error.code, "MODEL_ACCEPTANCE_REQUIRED");
+  assert.equal(context.read("lot_revisions", jobId).status, "CURRENT");
+  assert.equal(objects.size, 0);
+
+  const approved = await approveJob({ jobId, body: {
+    reviewConfirmed: true, revisionFingerprint: readBack.revision.fingerprint,
+  } }, deps);
+  assert.equal(approved.ok, true, JSON.stringify(approved.error));
+  assert.equal(approved.jobSheet.approvalAudit.actorUid, "owner");
+  assert.equal(context.read("lot_revisions", jobId).status, "APPROVED");
+  const card = await getCard({ jobId }, deps);
+  assert.equal(card.ok, true, JSON.stringify(card.error));
+  assert.equal(Buffer.from(card.bytes).toString("ascii", 0, 5), "%PDF-");
+  assert.equal((await getCard({ jobId }, { ...deps, principal: stranger.principal })).ok, false);
+});
+
+test("typed humidity or temperature outside the plant's range plans nothing and says so", async () => {
+  const context = setup();
+  for (const [field, value] of [["ambientRhPct", "20"], ["ambientTempC", "60"]]) {
+    const refused = await context.plan(jobFields({ [field]: value }), `key-range-${field}`);
+    assert.equal(refused.ok, false, field);
+    const issue = refused.error.issues.find((entry) => entry.field === field);
+    assert.equal(issue?.code, "out_of_plant_range", field);
+    assert.match(issue.message, /outside the plant's recorded range \(/);
+  }
+  assert.equal(context.seen.length, 0);
 });

@@ -144,7 +144,10 @@ for (const theme of ['dark', 'light']) {
       await expect(page.getByRole('heading', { name: 'Stopped at risk evidence' })).toBeVisible();
       expect(await stepStates(page)).toEqual(['done', 'done', 'done', 'done', 'done', 'failed', 'idle', 'idle', 'idle']);
       await expect(page.getByRole('alert').filter({ hasText: 'Explanation did not finish' })).toBeVisible();
+      await expect(page.locator('.pf-arrows > path[stroke="var(--bd)"]')).toHaveCount(1);
       await expect(page.locator('main')).not.toContainText(/8,640|numbers are saved/i);
+      await expect(page.getByRole('region', { name: 'Way out' })).toContainText('Retry the explanation.');
+      await expect(page.locator('main')).not.toContainText(/Continue without it|Hold the lot|continue or hold|Decide how to continue/);
     });
   });
 }
@@ -153,7 +156,26 @@ test('an approved job shows every step done, the job record only because a card 
   await mockBackend(page, { [`/jobs/${JOB_ID}`]: json(200, { ok: true, jobSheet: storedJob('APPROVED') }) });
   await open(page, `/app/?job=${JOB_ID}#/prep-flow`);
   expect(await stepStates(page)).toEqual(Array(9).fill('done'));
+  await expect(page.getByRole('link', { name: 'Job record', exact: true })).toHaveAttribute('href', `?job=${JOB_ID}#/operator`);
+  const connections = page.locator('.pf-arrows > path');
+  await expect(connections.first()).toHaveCSS('stroke', 'rgb(95, 191, 152)');
   await expect(page.getByRole('link', { name: 'Open on the operator\'s phone' })).toHaveAttribute('href', `?job=${JOB_ID}#/operator`);
+});
+
+test('Preparation Flow cards link to the existing workflow without running a step', async ({ page }) => {
+  const requests = await mockBackend(page);
+  await open(page, '/app/#/prep-flow', { width: 375, height: 812 });
+  const links = steps(page).getByRole('link');
+  await expect(links).toHaveCount(9);
+  expect(await links.evaluateAll(nodes => nodes.map(node => node.getAttribute('href')))).toEqual([
+    '#/new-lot/order', '#/new-lot/order', '#/new-lot/conditions', '#/new-lot/settings',
+    '#/new-lot/settings', '#/new-lot/settings', '#/new-lot/approve', '#/new-lot/approve', '#/new-lot/approve',
+  ]);
+  const conditions = page.getByRole('link', { name: 'Conditions', exact: true });
+  await conditions.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#\/new-lot\/conditions$/);
+  expect(requests.filter(request => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method))).toEqual([]);
 });
 
 test('a held lot that has a job shows the stored steps and does not say where the hold is', async ({ page }) => {
@@ -202,7 +224,7 @@ test('Prep Flow reads at most five jobs when the newest lots belong to other ses
     '/jobs/*': json(403, { ok: false, error: { code: 'DEMO_SCOPE_REQUIRED', message: 'x' } }),
   });
   await open(page, '/app/#/prep-flow');
-  await expect(page.getByText('The newest lots belong to other sessions.')).toBeVisible();
+  await expect(page.getByText('None of the newest lots is yours.')).toBeVisible();
   expect(requests.filter((request) => new URL(request.url).pathname.startsWith('/jobs/'))).toHaveLength(5);
 });
 
@@ -213,8 +235,15 @@ test('an approved job with no stored card leaves the job record not connected', 
   expect(states[8]).toBe('nc');
 });
 
+test('with no lots, the steps read as not started', async ({ page }) => {
+  await mockBackend(page, { '/api/lots': json(200, { ok: true, mode: 'memory', lots: [], events: [] }) });
+  await open(page, '/app/#/prep-flow');
+  await expect(page.getByText('No lot has been planned yet.')).toBeVisible();
+  expect(await stepStates(page)).toEqual(Array(9).fill('idle'));
+  await expect(page.locator('main')).not.toContainText('Not connected');
+});
+
 for (const [name, routes, message] of [
-  ['no lots', { '/api/lots': json(200, { ok: true, mode: 'memory', lots: [], events: [] }) }, 'No lot has been planned yet.'],
   ['the lot list failing', { '/api/lots': json(503, { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'x' } }) }, 'The lot list could not be read'],
   ['a lot whose job is not stored', { '/api/lots': json(200, { ok: true, mode: 'memory', lots: [liveLot('planned')], events: [] }) }, 'No stored job has this ID'],
 ]) {
@@ -279,7 +308,7 @@ test('Planning has no horizontal scroll at phone width', async ({ page }) => {
   const { scroll, client } = await week.evaluate((node) => ({ scroll: node.scrollWidth, client: node.clientWidth }));
   expect(scroll).toBeLessThanOrEqual(client);
   expect(await week.evaluate((node) => getComputedStyle(node).overflowX)).toBe('visible');
-  await expect(page.locator('.wx')).toContainText('PKBX0041');
+  await expect(page.locator('.wx')).toHaveText('Lot');
 });
 
 const APPROVED_REVISION = { lotId: 'LOT-1', number: 1, fingerprint: 'f', status: 'APPROVED' };
@@ -301,6 +330,31 @@ for (const [name, head, expected] of [
     await expect(status).toHaveText(expected);
   });
 }
+
+for (const [name, revision, head] of [
+  ['overtaken', APPROVED_REVISION, headOf(OTHER_JOB)],
+  ['replaced', { ...APPROVED_REVISION, status: 'SUPERSEDED' }, headOf(OTHER_JOB)],
+]) {
+  test(`an ${name} card gives the operator no setting to act on and links the newest card`, async ({ page }) => {
+    await mockBackend(page, operatorRoutes('APPROVED', revision, head));
+    await open(page, `/app/?job=${JOB_ID}#/operator`, { width: 375, height: 812 });
+    const card = page.getByRole('region', { name: 'Approved job card' });
+    await expect(card).toContainText('A newer revision exists. Do not run this card.');
+    await expect(card.getByText('Next check')).toHaveCount(0);
+    await expect(card.getByRole('list', { name: 'Settings' })).toHaveCount(0);
+    await expect(card.getByRole('button', { name: 'I received this card' })).toHaveCount(0);
+    await expect(card.getByRole('link', { name: 'Open the newest card' })).toHaveAttribute('href', `?job=${OTHER_JOB}#/operator`);
+  });
+}
+
+test('a newer draft that waits for approval pauses the approved card and says so', async ({ page }) => {
+  const waiting = json(200, { ok: true, lot: { lotId: 'LOT-1', stage: 'draft_review', currentRevision: 2, currentJobId: OTHER_JOB }, revision: null });
+  await mockBackend(page, operatorRoutes('APPROVED', APPROVED_REVISION, waiting));
+  await open(page, `/app/?job=${JOB_ID}#/operator`, { width: 375, height: 812 });
+  const card = page.getByRole('region', { name: 'Approved job card' });
+  await expect(card).toContainText('A newer revision is waiting for approval. Check with your supervisor before running this card.');
+  await expect(card.getByRole('list', { name: 'Settings' })).toHaveCount(0);
+});
 
 for (const theme of ['dark', 'light']) {
   test(`the operator card renders at 375 px in the ${theme} theme with no horizontal scroll`, async ({ page }) => {
@@ -407,6 +461,8 @@ test('Prep Flow skips lots from other demo sessions and shows this session\'s ne
   });
   await open(page, '/app/#/prep-flow');
   expect(await stepStates(page)).toEqual(['done', 'done', 'done', 'done', 'done', 'done', 'now', 'idle', 'idle']);
+  for (const step of [7, 8, 9]) await expect(page.locator(`li[data-step="${step}"] a`)).toHaveAttribute('href', `#/new-lot/approve?job=${JOB_ID}`);
+  await expect(page.getByRole('link', { name: 'Open this step in New Lot' })).toHaveAttribute('href', `#/new-lot/approve?job=${JOB_ID}`);
 });
 
 test('when every listed lot belongs to another session, Prep Flow says so and shows no step done', async ({ page }) => {
@@ -415,8 +471,9 @@ test('when every listed lot belongs to another session, Prep Flow says so and sh
     [`/jobs/${OTHER}`]: DEMO_SCOPE,
   });
   await open(page, '/app/#/prep-flow');
-  await expect(page.getByText('The newest lots belong to other sessions.')).toBeVisible();
-  expect(await stepStates(page)).toEqual(Array(9).fill('nc'));
+  await expect(page.getByText('None of the newest lots is yours.')).toBeVisible();
+  expect(await stepStates(page)).toEqual(Array(9).fill('idle'));
+  await expect(page.locator('main')).not.toContainText('Not connected');
 });
 
 test('the operator page skips approved cards from other demo sessions', async ({ page }) => {

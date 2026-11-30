@@ -18,7 +18,6 @@ test
 tools
 docs
 config
-!config
 !config/gcp-storage.json
 !config/gcp-vertex-ai.json
 !config/model-acceptance.json
@@ -27,9 +26,12 @@ config
 !config/arc-models.json
 !config/arc.json
 !config/arc-scope.json
+!config/account-limits.json
 !config/arc-metrics.json
 !config/gemini-prices.json
+!config/release-checks.json
 !config/model-version-binding.json
 *.log
 
 !config/approved-photos.json
+!config/photo-accuracy.json

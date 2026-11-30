@@ -1,6 +1,7 @@
 // Client for the /api/arc routes. Types mirror src/arc/routes.js and src/arc/run-view.js;
 // docs/arc/delivery/06-arc-wire-contract.md describes them, and where the two differ the code wins.
-import { ensureSession, getJson, renewSession } from "./api";
+import type { RecordedConditions } from "./conditions";
+import { ensureSession, getJson, leaveIfSignedOut, renewSession } from "./api";
 
 export type WaitingFor = "confirm_order" | "confirm_conditions" | "choose_line" | "approve";
 export type StepStatus = "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED" | "BLOCKED" | "WAITING_FOR_USER" | "SKIPPED";
@@ -20,7 +21,7 @@ export type RunView = {
 };
 
 export type ArcSession = {
-  authorizationMode: "HACKATHON_DEMO";
+  authorizationMode: "HACKATHON_DEMO" | "FIREBASE_SESSION";
   identityLabel: string;
   expiresAt: string;
   activeLots: { lotId: string; stage: LotStage; currentJobId: string | null; currentRevision: number }[];
@@ -109,6 +110,10 @@ async function arcFetch(path: string, init: RequestInit = {}): Promise<Response 
     if (response.status === 401 && attempt === 0) {
       await renewSession();
       continue;
+    }
+    if (response.status === 401) {
+      const body = await response.clone().json().catch(() => undefined);
+      leaveIfSignedOut(401, body?.error?.code);
     }
     return response;
   }
@@ -291,14 +296,21 @@ function stepRetry(errorCode: string, retrySafe: boolean, retryAfterSeconds?: nu
 }
 
 // A CONFLICT from a step is the plan's idempotency check, not the turn route's reused-turn conflict.
-const stepWords = (code: string, retryAfterSeconds?: number) => arcWords(code === "CONFLICT" ? "PLAN_CONFLICT" : code, retryAfterSeconds);
+// A safety block is worded for what Gemini was reading (02 J11); the default is about a typed message.
+const BLOCKED_BY_STEP: Record<string, string> = {
+  read_order: "Gemini blocked this order, so it was not read.",
+  diagnose_approved_photo: "Gemini blocked this photo, so it was not checked. Try another photo.",
+};
+const stepWords = (code: string, retryAfterSeconds?: number, tool?: string) =>
+  (code === "GEMINI_SAFETY_BLOCKED" && tool ? BLOCKED_BY_STEP[tool] : undefined) ??
+  arcWords(code === "CONFLICT" ? "PLAN_CONFLICT" : code, retryAfterSeconds);
 
 function stoppedOutcome(event: ArcEvent): TurnOutcome {
   switch (event.type) {
-    case "step.failed": return { kind: "stopped", code: event.errorCode, words: stepWords(event.errorCode), retry: stepRetry(event.errorCode, event.retrySafe) };
+    case "step.failed": return { kind: "stopped", code: event.errorCode, words: stepWords(event.errorCode, undefined, event.tool), retry: stepRetry(event.errorCode, event.retrySafe) };
     case "run.failed": return { kind: "stopped", code: event.errorCode, words: arcWords(event.errorCode), retry: null };
     case "step.blocked": return {
-      kind: "stopped", code: event.errorCode, words: stepWords(event.errorCode, event.retryAfterSeconds),
+      kind: "stopped", code: event.errorCode, words: stepWords(event.errorCode, event.retryAfterSeconds, event.tool),
       retry: stepRetry(event.errorCode, event.retrySafe, event.retryAfterSeconds),
     };
     case "step.waiting_for_user": return { kind: "stopped", code: event.waitingFor, words: WAITING_WORDS[event.waitingFor], retry: null };
@@ -350,6 +362,7 @@ const WORDS: Record<string, string> = {
   VERTEX_EMPTY_RESPONSE: VERTEX_UNUSABLE,
   VERTEX_OUTPUT_TRUNCATED: VERTEX_UNUSABLE,
   GEMINI_SAFETY_BLOCKED: "Gemini blocked this message, so Arc did not act on it. Rephrase it, or use the buttons.",
+  GEMINI_RESPONSE_BLOCKED: "Gemini withheld its answer, so Arc did not act on it. Rephrase it, or use the buttons.",
   // 05 section 6 wrote "within 60 s", but a turn may run 120 s (config/arc.json requestTimeoutMs), so no figure is shown.
   REQUEST_TIMEOUT: "This step did not finish in time. Your confirmed inputs are kept. Try again.",
   BIGQUERY_UNAVAILABLE: "The data could not be read. Try again.",
@@ -395,6 +408,12 @@ const WORDS: Record<string, string> = {
 };
 
 /** Plain words for an Arc error code. `retryAfterSeconds` comes from the server, never from model text. */
+function waitWords(seconds: number) {
+  const minutes = Math.ceil(seconds / 60);
+  if (minutes < 120) return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  return `${Math.ceil(minutes / 60)} hours`;
+}
+
 export function arcWords(code: string, retryAfterSeconds?: number): string {
   if (code === "BUDGET_RATE_LIMITED") {
     return retryAfterSeconds
@@ -405,6 +424,11 @@ export function arcWords(code: string, retryAfterSeconds?: number): string {
     return retryAfterSeconds
       ? `Too many requests from this network. Try again in ${retryAfterSeconds} s.`
       : "Too many requests from this network. Try again in a minute.";
+  }
+  if (code === "ACCOUNT_QUERY_LIMIT") {
+    return retryAfterSeconds
+      ? `This account has reached its limit of data requests. Try again in ${waitWords(retryAfterSeconds)}.`
+      : "This account has reached its limit of data requests for now. Try again later.";
   }
   return WORDS[code] ?? "Arc could not complete the request. Try again.";
 }
@@ -435,11 +459,12 @@ export type LeverKey = "sfSpeedMpm" | "rollTempC" | "gumApplication" | "gumVisco
 export type RiskView = {
   ratesPct: Partial<Record<Defect, number>>; totalScrapPct?: number; totalScrapKg: number;
   scrapCost: number; currency: string; primaryDefect: Defect;
+  targetUse?: Partial<Record<Defect, { useClass: "optimizer" | "advisory" | "abstain"; reason: string }>>;
 };
 export type StoredJob = {
   jobId: string; createdAt: string; status: "DRAFT" | "APPROVED" | "RUN" | "CLOSED";
   order: { orderId: string; itemCode: string; quantity: number; ply?: number; fluteProfile?: string; paperType?: string };
-  conditions: { runDate: string; shift: string; ambientRhPct: number; ambientTempC: number; paperMoisturePct: number; conditionSource?: string; supervisorConfirmed?: boolean };
+  conditions: { runDate: string; shift: string; ambientRhPct: number; ambientTempC: number; paperMoisturePct: number; supervisorConfirmed?: boolean } & RecordedConditions;
   baseline: { levers: Record<LeverKey, number | string>; risk: RiskView };
   recommended: { levers: Record<LeverKey, number | string>; risk: RiskView };
   changes: { lever: LeverKey; from: number | string; to: number | string; reason: string }[];
@@ -472,7 +497,7 @@ export type LotRecord = {
   };
 };
 
-export type ApprovedPhoto = { id: string; label: string };
+export type ApprovedPhoto = { id: string; label: string; imageUrl: string };
 export type SettingsSummary = {
   lots: number; avgRatePct: number; sfSpeedMpm: number; rollTempC: number; gumApplication: string;
   gumViscositySec: number; pastingPressure: string; dryingHours: number; printSpeedSpm: number;

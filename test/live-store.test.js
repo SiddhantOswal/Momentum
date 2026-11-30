@@ -78,3 +78,93 @@ test("a live lot names its low-confidence targets and may omit an abstain target
   const legacy = liveLot({ jobId: "JOB-3", order: { orderId: "PO-3", itemCode: "SKU-3", quantity: 10 }, recommended: { risk: legacyRisk } }, "planned");
   assert.equal("lowConfidence" in legacy, false, "sheets stored before use classes add nothing");
 });
+
+test("account feeds read and write under the verified account scope", async () => {
+  const collections = new Map();
+  const collectionAt = (path) => {
+    if (!collections.has(path)) collections.set(path, new Map());
+    const rows = collections.get(path);
+    return {
+      doc: (id) => ({
+        collection: (name) => collectionAt(`${path}/${id}/${name}`),
+        set: async (data) => rows.set(id, data),
+      }),
+      add: async (data) => rows.set(rows.size, data),
+      orderBy: () => ({
+        limit: () => ({
+          onSnapshot: (listener) => {
+            listener({ docs: [...rows.values()].map((data) => ({ data: () => data })) });
+            return () => {};
+          },
+        }),
+      }),
+    };
+  };
+  const options = { enabled: true, now: fixedNow, firestore: async () => ({ collection: collectionAt }) };
+  const ownerId = "a".repeat(32);
+  const owner = createLiveStore({ ...options, ownerId });
+  await owner.publish({ lot, event: { type: "order.read", text: "Order read" } });
+
+  const read = async (store) => {
+    let view;
+    const stop = await store.watch((snapshot) => { view = snapshot; });
+    stop();
+    return view;
+  };
+  assert.deepEqual(await read(createLiveStore({ ...options, ownerId: "b".repeat(32) })), { lots: [], events: [] });
+  assert.deepEqual(await read(createLiveStore(options)), { lots: [], events: [] });
+  const reopened = await read(createLiveStore({ ...options, ownerId }));
+  assert.equal(reopened.lots[0].lotId, lot.lotId);
+  assert.equal(reopened.events[0].type, "order.read");
+});
+
+test("a retired draft leaves the view and drops below every listed lot in Firestore", async () => {
+  const rows = new Map();
+  const collection = (name) => ({
+    doc: (id) => ({
+      get: async () => ({ exists: rows.has(`${name}/${id}`), data: () => rows.get(`${name}/${id}`) }),
+      set: async (data) => rows.set(`${name}/${id}`, { ...rows.get(`${name}/${id}`), ...data }),
+      update: async (data) => rows.set(`${name}/${id}`, { ...rows.get(`${name}/${id}`), ...data }),
+    }),
+    add: async () => {},
+    // Newest first with a limit, as the real query reads.
+    orderBy: (field) => ({ limit: (count) => ({ onSnapshot: (listener) => {
+      listener({ docs: [...rows.entries()].filter(([key]) => key.startsWith(`${name}/`)).map(([, data]) => data)
+        .sort((a, b) => String(b[field]).localeCompare(String(a[field]))).slice(0, count).map((data) => ({ data: () => data })) });
+      return () => {};
+    } }) }),
+  });
+  let tick = 0;
+  const store = createLiveStore({ enabled: true, firestore: async () => ({ collection }),
+    now: () => new Date(Date.UTC(2026, 10, 21, 9, 0, tick++)) });
+  await store.publish({ lot: { ...lot, lotId: "JOB-WAITING", jobId: "JOB-WAITING" } });
+  for (let index = 0; index < 60; index += 1) {
+    await store.publish({ lot: { ...lot, lotId: `JOB-OLD-${index}`, jobId: `JOB-OLD-${index}` } });
+    assert.equal(await store.retire(`JOB-OLD-${index}`), true);
+  }
+  assert.equal(await store.retire("JOB-MISSING"), true);
+  assert.equal(rows.size, 61, "nothing is deleted or added by retiring");
+  let view;
+  (await store.watch((snapshot) => { view = snapshot; }))();
+  assert.deepEqual(view.lots.map((entry) => entry.lotId), ["JOB-WAITING"]);
+});
+
+test("retiring reports an unreachable store without throwing", async () => {
+  const unreachable = async () => { throw Object.assign(new Error("unavailable"), { code: 14 }); };
+  const store = createLiveStore({ enabled: true, firestore: async () => ({ collection: () => ({ doc: () => ({ get: unreachable, update: unreachable }) }) }) });
+  assert.equal(await store.retire("JOB-1"), false);
+});
+
+test("Firestore retiring leaves an approved card alone and reports a failed write", async () => {
+  const writes = [];
+  let status = "approved";
+  const store = createLiveStore({ enabled: true, firestore: async () => ({ collection: () => ({ doc: () => ({
+    get: async () => ({ exists: true, data: () => ({ status }) }),
+    update: async (data) => { writes.push(data); throw Object.assign(new Error("unavailable"), { code: 14 }); },
+  }) }) }) });
+  assert.equal(await store.retire("JOB-1"), true);
+  assert.deepEqual(writes, []);
+  status = "planned";
+  assert.equal(await store.retire("JOB-1"), false);
+  assert.equal(writes.length, 1);
+});

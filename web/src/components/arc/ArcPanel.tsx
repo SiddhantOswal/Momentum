@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { arcWords, listTurns, type ArcSession, type LotStage, type TurnInput, type TurnListItem, type TurnOutcome } from "../../lib/arc";
-import { href, type RouteId } from "../../lib/routes";
+import { approvalHref, href, type RouteId } from "../../lib/routes";
 import { ArcMark, ButtonLink, Icon, NotConnected, PATHS } from "../m";
 import { AnswerView, type Ask } from "./AnswerView";
 import { DefectCheck } from "./DefectScreens";
 import { JobFlow, LotConditions, LotReview, LotSource, PlanStopped, type StepProblem } from "./LotScreens";
-import { ArcScreenContext, Loading, Problem, type ArcScreen } from "./parts";
+import { ArcScreenContext, Loading, Problem, type ArcScreen, ExchangeContext } from "./parts";
 import type { ArcConversation, Exchange } from "./useArcConversation";
 
 const MAX_TEXT = 1000;
@@ -132,7 +132,8 @@ const NEXT_STEP: Record<LotStage, { title: string; sub: string; action: string; 
 
 function NextForYou({ session }: { session: ArcSession | null }) {
   const lot = session?.activeLots.at(-1);
-  if (!lot) return <NotConnected title="Next for you" missing="Arc does not track lots in progress yet, so it cannot suggest the next step." />;
+  // Without a session answer nothing is known about lots, so neither state is claimed.
+  if (!lot) return <NotConnected title="Next for you" missing={session ? "No lot is in progress." : "The current lot has not been read."} />;
   const next = NEXT_STEP[lot.stage];
   return (
     <section className="cd kr" aria-labelledby="arc-next-title">
@@ -142,7 +143,7 @@ function NextForYou({ session }: { session: ArcSession | null }) {
       <div className="d" style={{ fontSize: 26, lineHeight: "32px", fontWeight: 600, letterSpacing: "-.3px" }}>{next.title}</div>
       <div className="lb" style={{ marginTop: 4, fontSize: 15 }}>{next.sub}</div>
       <div style={{ display: "flex", gap: 18, marginTop: 16, alignItems: "center" }}>
-        <ButtonLink arrow href={href(next.route)}>{next.action}</ButtonLink>
+        <ButtonLink arrow href={next.route === "new-lot/approve" ? approvalHref(lot.currentJobId ?? undefined) : href(next.route)}>{next.action}</ButtonLink>
       </div>
     </section>
   );
@@ -174,8 +175,12 @@ function Start({ send, disabled, session }: { send: (input: TurnInput, asked: st
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
 
+// A stored turn keeps the action ID only, so an action sent by a page button is named as that button is.
+const ACTION_ASKED: Record<string, string> = { summarize_insights: "Ask Insights" };
+
 function askedText(turn: TurnListItem) {
-  return turn.input.kind === "text" ? turn.input.text : turn.input.actionId.replace(/_/g, " ");
+  if (turn.input.kind === "text") return turn.input.text;
+  return ACTION_ASKED[turn.input.actionId] ?? turn.input.actionId.replace(/_/g, " ");
 }
 
 function PastWork({ onOpen }: { onOpen: (turn: TurnListItem) => void }) {
@@ -273,6 +278,8 @@ export function ArcPanel({ hostName, conversation, onClose }: { hostName: string
   };
 
   const latest = exchanges.at(-1);
+  // A card reopened from past work is read only, and does not take over from the current one.
+  const current = [...exchanges].reverse().find((exchange) => exchange.input !== null);
   // An approved card has nothing left to change, so the receipt asks for the next task, as its design does.
   const onLot = Boolean(latest?.steps.some((step) => LOT_TOOLS.has(step.tool)));
   const onDefect = Boolean(latest?.steps.some((step) => step.tool === "list_approved_photos"));
@@ -280,7 +287,13 @@ export function ArcPanel({ hostName, conversation, onClose }: { hostName: string
     : onLot || onDefect ? "Tell Arc what to change" : "Ask a follow-up";
 
   return (
-    <aside id="arc-panel" className="arcp" role="dialog" aria-label="Arc by Momentum">
+    // A link to a page leaves Arc, so the page it opens is not left hidden behind the panel.
+    <aside id="arc-panel" className="arcp" role="dialog" aria-label="Arc by Momentum"
+      onClick={(event) => {
+        // A click that opens the link elsewhere leaves this page, and Arc, as they are.
+        const elsewhere = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+        if (!elsewhere && (event.target as Element).closest('a[href]:not([target="_blank"])')) onClose();
+      }}>
       <div className="ah">
         <ArcMark size={36} />
         <div className="nm"><b>Arc</b><span>by Momentum</span></div>
@@ -301,8 +314,10 @@ export function ArcPanel({ hostName, conversation, onClose }: { hostName: string
                 {exchanges.length === 0 && <Start send={screen.send} disabled={busy || notConnected} session={session} />}
                 {exchanges.length > 0 && (
                   <div role="log" aria-label="Arc messages" aria-live="polite" className="stl" style={{ gap: 28 }}>
-                    {exchanges.map((exchange, index) => (
-                      <ExchangeView key={exchange.id} exchange={exchange} ask={ask} busy={busy} retry={retry} latest={index === exchanges.length - 1} />
+                    {exchanges.map((exchange) => (
+                      <ExchangeContext.Provider key={exchange.id} value={exchange.id}>
+                        <ExchangeView exchange={exchange} ask={ask} busy={busy} retry={retry} latest={exchange.id === current?.id} />
+                      </ExchangeContext.Provider>
                     ))}
                   </div>
                 )}

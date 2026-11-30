@@ -1,4 +1,5 @@
-import { ensureSession, renewSession, type Defect } from "../../lib/api";
+import type { RecordedConditions } from "../../lib/conditions";
+import { ensureSession, leaveIfSignedOut, renewSession, type Defect } from "../../lib/api";
 import type { LeverKey } from "../../lib/session";
 
 /**
@@ -31,6 +32,7 @@ export async function call<T>(path: string, init: RequestInit = {}, retried = fa
   if (!response.ok || body?.ok === false) {
     const issue = body?.error?.issues?.[0]?.message;
     const code = body?.error?.code;
+    leaveIfSignedOut(response.status, code);
     return {
       ok: false, status: response.status, code, body,
       message: (code && CODE_WORDS[code]) ?? issue ?? body?.error?.message ?? `Request failed (${response.status}).`,
@@ -87,7 +89,7 @@ export type HumidityBand = { ambientRhPct: { low: number; high: number }; ratesP
 export type JobSheet = {
   jobId: string; status: "DRAFT" | "APPROVED" | "RUN" | "CLOSED";
   order: OrderProfile & { sourcePoNumber?: string; purchaseOrderLineIndex?: number };
-  conditions: RunConditions & { conditionSource?: string };
+  conditions: RunConditions & RecordedConditions;
   baseline: { levers: Levers; risk: Risk }; recommended: { levers: Levers; risk: Risk };
   changes: Change[];
   // A draft in flight carries `inr`; the stored record carries `amount` and `currency`.
@@ -109,14 +111,17 @@ export type PlanResult = PlanOutputs & { jobSheet: JobSheet; revision?: Revision
 
 export type Explanation = { source: "bigquery-ml-and-gemini" | "bigquery-ml-attribution-summary"; explanation: string };
 
-export type Weather = { source: string; ambientRhPct: number; ambientTempC: number; observedAt: string; location?: string };
+export type Weather = { source: string; ambientRhPct: number; ambientTempC: number; observedAt: string; observationId?: string; location?: string };
 export type PlantReading = {
   source: string; data: RunConditions; sensorSource?: "simulated" | "live" | "unverified";
-  provenance?: { timestamp: string; freshness: string };
+  provenance?: { readingId?: string; timestamp: string; freshness: string };
 };
 
 export type ModelScore = { defect: Defect; r2: number | null; sampleCount: number | null };
-export type Status = { modelAcceptance?: { status: string; models: ModelScore[] } };
+export type Status = {
+  modelAcceptance?: { status: string; models: ModelScore[] };
+  runtimeAvailability?: { orderUploadOpen?: boolean };
+};
 
 export type LotRecord = {
   lot: { lotId: string; stage: string; currentRevision: number; currentJobId: string | null };

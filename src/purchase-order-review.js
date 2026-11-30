@@ -156,7 +156,7 @@ export function createPurchaseOrderReviewService({
   const reviews = durable ? createDurableReviewStore(reviewStore, now) : createMemoryReviewStore(now);
 
   async function extractForReview({
-    file, operatorFields = {}, selectedLineIndex, ownerSessionId, reviewId: requestedReviewId, signal,
+    file, operatorFields = {}, selectedLineIndex, ownerSessionId, reviewId: requestedReviewId, upload, signal,
   } = {}) {
     if (!file || typeof file.arrayBuffer !== "function") {
       return validationFailure("A purchase-order file is required.", "file", "required", "Upload the purchase order to review its extracted lines.");
@@ -180,6 +180,7 @@ export function createPurchaseOrderReviewService({
       file,
       operatorFields: parsedOperatorFields.data,
       ...(selectedLineIndex === undefined ? {} : { selectedLineIndex }),
+      ...(upload === undefined ? {} : { upload }),
       signal,
     });
     if (!result || result.ok !== true) return result;

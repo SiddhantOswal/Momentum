@@ -262,7 +262,7 @@ test("HTTP status gives the public no budget detail and no budget read, and a se
       assert.equal(response.headers.get("cache-control"), "no-store");
       const body = await response.json();
       assert.deepEqual(Object.keys(body).sort(),
-        ["app", "authorizationMode", "backendReachable", "executionMode", "mode", "modelAcceptance", "ok", "status"]);
+        ["app", "authorizationMode", "backendReachable", "executionMode", "mode", "modelAcceptance", "modelUse", "ok", "status"]);
       assert.equal(body.modelAcceptance.models.length, 5);
       const { modelAcceptance: _scores, ...rest } = body;
       assert.doesNotMatch(JSON.stringify(rest), /limit|cap|reserve|spend|cost|remaining|counter/i);

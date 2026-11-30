@@ -1,12 +1,19 @@
 import { z } from "zod";
 import {
+  CurrencySchema,
+  DateSchema,
+  DefectSchema,
   JobIdSchema,
+  LeverChangeSchema,
+  LeversSchema,
   OrderExtractionApiResponseSchema,
   OrderOperatorFieldsSchema,
+  ProvenancedValueSchema,
   TimestampSchema,
 } from "./schemas.js";
 import { TraceEventSchema } from "./trace-registry.js";
 
+export { ProvenancedValueSchema };
 export const STATE_SCHEMA_VERSION = 1;
 
 // Firestore stores these as Timestamps so the TTL policy on expiresAt applies.
@@ -14,9 +21,8 @@ export const BASE_TIMESTAMP_FIELDS = Object.freeze(["createdAt", "updatedAt", "e
 
 export const Sha256HexSchema = z.string().regex(/^[a-f0-9]{64}$/);
 export const SessionIdSchema = z.string().regex(/^[a-f0-9]{32}$/);
-export const LotIdSchema = z.string().regex(/^LOT-HACK-[a-f0-9]{32}-[a-f0-9]{12}$/);
-// demoJobIdentity in hackathon-demo-auth.js builds this format.
-export const DemoJobIdSchema = z.string().regex(/^JOB-HACK-[a-f0-9]{32}-[a-f0-9]{40}$/);
+export const LotIdSchema = z.string().regex(/^LOT-(?:HACK|USER)-[a-f0-9]{32}-[a-f0-9]{12}$/);
+export const ArcJobIdSchema = z.string().regex(/^JOB-(?:HACK|USER)-[a-f0-9]{32}-[a-f0-9]{40}$/);
 export const StepIdSchema = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/);
 export const ToolNameSchema = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/);
 // arc1.<taskRunId>.<stepId>.<attempt>.<argsHash16>; at most 97 characters, inside the 128 the Idempotency-Key check allows.
@@ -114,6 +120,8 @@ export const BUDGET_COUNTER_SHAPE = Object.freeze({
   cost_day: ["all", 8],
   // Lots planned per demo session per IST day; each plan runs BigQuery ML before any Gemini call.
   plan_session_day: ["session", 8],
+  // Distinct photos uploaded per account per IST day; each one stores an object and calls Gemini.
+  photo_session_day: ["session", 8],
 });
 const BUDGET_SUBJECT = { all: /^all$/, session: /^[a-f0-9]{32}$/, ip: /^[a-f0-9]{16}$/ };
 
@@ -124,7 +132,7 @@ export function budgetCounterId({ pool, scope, subject, window }) {
 
 export const BudgetCounterDocSchema = z.object({
   ...base,
-  counterId: z.string().regex(/^(live|eval)_[a-z_]{3,16}_(all|[a-f0-9]{16}|[a-f0-9]{32})_(\d{8}|\d{10}|\d{12})$/),
+  counterId: z.string().regex(/^(live|eval)_[a-z_]{3,17}_(all|[a-f0-9]{16}|[a-f0-9]{32})_(\d{8}|\d{10}|\d{12})$/),
   pool: z.enum(["live", "eval"]),
   scope: z.enum(Object.keys(BUDGET_COUNTER_SHAPE)),
   subject: z.string(),
@@ -147,7 +155,7 @@ export const BudgetCounterDocSchema = z.object({
 });
 
 export const BudgetPurposeSchema = z.enum(["order_extraction", "explanation", "photo_classification",
-  "photo_diagnosis", "arc_router", "arc_answer_writer", "lot_plan"]);
+  "photo_diagnosis", "arc_router", "arc_answer_writer", "arc_summary", "lot_plan", "photo_upload"]);
 
 export const BudgetReservationDocSchema = z.object({
   ...base,
@@ -173,15 +181,19 @@ export const DiscoveredIdsSchema = z.object({
   photoIds: z.array(z.string().regex(/^photo-\d{2}$/)).max(10),
 }).strict();
 
+export const ArcAuthorizationModeSchema = z.enum(["HACKATHON_DEMO", "FIREBASE_SESSION"]);
+export const arcSessionNamespace = (mode) => mode === "FIREBASE_SESSION" ? "USER" : "HACK";
+export const arcSessionIdentityLabel = (mode) => mode === "FIREBASE_SESSION" ? "Google account" : "Demo session, simulated";
+
 export const ArcSessionDocSchema = z.object({
   ...base,
   sessionId: SessionIdSchema,
-  authorizationMode: z.literal("HACKATHON_DEMO"),
-  identityLabel: z.literal("Demo session, simulated"),
+  authorizationMode: ArcAuthorizationModeSchema,
+  identityLabel: z.enum(["Demo session, simulated", "Google account"]),
   sessionExpiresAt: TimestampSchema,
   activeLotIds: z.array(LotIdSchema).max(5),
   // Newest last. The router may choose only from these job IDs.
-  jobIds: z.array(DemoJobIdSchema).max(20),
+  jobIds: z.array(ArcJobIdSchema).max(20),
   // Absent on records written before this field existed; readers treat that as empty.
   discovered: DiscoveredIdsSchema.optional(),
   activeTaskRunId: uuid.nullable(),
@@ -190,13 +202,17 @@ export const ArcSessionDocSchema = z.object({
   turnCount: z.number().int().nonnegative(),
   version: z.number().int().nonnegative(),
 }).strict().superRefine((doc, ctx) => {
+  const namespace = arcSessionNamespace(doc.authorizationMode);
+  if (doc.identityLabel !== arcSessionIdentityLabel(doc.authorizationMode)) {
+    ctx.addIssue({ code: "custom", path: ["identityLabel"], message: "identity label does not match authorization mode" });
+  }
   doc.jobIds.forEach((id, index) => {
-    if (!id.startsWith(`JOB-HACK-${doc.sessionId}-`)) {
+    if (!id.startsWith(`JOB-${namespace}-${doc.sessionId}-`)) {
       ctx.addIssue({ code: "custom", path: ["jobIds", index], message: "job belongs to another session" });
     }
   });
   doc.activeLotIds.forEach((id, index) => {
-    if (!id.startsWith(`LOT-HACK-${doc.sessionId}-`)) {
+    if (!id.startsWith(`LOT-${namespace}-${doc.sessionId}-`)) {
       ctx.addIssue({ code: "custom", path: ["activeLotIds", index], message: "lot belongs to another session" });
     }
   });
@@ -218,7 +234,8 @@ export const ArcTurnSummarySchema = z.object({
   versions: z.record(z.string().max(48), z.string().max(48)),
 }).strict();
 
-// Never holds tool results, prompts or order-derived text; the card under an answer is rebuilt from resultRefs.
+// Never holds tool results or prompts; the card under an answer is rebuilt from resultRefs. The one answer
+// with order-derived values is the account's own page summary (item code, quantity, date), ADR-0017.
 export const ArcTurnDocSchema = z.object({
   ...base,
   clientTurnId: uuid,
@@ -276,29 +293,6 @@ export const ArcTaskRunDocSchema = z.object({
   version: z.number().int().nonnegative(),
 }).strict();
 
-export const ProvenancedValueSchema = z.object({
-  field: z.enum(["ambientRhPct", "ambientTempC", "paperMoisturePct", "runDate", "shift"]),
-  value: z.union([z.number().finite(), z.string().min(1).max(16)]),
-  unit: z.enum(["% RH", "°C", "%", "date", "shift"]),
-  provenance: z.enum(["operator_entry", "public_weather_record", "synthetic_example",
-    "dataset_seasonal", "plant_sensor", "simulated_sensor"]),
-  sourceDetail: z.enum(["typed", "confirmed", "example", "weather", "seasonal_typical", "sensor"]),
-  // Chip text, set by code from the product spec.
-  label: z.string().min(1).max(80),
-  observationId: z.string().uuid().optional(),
-  observedAt: TimestampSchema.optional(),
-  enteredByRole: z.enum(["Operator session", "Supervisor session"]).optional(),
-  confirmed: z.boolean(),
-}).strict().superRefine((value, ctx) => {
-  const weather = value.provenance === "public_weather_record";
-  if (weather && (value.observationId === undefined || value.observedAt === undefined)) {
-    ctx.addIssue({ code: "custom", path: ["observationId"], message: "a public weather record needs its observationId and observedAt" });
-  }
-  if (!weather && value.observationId !== undefined) {
-    ctx.addIssue({ code: "custom", path: ["observationId"], message: "only a public weather record carries an observationId" });
-  }
-});
-
 export const LotHeadDocSchema = z.object({
   ...base,
   lotId: LotIdSchema,
@@ -342,6 +336,54 @@ export const LotRevisionDocSchema = z.object({
   }).strict().nullable(),
   approvingLeaseExpiresAt: TimestampSchema.nullable(),
   approvedAt: TimestampSchema.nullable(),
+}).strict();
+
+export const PlanRiskSchema = z.object({
+  scrapPct: z.number().min(0).max(125).nullable(),
+  scrapKg: z.number().nonnegative(),
+  scrapCost: z.number().nonnegative(),
+  currency: CurrencySchema,
+  primaryDefect: DefectSchema,
+}).strict();
+
+export const DueDateSourceSchema = z.enum([
+  "order_review",        // dueDate is set
+  "not_on_order",        // the review has no delivery date
+  "review_unavailable",  // the review could not be loaded or did not match
+  "no_review",           // planned without a review reference
+]);
+
+const PlanSettingsSchema = z.object({ levers: LeversSchema, risk: PlanRiskSchema }).strict();
+
+export const AccountPlanEntrySchema = z.object({
+  lotId: LotIdSchema,
+  jobId: ArcJobIdSchema,
+  revisionNumber: z.number().int().positive(),
+  // The revision's createdAt, so a replay or an approval never moves a plan up the list.
+  plannedAt: TimestampSchema,
+  orderId: z.string().min(1).max(120),
+  itemCode: z.string().min(1).max(80),
+  quantity: z.number().int().positive(),
+  inkColors: z.number().int().min(0).max(4),
+  dueDate: DateSchema.nullable(),
+  dueDateSource: DueDateSourceSchema,
+  baseline: PlanSettingsSchema,
+  recommended: PlanSettingsSchema,
+  changes: z.array(LeverChangeSchema.pick({ lever: true, from: true, to: true })).max(3),
+  savings: z.object({ kg: z.number().finite(), amount: z.number().finite(), currency: CurrencySchema }).strict(),
+}).strict().refine((entry) => (entry.dueDate !== null) === (entry.dueDateSource === "order_review"), {
+  path: ["dueDate"], message: "a due date is set exactly when it came from the order review",
+});
+
+export const ACCOUNT_PLAN_LIMIT = 20;
+
+// account_plans/{ownerSessionId}: derived from lot revisions, so older releases can ignore it.
+export const AccountPlansDocSchema = z.object({
+  ...base,
+  ownerSessionId: SessionIdSchema,
+  // Newest plannedAt first. Draft or approved status stays on the revision.
+  entries: z.array(AccountPlanEntrySchema).max(ACCOUNT_PLAN_LIMIT),
+  version: z.number().int().nonnegative(),
 }).strict();
 
 export const WeatherObservationDocSchema = z.object({

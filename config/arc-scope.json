@@ -1,15 +1,20 @@
 {
-  "version": "arc-scope-v1",
+  "version": "arc-scope-v2",
   "replies": {
     "explain_cannot_approve": "Arc cannot approve. Tick the box and press Approve job card.",
     "reply_out_of_scope": "That is not something Arc does. Arc works on lots, conditions, settings, defects, job cards and plant data.",
+    "reply_not_recorded": {
+      "measured_savings": "Momentum records no measured savings. It stores modeled scrap and cost estimates for planned lots.",
+      "forecast": "Momentum does not forecast future results. Each planned lot has a modeled estimate on its job card.",
+      "sensor_reading": "No plant sensor is connected, so there is no measured reading. Arc can show the public weather record or the values entered for a lot."
+    },
     "ask_clarification": {
       "request": "Tell me what you want Arc to do. For example: read a sample order, check the weather or list the approved photos.",
       "sample_order": "Which sample order should Arc read? Choose PO1 to PO5.",
       "photo": "Which approved photo should Arc check? List the approved photos first.",
       "job": "Which job card do you mean? Name a job from this session.",
       "lot": "Which lot do you mean? Read an order to start a lot first.",
-      "metric": "Which figure do you want? Ask about a model score, a defect or a plant reading."
+      "metric": "Which figure do you want? Ask about a model score, a defect or a catalog item."
     }
   },
   "suggestions": {

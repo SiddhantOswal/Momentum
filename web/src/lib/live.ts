@@ -14,8 +14,13 @@ export type LiveState = { view: FloorView; status: "connecting" | "live" | "offl
 
 const EMPTY: FloorView = { lots: [], events: [] };
 
+/** False until the server has sent a view, when an empty lot list still means nothing. */
+export const isReceived = (view: FloorView) => view !== EMPTY;
+
 // One shared stream for the whole app: every screen sees the same lots and events.
 let shared: { state: LiveState; listeners: Set<(s: LiveState) => void>; source?: EventSource; connecting?: boolean } | undefined;
+
+const RECONNECT_MS = 5000;
 
 async function connect() {
   const hub = shared!;
@@ -35,7 +40,17 @@ async function connect() {
   });
   source.onopen = () => set({ status: "live" });
   // EventSource reconnects by itself; show "offline" until it does.
-  source.onerror = () => set({ status: source.readyState === EventSource.CLOSED ? "offline" : "connecting" });
+  // After a refused request, such as an ended session, it stays closed, so a new stream is opened later.
+  source.onerror = () => {
+    const closed = source.readyState === EventSource.CLOSED;
+    set({ status: closed ? "offline" : "connecting" });
+    if (!closed || hub.source !== source) return;
+    setTimeout(() => {
+      // With no screen reading the feed, the next one that does opens it again.
+      if (hub.listeners.size > 0) void connect();
+      else hub.connecting = false;
+    }, RECONNECT_MS);
+  };
 }
 
 export function useLive(): LiveState {

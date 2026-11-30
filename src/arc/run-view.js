@@ -13,6 +13,7 @@ const STEP_LABELS = Object.freeze({
   plan_lot: "Planning the lot",
   retry_explanation: "Writing the explanation",
   query_metric: "Reading the data",
+  summarize_insights: "Reading the Insights data",
   get_status: "Reading the data",
   search_defect_history: "Searching defect history",
   diagnose_approved_photo: "Checking the photo",
@@ -27,7 +28,7 @@ const FALLBACK_LABEL = "Working on this step";
 const RETRY_SAFE_CODES = new Set([
   "VERTEX_UNAVAILABLE", "VERTEX_GENERATION_FAILED", "VERTEX_INVALID_RESPONSE", "VERTEX_INVALID_JSON",
   "VERTEX_EMPTY_RESPONSE", "VERTEX_OUTPUT_TRUNCATED", "REQUEST_TIMEOUT", "BIGQUERY_UNAVAILABLE",
-  "SERVICE_UNAVAILABLE", "CLOUD_STORAGE_UNAVAILABLE", "BUDGET_UNAVAILABLE", "BUDGET_RATE_LIMITED",
+  "SERVICE_UNAVAILABLE", "CLOUD_STORAGE_UNAVAILABLE", "BUDGET_UNAVAILABLE", "BUDGET_RATE_LIMITED", "ACCOUNT_QUERY_LIMIT",
 ]);
 
 export const stepLabel = (tool) => STEP_LABELS[tool] ?? FALLBACK_LABEL;

@@ -1,3 +1,4 @@
+import { createPitchReserveEligibility } from "./pitch-claim.js";
 import approvedPhotos from "../config/approved-photos.json" with { type: "json" };
 import { createApprovedPhotoService } from "./google-cloud/approved-photo-service.js";
 import vertexConfig from "../config/gcp-vertex-ai.json" with { type: "json" };
@@ -22,17 +23,22 @@ import { createConditionGuard } from "./condition-guard.js";
 import { createRiskOptimizationService } from "./google-cloud/risk-optimization-service.js";
 import { createModelVersionBinding } from "./google-cloud/model-version-binding.js";
 import {
+  createRiskAttributionService,
   createRiskExplanationService,
   createSeenBeforeService,
   createSimilarRunsService,
 } from "./google-cloud/risk-evidence-service.js";
 import { createImpactSummaryService } from "./google-cloud/impact-summary-service.js";
+import { createInsightsHistoryService } from "./google-cloud/insights-history-service.js";
+import { servedGeminiModel } from "./google-cloud/served-gemini-model.js";
 import { readDailyGeminiCallCapConfig, withDailyGeminiCallCap } from "./daily-gemini-call-cap.js";
 import { createFirestoreGeminiAttemptStore } from "./google-cloud/firestore-gemini-attempt-store.js";
 import { budgetCapStore, createFirestoreBudgetStore } from "./google-cloud/firestore-budget-store.js";
 import { readGeminiBudgetConfig } from "./gemini-budget-config.js";
 import { createFirestoreLotStore } from "./google-cloud/firestore-lot-store.js";
 import { createFirestorePoReviewStore } from "./google-cloud/firestore-po-review-store.js";
+import { createFirestoreWeatherStore } from "./google-cloud/firestore-weather-store.js";
+import { recordWeatherObservations } from "./weather-observations.js";
 import { createFirestoreIdempotencyStore } from "./google-cloud/firestore-idempotency-store.js";
 import { createDefectDiagnosisService } from "./google-cloud/defect-diagnosis-service.js";
 import { mergeDraftWriteArgs } from "./job-draft-persistence.js";
@@ -49,17 +55,19 @@ import {
 
 const requirements = {
   getApprovedPhotos: "The approved photo classification service is not enabled.",
+  getApprovedPhotoImage: "The approved photos are not enabled.",
   classifyApprovedPhoto: "Approved-photo storage and shared-metered Gemini are not enabled.",
-  diagnoseDefectPhoto: "Photo diagnosis needs Cloud Storage and Gemini on Vertex AI.",
+  diagnoseDefectPhoto: "Photo upload is not switched on.",
   extractOrder: "Cloud Storage and Gemini on Vertex AI are not configured.",
   extractOrderForReview: "Cloud Storage, Gemini and the item catalog are not configured.",
   confirmPurchaseOrderReview: "The current PO review and catalog item are not available.",
-  currentConditions: "BigQuery sensor readings are not configured.",
+  currentConditions: "Stored readings in BigQuery are not configured.",
   predictRisk: "The BigQuery ML models and predict query are not configured.",
   optimizeRisk: "A written owner-approved optimizer contract ID and version are required before optimization is configured.",
   findSimilarRuns: "The historical similar-run query is not configured.",
   explainRisk: "The BigQuery ML explanation query and Gemini are not configured.",
   findSeenBefore: "The historical defect-evidence query is not configured.",
+  explainAttribution: "The BigQuery ML explanation query is not configured.",
   prepareJob: "Cloud Storage, Gemini, BigQuery, and the BigQuery ML models are not configured.",
   approveJob: "Job-sheet persistence and Cloud Storage card generation are not configured.",
   getJobCard: "Cloud Storage job-card files are not configured.",
@@ -67,6 +75,7 @@ const requirements = {
   getInsights: "BigQuery historical lot and feedback data are not configured.",
   getImpactSummary: "The four live Impact dashboard queries are not configured.",
   queryMetric: "The Arc metric queries are not enabled.",
+  queryMonthlyHistory: "The monthly modeled history query is not enabled.",
   getLotOrder: "BigQuery lot-to-order association lookup is not configured.",
 };
 
@@ -109,6 +118,7 @@ function unavailable(operation) {
 export function createServicePorts(adapters = {}) {
   const availability = Object.freeze({
     getApprovedPhotos: typeof adapters.getApprovedPhotos === "function",
+    getApprovedPhotoImage: typeof adapters.getApprovedPhotoImage === "function",
     classifyApprovedPhoto: typeof adapters.classifyApprovedPhoto === "function",
     diagnoseDefectPhoto: typeof adapters.diagnoseDefectPhoto === "function",
     extractOrder: typeof adapters.extractOrder === "function",
@@ -118,6 +128,7 @@ export function createServicePorts(adapters = {}) {
     findSimilarRuns: typeof adapters.findSimilarRuns === "function",
     explainRisk: typeof adapters.explainRisk === "function",
     findSeenBefore: typeof adapters.findSeenBefore === "function",
+    explainAttribution: typeof adapters.explainAttribution === "function",
     prepareJob: typeof adapters.prepareJob === "function",
     approveJob: typeof adapters.approveJob === "function",
     getJobCard: typeof adapters.getJobCard === "function",
@@ -128,10 +139,13 @@ export function createServicePorts(adapters = {}) {
     getInsights: typeof adapters.getInsights === "function",
     getImpactSummary: typeof adapters.getImpactSummary === "function",
     queryMetric: typeof adapters.queryMetric === "function",
+    queryMonthlyHistory: typeof adapters.queryMonthlyHistory === "function",
   });
   return Object.freeze({
     availability,
+    orderUpload: adapters.orderUpload,
     getApprovedPhotos: adapters.getApprovedPhotos ?? unavailable("getApprovedPhotos"),
+    getApprovedPhotoImage: adapters.getApprovedPhotoImage ?? unavailable("getApprovedPhotoImage"),
     classifyApprovedPhoto: adapters.classifyApprovedPhoto ?? unavailable("classifyApprovedPhoto"),
     diagnoseDefectPhoto: adapters.diagnoseDefectPhoto ?? unavailable("diagnoseDefectPhoto"),
     geminiUsage: adapters.geminiUsage ?? Object.freeze({ sharedCounterConfigured: false, liveConnectivityVerified: false }),
@@ -139,6 +153,8 @@ export function createServicePorts(adapters = {}) {
     lotRevisions: adapters.lotRevisions ?? Object.freeze({ enabled: false, enforceGuard: false, store: undefined }),
     // What the Arc turn runner needs to meter and send its router call. Empty unless live calls are permitted.
     arcGemini: adapters.arcGemini ?? Object.freeze({}),
+    weatherProvider: adapters.weatherProvider,
+    weatherObservations: adapters.weatherObservations,
     extractOrder: adapters.extractOrder ?? unavailable("extractOrder"),
     extractOrderForReview: adapters.extractOrderForReview ?? unavailable("extractOrderForReview"),
     confirmPurchaseOrderReview: adapters.confirmPurchaseOrderReview ?? unavailable("confirmPurchaseOrderReview"),
@@ -149,6 +165,7 @@ export function createServicePorts(adapters = {}) {
     findSimilarRuns: adapters.findSimilarRuns ?? unavailable("findSimilarRuns"),
     explainRisk: adapters.explainRisk ?? unavailable("explainRisk"),
     findSeenBefore: adapters.findSeenBefore ?? unavailable("findSeenBefore"),
+    explainAttribution: adapters.explainAttribution ?? unavailable("explainAttribution"),
     prepareJob: adapters.prepareJob ?? unavailable("prepareJob"),
     approveJob: adapters.approveJob ?? unavailable("approveJob"),
     getJobCard: adapters.getJobCard ?? unavailable("getJobCard"),
@@ -159,9 +176,11 @@ export function createServicePorts(adapters = {}) {
     getInsights: adapters.getInsights ?? unavailable("getInsights"),
     getImpactSummary: adapters.getImpactSummary ?? unavailable("getImpactSummary"),
     queryMetric: adapters.queryMetric ?? unavailable("queryMetric"),
+    queryMonthlyHistory: adapters.queryMonthlyHistory ?? unavailable("queryMonthlyHistory"),
     // Resolves humidity/temperature fallbacks and checks paper moisture against
     // the plant's recorded ranges before any prediction (src/condition-guard.js).
     conditionGuard: adapters.conditionGuard ?? createConditionGuard(),
+    ...(adapters.planSimilarRuns ? { planSimilarRuns: adapters.planSimilarRuns } : {}),
     ...(adapters.modelVersions ? { modelVersions: adapters.modelVersions } : {}),
   });
 }
@@ -300,8 +319,8 @@ function createSyntheticDemoServicePorts() {
     // Local runs only: a fixed diagnosis so the Defects screen can be exercised without Gemini.
     diagnoseDefectPhoto: async () => ({
       ok: true, source: "mock-demo", isRealModelPrediction: false, recognised: true,
-      diagnosis: { label: "DELAM", severity: "MEDIUM", confidence: 0.8, visibleSigns: ["Local mock: liner lifting along one edge"] },
-      photo: { uri: "memory://local-mock", contentType: "image/jpeg" }, model: "local-mock",
+      diagnosis: { label: "DELAM", severity: "MEDIUM", visibleSigns: ["Local mock: liner lifting along one edge"] },
+      photo: { contentType: "image/jpeg" }, model: "local-mock",
       diagnosedAt: new Date().toISOString(), note: "Local mock diagnosis, not a Gemini result.",
     }),
     extractOrder: async ({ operatorFields, selectedLineIndex, signal } = {}) => {
@@ -459,6 +478,7 @@ export function configureGeminiUsage({ env, projectId, fetchImpl = fetch, tokenP
       callsPermitted: configured,
       store: configured ? budgetCapStore(createFirestoreBudgetStore({
         projectId, fetchImpl, tokenProvider, limits: budget.limits, ...(now ? { now } : {}),
+        hasPitchClaim: createPitchReserveEligibility(env.USTAAD_PITCH_RESERVE_ACCOUNTS),
       })) : undefined,
     });
   }
@@ -489,7 +509,9 @@ export function createConfiguredServicePorts({
   tokenProvider,
 } = {}) {
   if (env.USTAAD_ENABLE_DEMO_MODE === "true" && !env.K_SERVICE && env.USTAAD_AUTHORIZATION_MODE !== "HACKATHON_DEMO") {
-    return createSyntheticDemoServicePorts();
+    return Object.freeze({
+      ...createSyntheticDemoServicePorts(), weatherProvider: recordWeatherObservations(createWeatherProviderFromEnv(env, { fetchImpl })),
+    });
   }
   const liveModelCallsOptedIn = modelConfig.modelCallsEnabled === true &&
     env.USTAAD_ENABLE_LIVE_MODEL_CALLS === "true";
@@ -501,17 +523,18 @@ export function createConfiguredServicePorts({
   const region = env.REGION ?? env.VERTEX_LOCATION ?? modelConfig.location;
   const vertexLocation = env.VERTEX_LOCATION ?? region;
   const bucket = env.BUCKET ?? env.USTAAD_GCS_BUCKET ?? bucketConfig.bucket?.name;
-  const model = env.GEMINI_MODEL ?? modelConfig.testModel;
+  const model = servedGeminiModel(env);
   const bigquery = createBigQueryReadClient({
     projectId,
     location: region,
     fetchImpl,
     tokenProvider,
   });
-  // The weather fallback is enabled only when WEATHER_API_KEY is set.
-  const conditionGuard = createConditionGuard({
-    weatherProvider: createWeatherProviderFromEnv(env, { fetchImpl }),
-  });
+  // The weather fallback is enabled only when WEATHER_API_KEY is set. Readings are stored where lot records are.
+  const weatherObservations = env.USTAAD_ENABLE_LOT_REVISIONS === "true" && projectId
+    ? createFirestoreWeatherStore({ projectId, fetchImpl, tokenProvider }) : undefined;
+  const weatherProvider = recordWeatherObservations(createWeatherProviderFromEnv(env, { fetchImpl }), { store: weatherObservations });
+  const conditionGuard = createConditionGuard({ weatherProvider });
   const adapters = {
     geminiUsage: Object.freeze({
       sharedCounterConfigured,
@@ -524,6 +547,8 @@ export function createConfiguredServicePorts({
       ...(geminiUsage.store?.admitPlan ? { admitPlan: geminiUsage.store.admitPlan } : {}),
     }),
     conditionGuard,
+    weatherProvider,
+    weatherObservations,
     // The router and the answer writer share this client. Each role takes its model and region from
     // config/arc-models.json, not from GEMINI_MODEL or VERTEX_LOCATION. The runner wraps it in the
     // budget store, so it is handed over unwrapped.
@@ -542,6 +567,7 @@ export function createConfiguredServicePorts({
     });
   }
   // 7a writes revisions; 7b enforces the approve guard. Both need the store, and neither falls back to memory.
+  const firebaseSession = env.USTAAD_AUTH_MODE === "FIREBASE_SESSION";
   const lotRevisionsEnabled = env.USTAAD_ENABLE_LOT_REVISIONS === "true";
   const approveGuardEnforced = env.USTAAD_ENFORCE_APPROVE_GUARD === "true";
   if (lotRevisionsEnabled || approveGuardEnforced) {
@@ -561,6 +587,10 @@ export function createConfiguredServicePorts({
     if (env.USTAAD_ENABLE_IMPACT_SUMMARY === "true") {
       adapters.getImpactSummary = createImpactSummaryService({ bigquery });
     }
+    // Reads counts from the modeled history only, with the default byte cap and no operator notes.
+    if (env.USTAAD_ENABLE_INSIGHTS_HISTORY === "true") {
+      adapters.queryMonthlyHistory = createInsightsHistoryService({ bigquery });
+    }
   }
   if (env.USTAAD_PLANT_ID) {
     adapters.currentConditions = createCurrentConditionsService({
@@ -579,6 +609,8 @@ export function createConfiguredServicePorts({
       tokenProvider,
     });
     adapters.predictRisk = createRiskPredictionService({ bigquery: riskBigquery, projectId, modelAcceptance, conditionGuard });
+    // BigQuery only, so it does not wait for the Gemini gate below.
+    adapters.explainAttribution = createRiskAttributionService({ bigquery: riskBigquery, modelAcceptance });
     const optimizerContractApproved = env.USTAAD_OPTIMIZER_CONTRACT_STATUS === "approved" &&
       typeof env.USTAAD_OPTIMIZER_CONTRACT_VERSION === "string" &&
       /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(env.USTAAD_OPTIMIZER_CONTRACT_VERSION);
@@ -591,6 +623,9 @@ export function createConfiguredServicePorts({
     if (env.USTAAD_ENABLE_HISTORICAL_EVIDENCE === "true") {
       adapters.findSeenBefore = createSeenBeforeService({ bigquery });
       adapters.findSimilarRuns = createSimilarRunsService({ bigquery });
+    } else if (firebaseSession) {
+      // Switching history off must not stop Google accounts planning; their drafts then carry no past lots.
+      adapters.planSimilarRuns = async () => ({ ok: true, evidence: [] });
     }
   }
   // Audit M01: only the exact value "true" binds prediction and optimization to the accepted etags.
@@ -599,6 +634,10 @@ export function createConfiguredServicePorts({
     adapters.modelVersions = modelVersions;
     if (adapters.predictRisk) adapters.predictRisk = modelVersions.guard(adapters.predictRisk, "Prediction");
     if (adapters.optimizeRisk) adapters.optimizeRisk = modelVersions.guard(adapters.optimizeRisk, "Optimization");
+    // sql/explain.sql runs ML.EXPLAIN_PREDICT on the same m2_* models.
+    if (adapters.explainAttribution) {
+      adapters.explainAttribution = modelVersions.guard(adapters.explainAttribution, "Attribution");
+    }
     modelVersions.start();
   }
 
@@ -623,20 +662,28 @@ export function createConfiguredServicePorts({
     adapters.saveFeedback = createFeedbackService({ writer });
   }
 
-  if (!allowed || !projectId || !bucket || !model || !vertexLocation) {
-    return createServicePorts(adapters);
-  }
-
-  const storage = createCloudStorageClient({ bucket, fetchImpl, tokenProvider });
-  const itemCatalog = createItemCatalogService({ bigquery, projectId });
-  const vertexGemini = createVertexGeminiClient({
+  const vertexReady = Boolean(allowed && projectId && bucket && model && vertexLocation);
+  const storage = projectId && bucket ? createCloudStorageClient({ bucket, fetchImpl, tokenProvider }) : undefined;
+  const gemini = vertexReady ? withDailyGeminiCallCap(createVertexGeminiClient({
     projectId,
     location: vertexLocation,
     model,
     fetchImpl,
     tokenProvider,
-  });
-  const gemini = withDailyGeminiCallCap(vertexGemini, geminiDailyCap, { store: geminiUsage.store });
+  }), geminiDailyCap, { store: geminiUsage.store }) : undefined;
+  // Showing the photos calls no model, so only classifying them waits for the Gemini gate.
+  if (storage && env.USTAAD_ENABLE_APPROVED_PHOTO_CLASSIFICATION === "true" && env.USTAAD_SYNTHETIC_ONLY === "true") {
+    const photos = createApprovedPhotoService({ storage, gemini, inventory: approvedPhotos, model });
+    adapters.getApprovedPhotos = photos.list;
+    adapters.getApprovedPhotoImage = photos.image;
+    adapters.classifyApprovedPhoto = photos.classify;
+  }
+
+  if (!vertexReady) {
+    return createServicePorts(adapters);
+  }
+
+  const itemCatalog = createItemCatalogService({ bigquery, projectId });
   if (env.USTAAD_ENABLE_RISK_PREDICTION === "true") {
     const riskBigquery = createBigQueryReadClient({
       projectId,
@@ -649,16 +696,14 @@ export function createConfiguredServicePorts({
     // sql/explain.sql runs ML.EXPLAIN_PREDICT on the same m2_* models.
     if (adapters.modelVersions) adapters.explainRisk = adapters.modelVersions.guard(adapters.explainRisk, "Explanation");
   }
-  if (env.USTAAD_ENABLE_DEFECT_DIAGNOSIS === "true") {
-    adapters.diagnoseDefectPhoto = createDefectDiagnosisService({ storage, gemini, bucket, model }).diagnose;
+  // The daily limit lives in the budget store, so uploads need budget-v2 with photoUploads set.
+  const admitUpload = geminiUsage.store?.admitPhotoUpload;
+  if (env.USTAAD_ENABLE_DEFECT_DIAGNOSIS === "true" && admitUpload) {
+    adapters.diagnoseDefectPhoto = createDefectDiagnosisService({ storage, gemini, bucket, model, admit: admitUpload }).diagnose;
   }
-  if (env.USTAAD_ENABLE_APPROVED_PHOTO_CLASSIFICATION === "true" && env.USTAAD_AUTHORIZATION_MODE === "HACKATHON_DEMO" && env.USTAAD_SYNTHETIC_ONLY === "true") {
-    const photos = createApprovedPhotoService({ storage, gemini, inventory: approvedPhotos, model });
-    adapters.getApprovedPhotos = photos.list;
-    adapters.classifyApprovedPhoto = photos.classify;
-  }
-  const extractOrder = createPdfOrderExtractionService({ storage, gemini, itemCatalog,
-    allowTestOrderNamespace: env.USTAAD_AUTHORIZATION_MODE === "HACKATHON_DEMO" && env.USTAAD_SYNTHETIC_ONLY === "true" });
+  const extractOrder = createPdfOrderExtractionService({ storage, gemini, itemCatalog, bucket,
+    allowTestOrderNamespace: env.USTAAD_SYNTHETIC_ONLY === "true" &&
+      (env.USTAAD_AUTHORIZATION_MODE === "HACKATHON_DEMO" || firebaseSession) });
   // Off: reviews stay in this instance's memory. On: they live in po_reviews and fail closed.
   const review = createPurchaseOrderReviewService({
     extractOrder,
@@ -667,8 +712,13 @@ export function createConfiguredServicePorts({
       reviewStore: createFirestorePoReviewStore({ projectId, fetchImpl, tokenProvider }),
     } : {}),
   });
+  // Uploaded orders need the test-order restrictions, owner-bound durable reviews and the daily limit (ADR-0020).
+  const orderUpload = env.USTAAD_ENABLE_ORDER_UPLOAD === "true" && firebaseSession && env.USTAAD_SYNTHETIC_ONLY === "true" &&
+    env.USTAAD_ENABLE_DURABLE_PO_REVIEWS === "true" && admitUpload
+    ? Object.freeze({ admit: admitUpload }) : undefined;
   return createServicePorts({
     ...adapters,
+    ...(orderUpload ? { orderUpload } : {}),
     extractOrder,
     extractOrderForReview: review.extractForReview,
     confirmPurchaseOrderReview: review.confirmReview,

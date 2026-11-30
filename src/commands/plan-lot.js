@@ -1,4 +1,9 @@
+import { typedRangeIssue } from "../condition-guard.js";
+import {
+  CONDITION_UNITS, confirmClaimedSources, exampleValue, operatorValue, PROVENANCE_FIELDS, WEATHER_CLAIM_FIELDS,
+} from "../condition-provenance.js";
 import { demoJobIdentity, demoOwnsLot, isDemoPrincipal } from "../hackathon-demo-auth.js";
+import { accountPlanFields, orderDueDate } from "../insights/account-plan.js";
 import { createJobRequestIdentity } from "../job-idempotency.js";
 import {
   LeversSchema,
@@ -7,42 +12,46 @@ import {
   OrderOperatorFieldsSchema,
 } from "../schemas.js";
 import { revisionFingerprint } from "../revision-fingerprint.js";
-import { LotIdSchema } from "../state-schemas.js";
+import { AccountPlanEntrySchema, LotIdSchema } from "../state-schemas.js";
+import { accountJobIdentity, accountOwnsLot, isSessionPrincipal } from "../user-session-auth.js";
 import { liveActor, liveLot } from "./live-events.js";
-import { lotFailure, lotStoreFailure } from "./lot-access.js";
+import { foreignLot, lotFailure, lotStoreFailure } from "./lot-access.js";
 import { readPurchaseOrderUpload } from "./purchase-order-upload.js";
 import { PAPER_MOISTURE_EXAMPLE_PCT } from "./update-conditions.js";
 import { validateWith, validationFailure } from "./validation.js";
 
-const CONDITION_UNITS = [
-  ["runDate", "date"], ["shift", "shift"], ["ambientRhPct", "% RH"], ["ambientTempC", "°C"], ["paperMoisturePct", "%"],
-];
+const ORDER_ID_MAX_LENGTH = AccountPlanEntrySchema.shape.orderId.maxLength;
+const ITEM_CODE_MAX_LENGTH = AccountPlanEntrySchema.shape.itemCode.maxLength;
 
 // The request already carried these values and a supervisor confirmed them, so they are frozen as confirmed.
-// Paper moisture planned at its example value keeps that label: the person confirmed the plan with the
-// example on screen, but the value did not come from the reel.
-function frozenConditions(manualConditions, { moistureSource }) {
-  return CONDITION_UNITS
-    .filter(([field]) => manualConditions[field] !== undefined && manualConditions[field] !== null)
-    .map(([field, unit]) => (field === "paperMoisturePct" && moistureSource === "example"
-      ? {
-        field, value: manualConditions[field], unit, provenance: "synthetic_example", sourceDetail: "example",
-        label: "Example value", confirmed: true,
-      }
-      : {
-        field, value: manualConditions[field], unit, provenance: "operator_entry", sourceDetail: "confirmed",
-        label: "Confirmed by operator", confirmed: true, enteredByRole: "Supervisor session",
-      }));
+// A value keeps the source the server could confirm. Paper moisture planned at its example value keeps
+// that label: the person confirmed the plan with the example on screen, but it did not come from the reel.
+function frozenConditions(manualConditions, { moistureSource, confirmedSources }) {
+  return Object.keys(CONDITION_UNITS)
+    .filter((field) => manualConditions[field] !== undefined && manualConditions[field] !== null)
+    .map((field) => confirmedSources.get(field) ??
+      (field === "paperMoisturePct" && moistureSource === "example" ? exampleValue : operatorValue)(field, manualConditions[field]));
+}
+
+// Optional form fields naming the reading a value was filled from.
+function sourceClaims(fields) {
+  const claimed = (names, suffix) => Object.fromEntries(names
+    .filter((field) => typeof fields[`${field}${suffix}`] === "string" && fields[`${field}${suffix}`].trim() !== "")
+    .map((field) => [field, fields[`${field}${suffix}`].trim()]));
+  return {
+    observationIds: claimed(WEATHER_CLAIM_FIELDS, "ObservationId"),
+    readingIds: claimed(PROVENANCE_FIELDS, "ReadingId"),
+  };
 }
 
 /**
  * The per-session daily plan limit, checked before anything is written or planned. It applies
- * where the budget store is configured and the caller is a demo session; the request identity is
+ * where the budget store is configured and the caller has a verified session; the request identity is
  * the key, so a replay of a plan already counted is not counted again. Returns a refusal or nothing.
  */
 async function admitPlan({ principal, identity, servicePorts, signal }) {
   const admit = servicePorts?.geminiUsage?.admitPlan;
-  if (typeof admit !== "function" || !isDemoPrincipal(principal)) return undefined;
+  if (typeof admit !== "function" || !(isDemoPrincipal(principal) || isSessionPrincipal(principal))) return undefined;
   let result;
   try {
     result = await admit({ principal, planKey: identity.keyHash, signal });
@@ -60,14 +69,28 @@ async function admitPlan({ principal, identity, servicePorts, signal }) {
   return { ok: false, status: 503, error: { code: "SERVICE_UNAVAILABLE", message: "The plan limit could not be checked, so nothing was planned." } };
 }
 
+async function correctListing({ sheet, principal, lotRevisions, liveStore, signal }) {
+  let latest;
+  try {
+    latest = await lotRevisions.store.getRevision({ jobId: sheet.jobId, signal });
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
+    console.warn(JSON.stringify({ event: "momentum_live_listing_not_checked", jobId: sheet.jobId, code: error?.code ?? "UNEXPECTED_ERROR" }));
+    return;
+  }
+  if (latest?.status === "SUPERSEDED") await liveStore.retire(sheet.jobId);
+  if (latest?.status === "APPROVED") await liveStore.publish({ lot: liveLot({ ...sheet, status: "APPROVED" }, "approved") });
+}
+
 /**
  * Registers the PENDING revision before planning (design 3.2, step 4). Without
  * an explicit lot ID the lot is derived from the request, so every plan has a
  * revision for the approve guard to check.
  */
 async function registerRevision({ lotId: requestedLotId, identity, conditions, principal, lotRevisions, signal }) {
-  const lotId = requestedLotId ?? `LOT-HACK-${principal.sessionId}-${identity.keyHash.slice(0, 12)}`;
-  if (!demoOwnsLot(principal, lotId)) {
+  const account = isSessionPrincipal(principal);
+  const lotId = requestedLotId ?? `LOT-${account ? "USER" : "HACK"}-${principal.sessionId}-${identity.keyHash.slice(0, 12)}`;
+  if (!(account ? accountOwnsLot(principal, lotId) : demoOwnsLot(principal, lotId))) {
     return lotFailure(403, "DEMO_SCOPE_REQUIRED", "This lot does not belong to this session.");
   }
   try {
@@ -85,7 +108,7 @@ async function registerRevision({ lotId: requestedLotId, identity, conditions, p
 }
 
 /** Makes the revision CURRENT once its draft is stored, or marks it FAILED when planning failed. */
-async function finishRevision({ result, lot, identity, conditions, lotRevisions, signal }) {
+async function finishRevision({ result, lot, identity, conditions, due, lotRevisions, liveStore, signal }) {
   const { store } = lotRevisions;
   const { lotId, registered } = lot;
   const done = (revision) => ({
@@ -104,12 +127,14 @@ async function finishRevision({ result, lot, identity, conditions, lotRevisions,
   try {
     const made = await store.makeCurrent({
       lotId, jobId: identity.jobId, signal,
+      plan: accountPlanFields(result.jobSheet, due),
       revisionFingerprint: revisionFingerprint({
         jobSheet: result.jobSheet, lotId, number: registered.revision.number,
         requestFingerprint: identity.fingerprint, conditions,
       }),
     });
     if (!made.ok) return lotFailure(409, "REVISION_CONFLICT", "The lot changed while this draft was being prepared. Plan the lot again.");
+    if (made.replacedJobId) await liveStore.retire(made.replacedJobId);
     return done(made.revision);
   } catch (error) {
     return lotStoreFailure(error);
@@ -133,6 +158,7 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
   purchaseOrderPolicy,
   lotRevisions,
   servicePorts,
+  now = Date.now,
 }) {
   // A lot ID is part of the request identity, so two lots with the same inputs never share a job.
   const lotField = typeof fields.lotId === "string" && fields.lotId.trim() !== "" ? validateWith(LotIdSchema, fields.lotId, "Lot ID failed validation.") : undefined;
@@ -142,6 +168,7 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
     invalidMessage: "Job request is invalid.",
     executionMode,
     purchaseOrderPolicy,
+    uploadsOpen: Boolean(servicePorts?.orderUpload),
   });
   if (!upload.ok) return upload;
   const { fileBytes } = upload;
@@ -197,9 +224,17 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
       message: "Confirm the selected item's code and quantity against the displayed source PO line.",
     }], "The selected PO line has not been confirmed.");
   }
+  // Without its review the planner would read the file again, outside the upload limit.
+  if (upload.uploaded && !hasReviewId) {
+    return validationFailure([{
+      field: "purchaseOrderReview",
+      path: ["reviewId"],
+      code: "review_required",
+      message: "Read the uploaded order and confirm its line before planning.",
+    }], "The purchase-order review reference is required.");
+  }
   const shift = fields.shift;
-  // A blank humidity or temperature field is "missing", not 0; the condition
-  // guard then falls back to weather or the seasonal typical value.
+  // A blank humidity or temperature field is "missing", not 0, so the request identity refuses it.
   const conditionNumber = (value) => value === undefined || value === null ||
     (typeof value === "string" && value.trim() === "")
     ? undefined
@@ -248,6 +283,8 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
       code: issue.code,
       message: issue.message,
     }))),
+    ...(manualConditions.success
+      ? ["ambientRhPct", "ambientTempC"].map((field) => typedRangeIssue(field, manualConditions.data[field])).filter(Boolean) : []),
     ...(conditionsConfirmed ? [] : [{
       field: "conditionsConfirmed",
       path: ["conditionsConfirmed"],
@@ -260,6 +297,26 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
       code: "invalid_value",
       message: "Only the paper moisture example value can be planned as the example.",
     }]),
+    // The plan index bounds both lengths; a longer value would fail after planning had been paid for.
+    ...(operatorFields.data?.orderId?.length > ORDER_ID_MAX_LENGTH ? [{
+      field: "orderId",
+      path: ["orderId"],
+      code: "too_long",
+      message: `The order ID can be at most ${ORDER_ID_MAX_LENGTH} characters.`,
+    }] : []),
+    ...(operatorItemConfirmation.data?.itemCode.length > ITEM_CODE_MAX_LENGTH ? [{
+      field: "itemCode",
+      path: ["operatorItemConfirmation", "itemCode"],
+      code: "too_long",
+      message: `The item code can be at most ${ITEM_CODE_MAX_LENGTH} characters.`,
+    }] : []),
+    // Storage accepts only TEST- orders. Saying so here avoids predicting and explaining a plan that cannot be saved.
+    ...(executionMode === "live-service" && operatorFields.data?.orderId && !operatorFields.data.orderId.startsWith("TEST-") ? [{
+      field: "orderId",
+      path: ["orderId"],
+      code: "test_order_required",
+      message: "Use an order ID that starts with TEST- followed by the PO number.",
+    }] : []),
   ];
   if (issues.length) {
     return validationFailure(issues, "Job preparation requires confirmed order context, shift and actual machine settings.");
@@ -279,6 +336,7 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
     shift,
     levers: levers.data,
     conditions: manualConditions.data,
+    sourceClaims: sourceClaims(fields),
     ...(hasReviewFingerprint ? { purchaseOrderReviewFingerprint: reviewFingerprint } : {}),
   });
   if (!identity.ok) {
@@ -286,15 +344,33 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
     return validationFailure(identity.error.issues ?? [], identity.error.message);
   }
 
-  const scopedIdentity = hackathonAuth.enabled ? demoJobIdentity(principal, identity.identity) : identity.identity;
+  const account = isSessionPrincipal(principal);
+  if (account && (lotRevisions?.enabled !== true || !lotRevisions.store)) {
+    return lotFailure(503, "SERVICE_UNAVAILABLE", "Planning is unavailable until lot records are reachable.");
+  }
+  // Refused before the plan is counted against the caller's daily limit.
+  if (account && lotId !== undefined && !accountOwnsLot(principal, lotId)) return foreignLot(principal);
+  const scopedIdentity = account ? accountJobIdentity(principal, identity.identity)
+    : hackathonAuth.enabled ? demoJobIdentity(principal, identity.identity) : identity.identity;
   const admitted = await admitPlan({ principal, identity: scopedIdentity, servicePorts, signal });
   if (admitted) return admitted;
-  const conditions = frozenConditions(manualConditions.data, { moistureSource });
-  const lot = lotRevisions?.enabled === true && isDemoPrincipal(principal)
+  const confirmedSources = await confirmClaimedSources({
+    conditions: manualConditions.data, claims: sourceClaims(fields), shift, servicePorts, now, signal,
+  });
+  const conditions = frozenConditions(manualConditions.data, { moistureSource, confirmedSources });
+  const lot = lotRevisions?.enabled === true && (account || isDemoPrincipal(principal))
     ? await registerRevision({ lotId, identity: scopedIdentity, conditions, principal, lotRevisions, signal })
     : undefined;
   if (lot && !lot.ok) return lot;
 
+  // Read before planning, which can outlast the review. Only a pending revision is listed.
+  const due = lot?.registered.revision.status === "PENDING" ? await orderDueDate({
+    ...(hasReviewId ? { reviewId, reviewFingerprint } : {}),
+    ownerSessionId: principal.sessionId, servicePorts, signal,
+  }) : undefined;
+
+  // A retried revision keeps the sources it was registered with, so the lot and the card agree.
+  const recorded = lot?.registered.reused ? lot.registered.revision.conditions : conditions;
   const planned = await submitJob({
     identity: scopedIdentity,
     request: {
@@ -312,19 +388,27 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
       shift,
       levers: levers.data,
       manualConditions: manualConditions.data,
+      conditionProvenance: recorded.filter(({ field }) => PROVENANCE_FIELDS.includes(field)),
       conditionsConfirmed,
     },
     signal,
   });
   const submissionResult = lot
-    ? await finishRevision({ result: planned, lot, identity: scopedIdentity, conditions, lotRevisions, signal })
+    ? await finishRevision({ result: planned, lot, identity: scopedIdentity, conditions: recorded, due, lotRevisions, liveStore, signal })
     : planned;
-  if (submissionResult.ok && submissionResult.jobSheet) {
+  // A replayed request can return a job that was approved or replaced since; only a waiting draft is listed.
+  // Replaying a replaced one also retires an entry an earlier failure left behind.
+  if (submissionResult.revision?.status === "SUPERSEDED" && submissionResult.jobSheet) {
+    await liveStore.retire(submissionResult.jobSheet.jobId);
+  }
+  if (submissionResult.ok && submissionResult.jobSheet?.status === "DRAFT" && submissionResult.revision?.status !== "SUPERSEDED") {
     const sheet = submissionResult.jobSheet;
     await liveStore.publish({
       lot: liveLot(sheet, "planned"),
-      event: { type: "lot.planned", lotId: sheet.jobId, text: `Lot ${sheet.order?.itemCode ?? sheet.jobId} planned · ${sheet.order?.quantity ?? "?"} units`, actor: liveActor(principal) },
+      event: { type: "lot.planned", lotId: sheet.jobId, text: `Lot ${sheet.order?.itemCode ?? sheet.jobId} planned · ${sheet.order?.quantity ?? "?"} boxes`, actor: liveActor(principal) },
     });
+    // The draft can be replaced or approved between its becoming current and its listing.
+    if (lot) await correctListing({ sheet, principal, lotRevisions, liveStore, signal });
   }
   return demoMode && submissionResult.ok ? { ...submissionResult, durable: false, storageScope: "process-memory", source: "mock-demo", isRealModelPrediction: false } : submissionResult;
 

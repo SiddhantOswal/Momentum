@@ -1,7 +1,8 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { ButtonLink, Card, Icon, IdleMark, NotConnected, PageHeader } from "../components/m";
 import { DEFECTS, formatNumber } from "../lib/api";
-import { href } from "../lib/routes";
+import { approvalHref, href, type RouteId } from "../lib/routes";
+import { useNotificationHistory } from "../components/Notifications";
 import { deriveFlow, EDGES, edgeTone, STEPS, ZONES, type FlowSources, type FlowView, type StepState, type ZoneStatus } from "./prepflow/flow";
 import { findReadableJob, pageParam, readJob, readLotHead, readLots, readTrace, type LotHead } from "./prepflow/records";
 import "./prepflow/prepflow.css";
@@ -49,7 +50,7 @@ function useFlowSources(): { loading: boolean; sources: FlowSources } {
         else {
           const found = await findReadableJob(lots.data.lots, signal);
           if (found.ok) Object.assign(sources, { lot: found.lot, job: found.job });
-          else if (found.reason === "other-sessions") sources.failure = "The newest lots belong to other sessions. Plan a lot in New Lot to see its steps.";
+          else if (found.reason === "other-sessions") sources.othersOnly = true;
           else if (found.reason === "failed") sources.failure = JOB_FAILURES[found.status ?? 0] ?? "The stored job could not be read, so no step can be shown.";
         }
       }
@@ -101,9 +102,21 @@ const ZONE_STATUS: Record<ZoneStatus, [StepState, string]> = {
 const NODE_CLASS: Record<StepState, string> = { done: "", now: "cur", held: "cur w", failed: "cur b", idle: "pd", nc: "pd" };
 const TONE_NOTE = { ok: "", wn: ", low confidence", bd: ", no estimate", dim: "" } as const;
 
+const STEP_ROUTES: RouteId[] = [
+  "new-lot/order", "new-lot/order", "new-lot/conditions", "new-lot/settings", "new-lot/settings",
+  "new-lot/settings", "new-lot/approve", "new-lot/approve", "new-lot/approve",
+];
+
+// The approval steps open this lot's card; the earlier steps open the lot in progress.
+const stepHref = (route: RouteId, jobId?: string) => (route === "new-lot/approve" ? approvalHref(jobId) : href(route));
+
+function operatorCard(jobId: string) {
+  return `?job=${encodeURIComponent(jobId)}${href("operator")}`;
+}
+
 function FlowDrawing({ view }: { view: FlowView }) {
   const markerId = useId().replace(/:/g, "");
-  const tones = { g1: "var(--g1)", ac: "#E8664F", wn: "#E3A340", bd: "#F0707A", g2: "var(--g2)" } as const;
+  const tones = { g1: "var(--ok)", ac: "var(--ac)", wn: "var(--wn)", bd: "var(--bd)", g2: "var(--g2)" } as const;
   return (
     <div className="pf-wrap">
       <div className="pf">
@@ -116,10 +129,13 @@ function FlowDrawing({ view }: { view: FlowView }) {
               <ol start={zoneSteps[0].n}>
                 {zoneSteps.map((step) => {
                   const { state, sub } = view.steps[step.n - 1];
+                  const destination = step.n === 9 && view.kind === "approved" && view.jobId
+                    ? operatorCard(view.jobId)
+                    : stepHref(STEP_ROUTES[step.n - 1], view.jobId);
                   return (
                     <li key={step.n} className={`nd s${step.n} ${NODE_CLASS[state]}`.trim()} data-step={step.n} data-state={state}>
                       <div className="nr"><span>{step.n}</span><StateMark state={state} /></div>
-                      <div className="nt">{step.title}</div>
+                      <div className="nt"><a href={destination}>{step.title}</a></div>
                       <div className="ns">{sub}</div>
                       {step.n === 4
                         ? (
@@ -167,13 +183,13 @@ function stripFor(view: FlowView): Strip {
   switch (view.kind) {
     case "held":
       return [["Lot", view.itemCode ?? "Not confirmed", "Order line not chosen"], ["Now at", "Catalog match", "Step 2 of 9, Ingestion zone"],
-        ["Held for", "Supervisor", "Choose the order line"], ["Next", "Choose the line", "Then continue, or leave on hold"]];
+        ["Held for", "Supervisor", "Choose the order line"], ["Next", "Choose the line", "Then confirm the order"]];
     case "partial":
       return [lot, ["Now at", "Risk evidence", "Step 6 of 9, Intelligence zone"],
-        ["Waiting on", "Supervisor", "Decide how to continue"], ["Next", "Retry, continue or hold", "See New Lot, recovery"]];
+        ["Waiting on", "Supervisor", "Retry the explanation"], ["Next", "Retry", "See New Lot, recovery"]];
     case "held-job":
       return [lot, ["Now at", "On hold", "The lot record does not say where"],
-        ["Held for", "Supervisor", "The lot is on hold"], ["Next", "Open the lot in New Lot", "Then continue, or leave on hold"]];
+        ["Held for", "Supervisor", "The lot is on hold"], ["Next", "Plan it again in New Lot", "Or leave it on hold"]];
     case "replaced":
       return [lot, view.notCurrent === "replaced"
         ? ["Now at", "Replaced, read only", `${view.revisionNumber ? `Rev ${view.revisionNumber}` : "This revision"} was replaced. Plan the lot again.`]
@@ -231,7 +247,7 @@ function SidePanels({ view }: { view: FlowView }) {
         {detail("Why it stopped", "The lot is on hold. Its record does not say at which step or why.",
           [["Stored", ["The draft job for this lot"]]],
           <ButtonLink href={href("new-lot/order")} arrow>Open New Lot</ButtonLink>)}
-        {choices("Ways out of a hold", ["Continue the lot from New Lot.", "Leave the lot on hold."],
+        {choices("Ways out of a hold", ["Plan the lot again in New Lot.", "Leave the lot on hold."],
           "Approving saves a job card. Not a machine command.")}
       </>
     );
@@ -255,13 +271,13 @@ function SidePanels({ view }: { view: FlowView }) {
         {detail("Why it stopped", "The estimate and search finished. Approval is blocked.",
           [["Finished", ["Defect estimate", "Setting search", "Similar past lots"]], ["Not finished", ["Explanation"]]],
           <ButtonLink href={href("new-lot/settings")} arrow>Open recovery in New Lot</ButtonLink>)}
-        {choices("Ways out", ["Retry the explanation.", "Continue without it, if plant rules allow.", "Hold the lot."],
-          "Approval stays off until one is done.")}
+        {choices("Way out", ["Retry the explanation."],
+          "Approval stays off until it succeeds.")}
       </>
     );
   }
   if (view.kind === "approved") {
-    const operator = view.jobId ? `?job=${encodeURIComponent(view.jobId)}${href("operator")}` : href("operator");
+    const operator = view.jobId ? operatorCard(view.jobId) : href("operator");
     return (
       <>
         {detail("Selected: Job record",
@@ -279,7 +295,7 @@ function SidePanels({ view }: { view: FlowView }) {
     <>
       {detail("Selected: Review plan", "Recommended settings beside your plan.",
         [["Inputs", ["Entered plan and recommended plan", "Five modeled risks and how far to trust them", "Similar past lots"]], ["Output", ["Your decision: approve, or keep as draft"]]],
-        <ButtonLink href={href("new-lot/approve")} arrow>Open this step in New Lot</ButtonLink>)}
+        <ButtonLink href={approvalHref(view.jobId)} arrow>Open this step in New Lot</ButtonLink>)}
       {choices("What you are deciding", [
         changes === 0 ? "Does the plan make sense for today's floor?" : `Do the ${COUNT_WORDS[changes]} change${changes === 1 ? "" : "s"} make sense for today's floor?`,
         lowConfidence.length ? `Trust the models? ${lowConfidence.join(" and ")} ${lowConfidence.length === 1 ? "is" : "are"} low confidence.` : "Trust the models?",
@@ -298,10 +314,11 @@ const TOASTS = {
 function Toast({ kind }: { kind: keyof typeof TOASTS }) {
   const [open, setOpen] = useState(true);
   const toast = TOASTS[kind];
+  useNotificationHistory(open ? [{ id: `prep-flow-${kind}`, ...toast }] : []);
   return (
     <div className="tsts" aria-live="polite">
       {open && (
-        <div className={`tst ${toast.tone}`} role="alert">
+        <div className={`tst notice-tone ${toast.tone}`} role="alert">
           <Icon name={toast.icon} />
           <div><b>{toast.title}</b><span>{toast.text}</span></div>
           <button type="button" className="x" aria-label="Dismiss" onClick={() => setOpen(false)}><Icon name="close" /></button>

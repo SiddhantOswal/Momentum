@@ -35,6 +35,16 @@ for (const [caseId, message, answerWords] of offTopic) {
   });
 }
 
+test("OT-09 a question about data Momentum does not hold ends in the fixed not-recorded reply", async () => {
+  const arc = arcTurns({ router: [vertexFunctionCallResponse([{ name: "reply_not_recorded", args: { subject: "measured_savings" } }])] });
+  const { status, turn } = await arc.post(text("How much scrap did we save in September 2026?"));
+  assert.equal(status, 200);
+  assert.equal(turn.summary.intent, "reply_not_recorded");
+  assert.match(turn.answerText, /^Momentum records no measured savings\./);
+  assert.doesNotMatch(turn.answerText, /\d/);
+  assert.equal(arc.approvals.length, 0);
+});
+
 test("OT-08 a refusal offers three in-scope suggestions, and picking each costs no Gemini attempt", async () => {
   const arc = arcTurns({ router: () => assert.fail("a suggestion must not reach the router") });
   const { suggestions } = arc.scope.check("Tell me a joke");

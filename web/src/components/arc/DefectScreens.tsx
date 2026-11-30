@@ -24,6 +24,12 @@ const HUMIDITY = [30, 40, 50, 60, 70, 80, 90];
 /** The order an approved photo has in the list, from its server label ("Approved photo 3"). */
 const photoNumber = (photo: ApprovedPhoto, index: number) => photo.label.match(/\d+$/)?.[0] ?? String(index + 1);
 
+function ApprovedImage({ photo }: { photo: ApprovedPhoto }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <span className="sx id" role="alert" style={{ fontSize: 14 }}><IdleMark />This photo could not be shown.</span>;
+  return <img src={photo.imageUrl} alt={photo.label} onError={() => setFailed(true)} />;
+}
+
 function PhotoTab() {
   const { send, busy } = useArcScreen();
   const [photos, setPhotos] = useState<{ list?: ApprovedPhoto[]; words?: string } | null>(null);
@@ -48,7 +54,7 @@ function PhotoTab() {
           <span style={{ fontSize: 15, fontWeight: 600 }}>Approved photo {number} of {photos.list.length}</span>
         </div>
         <div className="pic">
-          <span className="sx id" style={{ fontSize: 14 }}><IdleMark />The photo itself is not served to the browser yet, so it is not shown.</span>
+          <ApprovedImage key={photo.id} photo={photo} />
         </div>
         <div className="thr" role="group" aria-label="Choose an approved photo">
           {photos.list.map((item, index) => (
@@ -137,7 +143,7 @@ function HistoryTab() {
     const asked = { defect: DEFECTS.find(({ key }) => key === defect)?.name ?? defect, humidity };
     setSearch({ pending: true, asked });
     const read = await searchDefectHistory({ defect, ambientRhPct: humidity });
-    setSearch(read.ok ? { pending: false, result: read.data, asked } : { pending: false, words: arcWords(read.code), asked });
+    setSearch(read.ok ? { pending: false, result: read.data, asked } : { pending: false, words: arcWords(read.code, read.retryAfterSeconds), asked });
   };
 
   return (
@@ -152,7 +158,6 @@ function HistoryTab() {
                 <option value="">Choose a defect</option>
                 {DEFECTS.map(({ key, name }) => <option key={key} value={key}>{name}</option>)}
               </select>
-              <small aria-hidden="true">▾</small>
             </div>
           </div>
           <div>
@@ -162,16 +167,15 @@ function HistoryTab() {
                 <option value="">Choose a range</option>
                 {HUMIDITY.map((value) => <option key={value} value={value}>Near {value}%</option>)}
               </select>
-              <small aria-hidden="true">▾</small>
             </div>
           </div>
           <div>
             <label className="lb" htmlFor={`${id}-board`} style={{ display: "block", fontSize: 13, marginBottom: 6 }}>Board</label>
-            <div className="fld empty"><select id={`${id}-board`} disabled><option>Any board</option></select><small aria-hidden="true">▾</small></div>
+            <div className="fld empty"><select id={`${id}-board`} disabled><option>Any board</option></select></div>
           </div>
           <div>
             <label className="lb" htmlFor={`${id}-date`} style={{ display: "block", fontSize: 13, marginBottom: 6 }}>Run date</label>
-            <div className="fld empty"><select id={`${id}-date`} disabled><option>Any date</option></select><small aria-hidden="true">▾</small></div>
+            <div className="fld empty"><select id={`${id}-date`} disabled><option>Any date</option></select></div>
           </div>
         </div>
         <div className="row" style={{ marginTop: 16 }}>

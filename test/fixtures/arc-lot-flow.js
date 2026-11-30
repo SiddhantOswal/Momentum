@@ -92,7 +92,7 @@ export const po1File = () => new File([PO1_BYTES], SAMPLE_DOCUMENTS.PO1, { type:
  * service's clock, so a test can let a review expire. `plansPerDay` turns on the
  * per-session plan limit through the real budget store, as a budget-v2 deployment has it.
  */
-export function lotBackend({ reviewNow = Date.now, extraction = PO1_EXTRACTION, plansPerDay } = {}) {
+export function lotBackend({ reviewNow = Date.now, extraction = PO1_EXTRACTION, plansPerDay, planServices } = {}) {
   const requests = { vertex: [], predict: [], optimize: [], similar: [], explainQuery: [], explainModel: [], submit: [] };
   const transport = createRecordingVertexTransport(() => vertexTextResponse(JSON.stringify(extraction)));
   requests.vertex = transport.requests;
@@ -139,7 +139,7 @@ export function lotBackend({ reviewNow = Date.now, extraction = PO1_EXTRACTION, 
   };
   const drafts = new Map();
   const handler = createJobSubmissionHandler({
-    prepareJob: createJobCoordinator({ services, traceRegistry: createTraceRegistry(), plantId: "PLANT-01" }),
+    prepareJob: createJobCoordinator({ services: { ...services, ...planServices }, traceRegistry: createTraceRegistry(), plantId: "PLANT-01" }),
     createDraftJobSheet: async ({ jobSheet, jobId, plantId }) => {
       const record = structuredClone({ ...jobSheet, jobId, plantId });
       drafts.set(jobId, record);

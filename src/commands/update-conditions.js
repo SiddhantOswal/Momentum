@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { isWithinRange } from "../condition-guard.js";
+import { CONDITION_UNITS } from "../condition-provenance.js";
 import { RunConditionsSchema } from "../schemas.js";
-import { checkLotAccess, lotFailure, lotStoreFailure } from "./lot-access.js";
+import { checkLotAccess, foreignLot, lotFailure, lotStoreFailure } from "./lot-access.js";
 import { validateWith } from "./validation.js";
 
 const FIELDS = ["runDate", "shift", "ambientRhPct", "ambientTempC", "paperMoisturePct"];
-const UNITS = { runDate: "date", shift: "shift", ambientRhPct: "% RH", ambientTempC: "°C", paperMoisturePct: "%" };
 // Labels are set here, from the source the server accepts; the client never supplies one.
 const SOURCES = {
   typed: { provenance: "operator_entry", label: "Entered by operator", confirmed: false },
@@ -48,7 +48,7 @@ const ConditionsRequestSchema = z.object({
 function provenanced({ field, value, source }) {
   const { provenance, label, confirmed } = SOURCES[source];
   return {
-    field, value, unit: UNITS[field], provenance, sourceDetail: source, label, confirmed,
+    field, value, unit: CONDITION_UNITS[field], provenance, sourceDetail: source, label, confirmed,
     ...(provenance === "operator_entry" ? { enteredByRole: BY_ROLE } : {}),
   };
 }
@@ -58,7 +58,7 @@ function provenanced({ field, value, source }) {
  * made with different values, the store supersedes it in the same commit, so
  * the old draft can no longer be approved (ADR-0003).
  */
-export async function updateLotConditions({ lotId, body } = {}, { principal, signal, lotRevisions }) {
+export async function updateLotConditions({ lotId, body } = {}, { principal, signal, lotRevisions, liveStore }) {
   const access = checkLotAccess(lotId, { principal, lotRevisions });
   if (!access.ok) return access;
   const request = validateWith(ConditionsRequestSchema, body, "Conditions failed validation.");
@@ -78,8 +78,9 @@ export async function updateLotConditions({ lotId, body } = {}, { principal, sig
   if (!saved.ok) {
     return saved.code === "APPROVAL_IN_PROGRESS"
       ? lotFailure(409, "APPROVAL_IN_PROGRESS", "This draft is being approved. Wait for the result before changing conditions.")
-      : lotFailure(403, "DEMO_SCOPE_REQUIRED", "This lot does not belong to this session.");
+      : foreignLot(principal);
   }
+  if (saved.superseded) await liveStore?.retire(saved.superseded.jobId);
   return {
     ok: true,
     lot: {

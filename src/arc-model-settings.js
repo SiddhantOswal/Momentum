@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { z } from "zod";
 import arcModels from "../config/arc-models.json" with { type: "json" };
 
-export const ARC_MODEL_ROLES = Object.freeze(["extraction", "explanation", "photo", "router", "writer", "agent"]);
+export const ARC_MODEL_ROLES = Object.freeze(["extraction", "explanation", "photo", "router", "writer", "summary", "agent"]);
 export const HARM_CATEGORIES = Object.freeze([
   "HARM_CATEGORY_HATE_SPEECH",
   "HARM_CATEGORY_DANGEROUS_CONTENT",
@@ -31,6 +31,8 @@ const RoleSchema = z.object({
   location: z.string().regex(/^[a-z0-9-]+$/),
   temperature: z.number().min(0).max(2).nullable(),
   maxOutputTokens: z.number().int().min(1).max(8192),
+  // The longest one request may take, so no call waits without limit. The ceiling is Arc's turn limit.
+  timeoutMs: z.number().int().min(1000).max(120000),
   thinkingLevel: z.enum(["MINIMAL", "LOW", "MEDIUM", "HIGH"]),
   includeThoughts: z.literal(false),
   functionCallingMode: z.enum(["AUTO", "ANY", "NONE"]).nullable(),

@@ -82,6 +82,10 @@ export function createCloudStorageClient({
         throw new CloudStorageError("CLOUD_STORAGE_UNAVAILABLE", "Cloud Storage could not be reached.");
       }
 
+      // Uploads never overwrite, so 412 means an object already holds this name.
+      if (response.status === 412) {
+        throw new CloudStorageError("CLOUD_STORAGE_OBJECT_EXISTS", "A Cloud Storage object with this name already exists.");
+      }
       let payload;
       try {
         payload = await response.json();

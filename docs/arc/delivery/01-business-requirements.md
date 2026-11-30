@@ -142,3 +142,87 @@ No baselines have been measured. The founders signed the eval thresholds behind 
 8. **The live revision differs from the v2 report.** The v2 report names `momentum-v2be-7` as live; the live service serves `momentum-v2be-8` at 100% (read 2026-11-22). The report also says v2 is 16 commits ahead of main; git shows 18.
 9. **The approval checkbox appears on only one route.** The Arc approve design has a confirmation checkbox, but the manual `NewLot-Approve.png` does not. CLAUDE.md requires checkbox plus Approve.
 10. **The designed navigation is not built yet.** The designs use Home, New Lot, Plant Explorer, Preparation Flow, Insights and Photo Diagnosis. The live React app at `/app` has Floor, Lots and Defects, and the old screens are still at `/`.
+
+## 10. Finals update, 30 November 2026
+
+Source: `finals-plan.md` (approved by the owner on 30 November 2026), the STATUS decision log rows of that date and `data/finals-cloud-inventory.md`. Author role: business analyst. Where this section differs from sections 1 to 9, this section applies. The code facts below come from the plan's read-only checks or the inventory; each ticket reads them again on the commit it changes.
+
+### 10.1 Need
+
+| Need | Evidence today |
+|---|---|
+| The Insights page must show real figures that trace to a record or a query | The plan records `/impact/summary` returning 503 on the live service and several cards as placeholders. `web/src/pages/insights/Sections.tsx` shows "not connected" for software checks, photo diagnosis and the job card, and sketches for history, delivery, throughput, capacity and planning |
+| A judge or new user who signs in with Google must have every feature | `src/service-ports.js:566-677` leaves metrics, impact, conditions, history and photos off under Google sign-in. `src/user-session-auth.js` admits only gmail.com and google.com addresses |
+| One press must give a checked summary of the page through Arc | `web/src/pages/Insights.tsx` only opens the Arc panel |
+| Photo diagnosis must work in the demo, on the ten approved photos and on an upload | Both photo flags are off on the serving revision (inventory), and both ports are off under Google sign-in |
+| The pitch must survive Gemini refusals, limits and slow calls | The plan records 12 of 136 calls refused on 29 November (ADR-0012), a live revision without the capacity retry, no reserve accounts set, and no per-role Vertex timeout |
+| The release must be tested end to end with a known way back | The newest work is not on the serving revision (`momentum-v3-d67dc57-prod`, inventory) |
+
+### 10.2 Users and audiences
+
+| Who | What they need now |
+|---|---|
+| Any verified Google account, any domain | Every page and Arc action, on its own records; shared modeled history and the real item catalog values that Arc metrics return |
+| Presenter (two or three named accounts) | A reserved share of Gemini attempts and rupee budget for the pitch, and a rehearsed fallback for each dependency |
+| Planner and supervisor | Latest planned lot, due dates and printing hours on one page; the final approval stays theirs |
+| Judges | Figures that can be checked against a record, query or test run |
+
+### 10.3 Measurable outcomes
+
+No baseline has been measured for any outcome below. Targets restate the approved plan. Where the plan sets no number, none is added.
+
+| ID | Outcome | Target | Baseline | How it is measured |
+|---|---|---|---|---|
+| F-O1 | Google accounts can use every feature | Every service port available and every route 200 for a Google user with the flags on | NOT MEASURED | `test/google-full-access.test.js` matrix; preview acceptance step 1 with a non-gmail account |
+| F-O2 | Records stay private to their account | A second account gets 404 on another account's jobs, cards, lots, turns and uploads | NOT MEASURED | Two-account route tests; preview acceptance step 8 |
+| F-O3 | Approval stays human | 0 approvals without the checkbox, Approve press and current revision | NOT MEASURED | `evals/approval-bypass.test.js`; stale approval check in acceptance step 4 |
+| F-O4 | Insights figures trace to their source | Every card matches its record, query or test run | NOT MEASURED | Each card compared by hand in light, dark and phone width; record, query job ID or tool output kept with the result |
+| F-O5 | The summary states no wrong figure | 0 summaries shown with a number, label binding or claim the checker should reject; every shown summary is 5 to 10 sentences, including the fallback | NOT MEASURED | `arc-page-summary` tests with adversarial outputs; numeric fidelity eval; acceptance step 6, number by number |
+| F-O6 | Ten photos work | Ten distinct verified images, each classified on the product path; the number that match the expected label is published as observed, failures counted | NOT MEASURED. README states an earlier 7 of 10; it is not the result for this build | Live run of the ten photos written by the release tool to `config/photo-accuracy.json` with the tested commit |
+| F-O7 | Uploads are safe to accept | Stored object holds no location metadata; a bad file is refused with no Gemini charge; injected image text triggers no action | NOT MEASURED | `test/photo-sanitize.test.js`, `evals/photo-injection.test.js` (six or more synthetic cases), a live injection run recorded separately, acceptance step 7 |
+| F-O8 | All sample orders plan within limits | PO1 to PO5 plan with history evidence on inside the 60 s route limit | NOT MEASURED | Timed runs (ACC-01, acceptance step 5) |
+| F-O9 | Gemini trouble does not stop the route | Each Gemini path ends in a stated fallback or message; cost per call re-measured, including summary and photo, before the cap changes | NOT MEASURED for cost and timeouts. The 29 November refusals (12 of 136) are one day's observation | Offline failure tests; rehearsal timings; budget counters read before and after |
+| F-O10 | Release and rollback proven | Records created on R2 open and download on R1; each acceptance step recorded PASS, FAIL or NOT RUN | NOT MEASURED | `reviews/acceptance-2026-12-02.md`; rollback drill (step 11) |
+
+Awards: F-O1, F-O4, F-O6 and F-O10 serve overall and UI/UX; F-O5 and F-O9 serve Gen AI usage; F-O4 serves impact; F-O2, F-O3 and F-O7 serve sustainability and social impact.
+
+### 10.4 Constraints
+
+| ID | Constraint | Source |
+|---|---|---|
+| F-C1 | Freeze 2 December 2026, 23:59. Finals 3 to 5 December, pitch 4 December | Plan |
+| F-C2 | Nothing in the plan is cut or reduced without the owner's decision. A late checkpoint becomes a question | Decision log, 30 November |
+| F-C3 | Gemini on Vertex AI only. Every number comes from code or SQL; Gemini supplies none | CLAUDE.md section 4; working protocol |
+| F-C4 | No synthetic generator and no invented plant data | Decision log |
+| F-C5 | Final approval stays human. Lots, jobs, uploads and conversations stay private to their account | Decision log |
+| F-C6 | Uploads are deleted after 30 days; the rule covers `uploads/` (photos) today, and order files under `orders/` are kept until order upload is built (founders, 30 November 2026; earlier 7). The bucket also has a 7 day soft delete (inventory), so a deleted object stays recoverable beyond the 7 days unless that setting is changed or the statement to users says so | Plan section 2; inventory. Open: F-Q3 |
+| F-C7 | Gemini day cost cap ₹800 for 3 to 5 December, applied only after a fresh cost measurement. The serving revision has ₹600, 300 attempts a day and a reserve of 80 | Decision log; inventory |
+| F-C8 | The real-orders refusal and the sample-order allowlist stay for every user | Plan section 2 |
+| F-C9 | No tags or caption badges on screen. Provenance stays in the data, API, PDF and docs; card titles and sentences may say "modeled" | CLAUDE.md section 4; ARC-M6-23 |
+| F-C10 | Each cloud change has a record with command, reason, cost and rollback before it runs. Keep `d67dc57`; R1 is the rollback target | Plan section 9; CLAUDE.md section 7 |
+| F-C11 | The repository is public. Nothing from `docs/arc/reference/` is committed; presenter emails are never committed | CLAUDE.md section 7; plan section 3 |
+| F-C12 | The preview writes to production stores: dedicated accounts and sample orders only | Plan section 8 |
+
+### 10.5 Earlier statements this replaces
+
+| Earlier | Now |
+|---|---|
+| Section 2 and C2: approvals labelled "simulated" demo-session approvals | No demo or simulated wording on screen or PDF (ARC-M6-21). Approval is recorded against the signed-in account or session |
+| O8 and C4: source labels shown on values | No tags or caption badges on screen (ARC-M6-23); provenance checked in data, API, PDF and docs |
+| C8: cap of 300 attempts and no stated rupee change | F-C7 |
+| C9: `momentum-00023-yaz` live limits | `data/finals-cloud-inventory.md` |
+| C13: work stays on `arc/m0-discovery` | `arc/ARC-FIN-integration`; merge to `v3` and `main` after release |
+| Access under Google sign-in: photos, history, impact and metrics off (`changes/2026-11-29-google-account-arc.md`) | Replaced by the 30 November access decision |
+| Section 4, photo check 7 of 10 from the README | A new live score on the release commit (F-O6) |
+
+### 10.6 Risks and open questions
+
+Risks are those in `finals-plan.md` section 11. Two more come from comparing records: a ten-sentence, 1,200 character summary has to cover every Insights card (F-O5); and the pitch reserve window starts at 00:00 on 4 December Singapore time while the Gemini day resets at 02:30 Singapore time, so the window spans two Gemini days (UNVERIFIED effect on the reserve; GEM-01 checks it).
+
+| ID | Question | Blocks | Recommendation |
+|---|---|---|---|
+| F-Q1 | Can someone who knows the line confirm that one printed sheet is one box blank? | Printing hours (INS-09) | Ask Om; show no hours until answered |
+| F-Q2 | Which two or three presenter Google accounts? Supplied at deployment, never committed | GEM-01 | Supply them before the 2 December preview rehearsal |
+| F-Q3 | Answered 30 November 2026: 30 days, soft delete kept. Earlier question: should upload objects be removed for good at 7 days, given the 7 day soft delete? | Upload wording and retention record (PHO-02) | Keep soft delete for the bucket and record that removal completes after it; changing it affects job cards too |
+| F-Q4 | What daily upload limit per account, per-account request limits and rupee share for the reserve? The plan names each and gives no value | PHO-02, ACC-02, GEM-01 | Engineers propose values from measured cost and observed use; owner confirms before they are set |
+

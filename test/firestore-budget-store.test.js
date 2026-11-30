@@ -7,6 +7,7 @@ import { hasPitchReserveClaim } from "../src/pitch-claim.js";
 import { BudgetCounterDocSchema, BudgetReservationDocSchema } from "../src/state-schemas.js";
 import { parseDocument } from "../src/google-cloud/firestore-rest.js";
 import { fakeFirestore } from "./fixtures/fake-firestore-transactions.js";
+import { createUserSessionAuth } from "../src/user-session-auth.js";
 const AUDIENCE = "https://momentum.example";
 
 const IP_A = "0123456789abcdef";
@@ -159,6 +160,63 @@ test("the pitch claim session uses the reserve session limit, not the normal one
   assert.equal((await reserve(pitchLaptop)).code, "BUDGET_SESSION_EXHAUSTED");
 });
 
+const SHARED = {
+  ...LIMITS, dayCostCapInr: 10, minuteLimit: 2, sessionMinuteLimit: 3,
+  reserve: { units: 80, windowStart: "2026-12-04T00:00:00+08:00", windowEnd: "2026-12-04T23:59:59+08:00",
+    grant: "pitch_reserve", sessionDayLimit: 120, costShareInr: 4 },
+};
+
+test("a presenter inside the window neither waits on nor fills the shared minute, and keeps a session minute bound", async () => {
+  const presenter = session();
+  const { reserve, fake, clock } = setup({ limits: SHARED, at: PITCH_NOON, hasPitchClaim: (principal) => principal === presenter });
+  for (let i = 0; i < 2; i += 1) assert.equal((await reserve(session())).ok, true);
+  assert.equal((await reserve(session())).code, "BUDGET_RATE_LIMITED");
+  for (let i = 0; i < 3; i += 1) {
+    const admitted = await reserve(presenter);
+    assert.equal(admitted.ok, true);
+    assert.equal(admitted.remaining.minute, null);
+  }
+  assert.equal((await reserve(presenter)).code, "BUDGET_SESSION_RATE_LIMITED");
+  assert.equal(counter(fake, "live_minute_all_202612040930").units, 2);
+  clock.now += 60_000;
+  for (let i = 0; i < 3; i += 1) assert.equal((await reserve(presenter)).ok, true);
+  // The room still has its whole minute after the presenter's calls.
+  assert.equal((await reserve(session())).ok, true);
+});
+
+test("outside the window a presenter is held to the shared minute", async () => {
+  const presenter = session();
+  const { reserve } = setup({ limits: SHARED, hasPitchClaim: (principal) => principal === presenter });
+  for (let i = 0; i < 2; i += 1) assert.equal((await reserve(session())).ok, true);
+  assert.equal((await reserve(presenter)).code, "BUDGET_RATE_LIMITED");
+});
+
+test("public spend stops short of the reserved rupee share, which only a presenter in the window can spend", async () => {
+  const presenter = session();
+  const { reserve, store } = setup({ limits: SHARED, at: PITCH_NOON, hasPitchClaim: (principal) => principal === presenter });
+  const first = await reserve(session());
+  assert.equal(first.remaining.costInr, 6);
+  await store.recordUsage({ dayWindow: first.dayWindow, costMicroInr: 6_000_000 });
+  const refused = await reserve(session());
+  assert.equal(refused.code, "BUDGET_RESERVED_FOR_PITCH");
+  assert.equal(refused.remaining.costInr, 0);
+  assert.equal((await store.peek({ principal: session() })).costInr, 0);
+  assert.equal((await store.peek({ principal: presenter })).costInr, 4);
+  assert.equal((await reserve(presenter)).remaining.costInr, 4);
+  await store.recordUsage({ dayWindow: first.dayWindow, costMicroInr: 4_000_000 });
+  assert.equal((await reserve(presenter)).code, "BUDGET_COST_EXHAUSTED");
+  assert.equal((await reserve(session())).code, "BUDGET_COST_EXHAUSTED");
+});
+
+test("the rupee share is held before the window too, from the presenter as well", async () => {
+  const presenter = session();
+  const { reserve, store } = setup({ limits: SHARED, hasPitchClaim: (principal) => principal === presenter });
+  const first = await reserve(session());
+  await store.recordUsage({ dayWindow: first.dayWindow, costMicroInr: 6_000_000 });
+  assert.equal((await reserve(session())).code, "BUDGET_COST_EXHAUSTED");
+  assert.equal((await reserve(presenter)).code, "BUDGET_COST_EXHAUSTED");
+});
+
 test("until ARC-M1-17 issues pitch claims, no session can spend the reserve", async () => {
   assert.equal(hasPitchReserveClaim(session()), false);
   assert.equal(hasPitchReserveClaim({ sessionId: "a".repeat(32), grants: ["pitch_reserve"] }), false);
@@ -303,4 +361,53 @@ test("admitPlan defaults to 10 plans and fails closed when Firestore cannot be r
   assert.equal((await store.admitPlan({ principal, planKey: "plan-10" })).code, "PLAN_DAILY_LIMIT_REACHED");
   const down = setup({ fake: fakeFirestore({ failReads: true }) });
   assert.deepEqual(await down.store.admitPlan({ principal, planKey: "plan-0" }), { ok: false, code: "BUDGET_UNAVAILABLE" });
+});
+
+test("verified Google accounts have separate model and plan limits", async () => {
+  const projectId = "prepagent-hack";
+  const firebase = createUserSessionAuth({
+    projectId,
+    auth: {
+      verifyIdToken: async () => assert.fail("No token exchange expected."),
+      createSessionCookie: async () => assert.fail("No session creation expected."),
+      verifySessionCookie: async (uid) => ({
+        uid, exp: Math.floor(Date.now() / 1000) + 3600, aud: projectId, email: `${uid}@gmail.com`, email_verified: true,
+        firebase: { sign_in_provider: "google.com" },
+      }),
+    },
+  });
+  const { principal: first } = await firebase.authenticate("first");
+  const { principal: reopened } = await firebase.authenticate("first");
+  const { principal: second } = await firebase.authenticate("second");
+  const { store, reserve } = setup({ limits: {
+    ...LIMITS, sessionDayLimit: 1, lotPlans: { perSessionPerDay: 1 },
+  } });
+
+  assert.equal((await reserve(first)).remaining.session, 0);
+  assert.equal((await reserve(reopened)).code, "BUDGET_SESSION_EXHAUSTED");
+  assert.equal((await reserve(second)).ok, true);
+  assert.equal((await store.admitPlan({ principal: first, planKey: "plan-one" })).ok, true);
+  assert.equal((await store.admitPlan({ principal: reopened, planKey: "plan-two" })).code, "PLAN_DAILY_LIMIT_REACHED");
+  assert.equal((await store.admitPlan({ principal: second, planKey: "plan-two" })).ok, true);
+});
+
+test("admitPhotoUpload counts each photo once per account and IST day, and refuses past the limit", async () => {
+  const { store, fake, clock } = setup({ limits: { ...LIMITS, photoUploads: { perSessionPerDay: 2 } } });
+  const principal = session();
+  const upload = (photo, who = principal) => store.admitPhotoUpload({ principal: who, photoHash: photo.repeat(64) });
+  assert.deepEqual(await upload("a"), { ok: true, replayed: false, remaining: 1, dayWindow: "20261203" });
+  assert.deepEqual(await upload("b"), { ok: true, replayed: false, remaining: 0, dayWindow: "20261203" });
+  assert.deepEqual(await upload("c"), { ok: false, code: "PHOTO_DAILY_LIMIT_REACHED", retryAfterSeconds: 14.5 * 3600 });
+  assert.equal((await upload("a")).replayed, true, "the same photo again is not counted");
+  assert.equal((await upload("c", session())).ok, true, "another account has its own limit");
+  assert.equal(counter(fake, `live_photo_session_day_${principal.sessionId}_20261203`).units, 2);
+  clock.now += 15 * 3600 * 1000;
+  assert.deepEqual(await upload("a"), { ok: true, replayed: false, remaining: 1, dayWindow: "20261204" }, "the next day counts it again");
+  await assert.rejects(store.admitPhotoUpload({ principal: {}, photoHash: "a".repeat(64) }), TypeError);
+});
+
+test("photo admission is absent without a limit and fails closed when Firestore cannot be read", async () => {
+  assert.equal(setup().store.admitPhotoUpload, undefined);
+  const down = setup({ limits: { ...LIMITS, photoUploads: { perSessionPerDay: 2 } }, fake: fakeFirestore({ failReads: true }) });
+  assert.deepEqual(await down.store.admitPhotoUpload({ principal: session(), photoHash: "a".repeat(64) }), { ok: false, code: "BUDGET_UNAVAILABLE" });
 });

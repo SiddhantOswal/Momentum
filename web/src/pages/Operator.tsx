@@ -32,12 +32,13 @@ const SEARCH_FAILURES = {
 } as const;
 
 // `currentJobId` is the lot head's current job, when the head could be read; it alone proves "latest".
-type Load = { state: "loading" } | { state: "missing"; text: string } | { state: "ready"; job: JobRead; currentJobId?: string | null };
+type Load = { state: "loading" } | { state: "missing"; text: string } | { state: "ready"; job: JobRead; currentJobId?: string | null; currentApproved?: boolean };
 
 async function withHead(job: JobRead, signal: AbortSignal): Promise<Load> {
   if (!job.revision?.lotId) return { state: "ready", job };
   const head = await readLotHead(job.revision.lotId, signal);
-  return { state: "ready", job, currentJobId: head.ok ? head.data.lot.currentJobId : undefined };
+  if (!head.ok) return { state: "ready", job };
+  return { state: "ready", job, currentJobId: head.data.lot.currentJobId, currentApproved: head.data.lot.stage === "approved" };
 }
 
 /** The job named by `?job=`, or else the newest approved lot on the floor view. */
@@ -81,14 +82,16 @@ function NotConnectedNote({ id, text }: { id: string; text: string }) {
 
 const NOTES: [string, string][] = [
   ["One task at a time", "Next check first, then every value with its unit."],
-  ["Same revision as the supervisor", "A replaced card cannot be acknowledged."],
+  ["Same revision as the supervisor", "A replaced card is marked as replaced."],
   ["Received, used, measured are different records", "Missing reads Not recorded, never zero."],
   ["An instruction for people", "Momentum does not send commands to a machine."],
 ];
 const RECORDS = ["Card received", "Settings used", "Quality measured"];
 const MISMATCH_KINDS = ["A setting value", "The lot or board", "A unit", "Machine cannot reach value"];
 
-function CardView({ job, currentJobId, onReport }: { job: JobRead; currentJobId?: string | null; onReport: () => void }) {
+function CardView({ job, currentJobId, currentApproved, onReport }: {
+  job: JobRead; currentJobId?: string | null; currentApproved?: boolean; onReport: () => void;
+}) {
   const noteId = useId();
   const { jobSheet: sheet, revision } = job;
   const approved = sheet.status !== "DRAFT";
@@ -96,6 +99,7 @@ function CardView({ job, currentJobId, onReport }: { job: JobRead; currentJobId?
   const latest = revision?.status === "APPROVED" && headKnown && currentJobId === sheet.jobId;
   const overtaken = approved && headKnown && currentJobId !== sheet.jobId;
   const replaced = revision?.status === "SUPERSEDED" || revision?.status === "FAILED";
+  const waiting = currentApproved === false && currentJobId !== sheet.jobId;
   const changed = new Map(sheet.changes.map((change) => [change.lever, change]));
   const order = [...LEVERS.filter(({ key }) => changed.has(key)), ...LEVERS.filter(({ key }) => !changed.has(key))];
   const first = LEVERS.find(({ key }) => changed.has(key));
@@ -124,7 +128,18 @@ function CardView({ job, currentJobId, onReport }: { job: JobRead; currentJobId?
       )}
       {!approved
         ? <p className="lb" style={{ marginTop: 16 }}>This card has not been approved. Do not run it.</p>
-        : (
+        : replaced || overtaken ? (
+          <>
+            <p className="lb" style={{ marginTop: 16, fontSize: 15 }}>
+              {waiting
+                ? "A newer revision is waiting for approval. Check with your supervisor before running this card."
+                : "A newer revision exists. Do not run this card."}
+            </p>
+            {currentJobId && currentJobId !== sheet.jobId && (
+              <a className="lk" href={`?job=${encodeURIComponent(currentJobId)}#/operator`}>Open the newest card</a>
+            )}
+          </>
+        ) : (
           <>
             <div className="op-next"><div className="th">Next check</div><p>{nextCheck}</p></div>
             <ul className="op-rows" aria-label="Settings">
@@ -238,7 +253,7 @@ export function Operator({ theme, toggleTheme }: { theme: Theme; toggleTheme: ()
             <p className="lb" style={{ margin: "12px 0 0", fontSize: 15, lineHeight: 1.5 }}>{load.text}</p>
           </>
         )}
-        {job && <CardView job={job} currentJobId={load.state === "ready" ? load.currentJobId : undefined} onReport={() => { reportRef.current = true; setSheetOpen(true); if (sheetOpen) headingRef.current?.focus(); }} />}
+        {job && <CardView job={job} {...(load.state === "ready" ? { currentJobId: load.currentJobId, currentApproved: load.currentApproved } : {})} onReport={() => { reportRef.current = true; setSheetOpen(true); if (sheetOpen) headingRef.current?.focus(); }} />}
       </section>
       {canReport && sheetOpen && <MismatchSheet title={title} onClose={() => setSheetOpen(false)} headingRef={headingRef} />}
     </main>

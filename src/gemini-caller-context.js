@@ -9,8 +9,13 @@ import { AsyncLocalStorage } from "node:async_hooks";
  */
 const callers = new AsyncLocalStorage();
 
-export function runAsGeminiCaller({ principal, ipKey, nextReservationKey, onReservation }, work) {
-  return callers.run(Object.freeze({ principal, ipKey: ipKey ?? null, nextReservationKey, onReservation }), work);
+export function runAsGeminiCaller({ principal, getPrincipal, ipKey, nextReservationKey, onReservation }, work) {
+  return callers.run(Object.freeze({
+    get principal() { return getPrincipal ? getPrincipal() : principal; },
+    ipKey: ipKey ?? null,
+    nextReservationKey,
+    onReservation,
+  }), work);
 }
 
 export function currentGeminiCaller() {
@@ -21,5 +26,5 @@ export function createGeminiCallerMiddleware({ getPrincipal, getIpKey }) {
   if (typeof getPrincipal !== "function" || typeof getIpKey !== "function") {
     throw new TypeError("Principal and address key readers are required.");
   }
-  return (c, next) => runAsGeminiCaller({ principal: getPrincipal(c), ipKey: getIpKey(c) }, next);
+  return (c, next) => runAsGeminiCaller({ getPrincipal: () => getPrincipal(c), ipKey: getIpKey(c) }, next);
 }

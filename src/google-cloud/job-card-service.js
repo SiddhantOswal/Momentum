@@ -135,8 +135,10 @@ export function createJobCardService({ repository, storage, renderPdf, bucket, r
         }
 
         const printable = asPrintableJobSheet(stored, "APPROVED");
+        // One instant for the card, the stored job and the audit record, from the store that records it.
+        const approvedAt = repository.decisionInstant?.() ?? new Date().toISOString();
         // Same provenance the repository writes to the approval audit, so the card and the record agree.
-        const bytes = await renderPdf(printable, { locale: "en", approval: approvalActorProvenance(supervisorPrincipal) });
+        const bytes = await renderPdf(printable, { locale: "en", approvedAt, approval: approvalActorProvenance(supervisorPrincipal) });
         const objectName = `jobcards/${encodeURIComponent(stored.jobId)}-${randomUUID()}.pdf`;
         uploaded = await storage.upload({
           name: objectName,
@@ -158,7 +160,7 @@ export function createJobCardService({ repository, storage, renderPdf, bucket, r
           return unavailable("Storage returned an invalid uploaded-card reference.");
         }
         approvalAttempted = true;
-        const approval = await repository.approve({ jobId: stored.jobId, cardUri: uploaded.gcsUri, signal,
+        const approval = await repository.approve({ jobId: stored.jobId, cardUri: uploaded.gcsUri, approvedAt, signal,
           ...(requireApprovalAudit ? { supervisorPrincipal, correlationId } : {}) });
         const approved = approval?.ok === true
           ? approvedJobSheet(approval.data, stored.jobId, uploaded.gcsUri, requireApprovalAudit)
@@ -169,6 +171,10 @@ export function createJobCardService({ repository, storage, renderPdf, bucket, r
         return { ok: true, agent: "approveJob", jobSheet: approved, cardUri: approved.cardUri };
       } catch (error) {
         if (error?.name === "AbortError") throw error;
+        // The update may still succeed, and the job would then point at this card.
+        if (error?.code === "BIGQUERY_APPROVAL_PENDING") {
+          return { ...unavailable("Approval is not confirmed yet; the card was retained. Check the job again shortly."), approvalPending: true };
+        }
         if (uploaded?.name && uploaded?.generation) {
           if (approvalAttempted) {
             return reconcileApproval({ repository, storage, uploaded, jobId, signal, requireApprovalAudit });

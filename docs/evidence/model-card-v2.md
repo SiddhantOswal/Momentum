@@ -23,7 +23,7 @@ All models are BigQuery ML boosted trees, trained on lots modelled on our plant.
 - **Test set:** every lot run from 1 Jul to 30 Sep 2026 (640 lots). All ran at 75–98 % humidity, so this is a monsoon test.
 - **Candidates:** trained only on lots before 1 Jul 2026. They have never seen any test lot.
 - **Current models:** trained on lots before 1 Sep 2026 with a random 80/20 split, so about 80 % of the July and August test lots were in their training data. Their Jul–Sep score is flattering.
-- **September 2026 (219 lots) is the fair comparison.** Neither model saw it. The current models even have two more months of recent data than the candidates.
+- **September 2026 (219 lots) is the fair comparison.** Neither model saw it. The current models even have two more months of recent data than the candidates. Added 29 November 2026: this month informed the choice of these models, so it is not an independent test.
 - **RH-band average:** a simple reference that predicts the average scrap seen in training at the lot's humidity band. A useful model has to beat it.
 
 ## Holdout accuracy, before and after

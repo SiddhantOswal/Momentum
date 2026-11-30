@@ -5,6 +5,7 @@ import { JobIdSchema } from "../schemas.js";
 import { authorizeApproval } from "./authorize.js";
 import { liveActor, liveLot } from "./live-events.js";
 import { Sha256HexSchema } from "../state-schemas.js";
+import { accountOwnsJob, isSessionPrincipal } from "../user-session-auth.js";
 import { lotFailure } from "./lot-access.js";
 import { validateDisplayPrefs, validateWith } from "./validation.js";
 
@@ -26,7 +27,7 @@ const GUARD_MESSAGES = {
  * It fails closed: no store, or a Firestore fault, approves nothing.
  */
 async function guardApproval({ jobId, body }, { lotRevisions, signal }) {
-  const store = lotRevisions.store;
+  const store = lotRevisions?.store;
   if (typeof store?.beginApproval !== "function") {
     return lotFailure(503, "SERVICE_UNAVAILABLE", "Approval is unavailable until lot records are reachable.");
   }
@@ -58,7 +59,10 @@ async function guardApproval({ jobId, body }, { lotRevisions, signal }) {
  * Arc tool may reach it, because approval stays a human step.
  */
 export async function approveJob(input = {}, deps) {
-  if (deps.lotRevisions?.enforceGuard !== true) return approveStoredDraft(input, deps);
+  if (isSessionPrincipal(deps.principal) && !accountOwnsJob(deps.principal, input.jobId)) {
+    return lotFailure(404, "NOT_FOUND", "The job sheet was not found.");
+  }
+  if (deps.lotRevisions?.enforceGuard !== true && !isSessionPrincipal(deps.principal)) return approveStoredDraft(input, deps);
   const approver = authorizeApproval(deps.principal, deps);
   if (!approver.ok) return approver;
   const guard = await guardApproval(input, deps);
@@ -70,14 +74,19 @@ export async function approveJob(input = {}, deps) {
     if (guard.began) await settleRevision(input.jobId, false, deps);
     throw error;
   }
-  if (guard.began) await settleRevision(input.jobId, result?.ok === true, deps);
+  // An update that is still running may yet record the approval. The revision stays APPROVING until
+  // the lease expires, so its conditions cannot be replaced in the meantime.
+  if (guard.began && result?.approvalPending !== true) await settleRevision(input.jobId, result?.ok === true, deps);
   return result;
 }
 
-// The approval already ran. If this write is lost, the lease expires and the next approve takes it over.
-async function settleRevision(jobId, approved, { lotRevisions, signal, log }) {
+// The approval already ran. If this write is lost, the lease expires and the next approve takes it
+// over, unless the lot has been planned again; then the revision stays APPROVING.
+async function settleRevision(jobId, approved, { lotRevisions, liveStore, signal, log }) {
   try {
-    await lotRevisions.store.finishApproval({ jobId, approved, signal });
+    const settled = await lotRevisions.store.finishApproval({ jobId, approved, signal });
+    if (settled.unlisted === false) log(JSON.stringify({ event: "momentum_plan_index_not_updated", jobId }));
+    if (settled.replaced) await liveStore.retire(jobId);
   } catch (error) {
     if (error?.name === "AbortError") throw error;
     log(JSON.stringify({ event: "ustaad_revision_state_not_recorded", jobId, approved }));

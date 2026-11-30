@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Card, Icon, IdleMark, PageHeader } from "../components/m";
 import { getJson } from "../lib/api";
-import specimen from "./photo/example-specimen.jpg";
 import "./photo/photo.css";
 import {
   classifyPhoto, defectName, diagnoseUpload, UPLOAD_ACCEPT, UPLOAD_REFUSED, uploadAllowed,
-  type ApprovedPhotos, type Classification, type Label, type UploadDiagnosis,
+  type ApprovedPhotos, prepareUpload, UPLOAD_UNREADABLE, type Classification, type Label, type UploadDiagnosis,
 } from "./photo/api";
 import { SeenBeforeCard } from "./photo/SeenBefore";
 
@@ -24,7 +23,14 @@ export function PhotoDiagnosis() {
   const [failures, setFailures] = useState<Record<string, string>>({});
   const [running, setRunning] = useState<string>();
   const [refusal, setRefusal] = useState<string>();
+  // Approved photos whose image did not load. The server sends none that fails its checks.
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const hide = (id: string) => setHidden((ids) => new Set(ids).add(id));
+  const showAgain = (id: string) => setHidden((ids) => new Set([...ids].filter((other) => other !== id)));
   const uploads = useRef(0);
+  const [preparing, setPreparing] = useState(false);
+  // Counts selections, so a photo that finishes preparing late does not replace a newer choice.
+  const selection = useRef(0);
   const picker = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -37,10 +43,18 @@ export function PhotoDiagnosis() {
   }, []);
   useEffect(() => () => { if (source.kind === "upload") URL.revokeObjectURL(source.url); }, [source]);
 
-  const choose = (next: Source) => { setSource(next); setRefusal(undefined); };
-  const pick = async (file?: File) => {
-    if (!file) return;
-    if (!(await uploadAllowed(file))) { setRefusal(UPLOAD_REFUSED); return; }
+  const choose = (next: Source) => { selection.current += 1; setPreparing(false); setSource(next); setRefusal(undefined); };
+  const pick = async (chosen?: File) => {
+    if (!chosen) return;
+    const mine = ++selection.current;
+    setRefusal(undefined);
+    if (!(await uploadAllowed(chosen))) { setRefusal(UPLOAD_REFUSED); return; }
+    if (mine !== selection.current) return;
+    setPreparing(true);
+    const file = await prepareUpload(chosen);
+    if (mine !== selection.current) return;
+    setPreparing(false);
+    if (!file) { setRefusal(UPLOAD_UNREADABLE); return; }
     uploads.current += 1;
     choose({ kind: "upload", key: `upload-${uploads.current}`, file, url: URL.createObjectURL(file) });
   };
@@ -51,7 +65,7 @@ export function PhotoDiagnosis() {
   const failure = key ? failures[key] : undefined;
   const busy = running !== undefined && running === key;
   // One diagnosis at a time, and none again for a photo that already has its result.
-  const canRun = running === undefined && key !== undefined && !outcome;
+  const canRun = running === undefined && !preparing && key !== undefined && !outcome;
 
   const run = async () => {
     if (!canRun || !key) return;
@@ -80,15 +94,16 @@ export function PhotoDiagnosis() {
             <h2 id="pd-photo-title">
               {source.kind === "upload" ? "Uploaded photo" : approved ? `Approved photo ${source.index + 1} of ${count}` : "Approved photos"}
             </h2>
-            <span className="mt">{source.kind === "upload" ? "Your photo, read once when you run it" : "Side view of a board cross-section"}</span>
           </div>
-          <PhotoView photos={photos} source={source} />
+          <PhotoView photos={photos} source={source} hidden={hidden} onError={hide} onRetry={showAgain} />
           {photos.state === "ready" && photos.photos.length > 0 && (
             <div className="pd-thumbs" role="group" aria-label="Approved photos">
               {photos.photos.map((photo, index) => (
                 <button key={photo.id} type="button" className="th2" aria-label={photo.label}
                   aria-pressed={source.kind === "approved" && source.index === index}
-                  onClick={() => choose({ kind: "approved", index })}>{index + 1}</button>
+                  onClick={() => choose({ kind: "approved", index })}>
+                  {hidden.has(photo.id) ? index + 1 : <img src={photo.imageUrl} alt="" onError={() => hide(photo.id)} />}
+                </button>
               ))}
             </div>
           )}
@@ -102,12 +117,14 @@ export function PhotoDiagnosis() {
             <p className="lb pd-msg" style={{ marginTop: 0 }}>Your photo, not an approved reference photo. The accuracy check was measured on the approved photos only.</p>
           )}
           <div className="pd-acts">
-            <Button arrow onClick={run} disabled={!canRun}>{busy ? "Reading the photo" : "Run diagnosis"}</Button>
-            <Button variant="secondary" onClick={() => picker.current?.click()} disabled={running !== undefined} aria-describedby="pd-upload-note">Other photo</Button>
+            <Button arrow onClick={run} disabled={!canRun}>{preparing ? "Preparing the photo" : busy ? "Reading the photo" : "Run diagnosis"}</Button>
+            <Button variant="secondary" onClick={() => picker.current?.click()} disabled={running !== undefined || preparing} aria-describedby="pd-upload-note">Other photo</Button>
             <input ref={picker} type="file" accept={UPLOAD_ACCEPT} hidden aria-label="Choose a photo to upload" aria-describedby="pd-upload-note"
               onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
           </div>
-          <p className="lb pd-msg" id="pd-upload-note">Do not upload photos of people. JPEG, PNG or WebP, up to 8 MiB.</p>
+          <p className="lb pd-msg" id="pd-upload-note">
+            Do not upload photos of people. JPEG, PNG or WebP, up to 8 MiB. Uploaded photos are stored privately and deleted after 30 days. A deleted copy can be recovered for up to 7 more days.
+          </p>
           {refusal && <p className="pd-msg bad" role="alert">{refusal}</p>}
           {failure && !outcome && <p className="pd-msg bad" role="alert">{failure}</p>}
         </Card>
@@ -127,11 +144,14 @@ export function PhotoDiagnosis() {
   );
 }
 
-function PhotoView({ photos, source }: { photos: Photos; source: Source }) {
+function PhotoView({ photos, source, hidden, onError, onRetry }: {
+  photos: Photos; source: Source; hidden: ReadonlySet<string>; onError: (id: string) => void; onRetry: (id: string) => void;
+}) {
   if (source.kind === "upload") {
-    return <div className="pd-img upload"><img src={source.url} alt="The photo you chose to upload" /></div>;
+    return <div className="pd-img"><img src={source.url} alt="The photo you chose to upload" /></div>;
   }
-  if (photos.state !== "ready" || photos.photos.length === 0) {
+  const photo = photos.state === "ready" ? photos.photos[source.index] : undefined;
+  if (!photo) {
     return (
       <div className="pd-img">
         <div className="pd-empty" role={photos.state === "error" ? "alert" : "status"}>
@@ -142,10 +162,19 @@ function PhotoView({ photos, source }: { photos: Photos; source: Source }) {
       </div>
     );
   }
-  // The server never sends approved photo bytes, so the design's specimen picture stands in, labelled as an example.
+  if (hidden.has(photo.id)) {
+    return (
+      <div className="pd-img">
+        <div className="pd-empty">
+          <span role="alert">This photo could not be shown.</span>
+          <Button variant="secondary" small onClick={() => onRetry(photo.id)}>Try again</Button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="pd-img">
-      <img src={specimen} alt="Example side view of a corrugated board cross-section, not the selected approved photo" />
+      <img key={photo.id} src={photo.imageUrl} alt={photo.label} onError={() => onError(photo.id)} />
     </div>
   );
 }

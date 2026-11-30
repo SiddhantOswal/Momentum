@@ -1,6 +1,7 @@
 import machine from "./machine.html?raw";
 import { ButtonLink, IdleMark } from "../../components/m";
 import { href } from "../../lib/routes";
+import { startSampleLot } from "../newlot/store";
 import type { LiveLot } from "../../lib/live";
 import type { Result } from "../../lib/api";
 import { sheetFor, type JobResponse } from "./data";
@@ -42,8 +43,8 @@ export function Hero({ lots, job }: { lots: LiveLot[]; job?: Result<JobResponse>
         <h2 id="hm-hero-title" className="d" style={{ margin: "14px 0 6px", fontSize: 36, lineHeight: "42px", fontWeight: 600, letterSpacing: "-.8px" }}>Start with a sample order.</h2>
         <div style={{ fontSize: 16, color: "var(--mu)", maxWidth: 520 }}>Open a sample order and prepare a job card.</div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 22 }}>
-          <ButtonLink href={href("new-lot/order")} arrow>Try a sample order</ButtonLink>
-          <ButtonLink href={href("prep-flow")} variant="secondary">Open reference run</ButtonLink>
+          <ButtonLink href={href("new-lot/order")} onClick={(click) => startSampleLot(click, lots)} arrow>Try a sample order</ButtonLink>
+          <ButtonLink href={href("prep-flow")} variant="secondary">Open Preparation Flow</ButtonLink>
         </div>
         <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 14, marginTop: 22, paddingTop: 16, borderTop: "1px solid var(--ln)" }}>
           <RunLine lot={latest} job={job} />

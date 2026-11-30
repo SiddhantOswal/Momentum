@@ -1,4 +1,7 @@
+import { createHash } from "node:crypto";
+import { sanitizePhoto } from "../photo-sanitize.js";
 import { isApprovedSyntheticPurchaseOrder } from "../synthetic-po-allowlist.js";
+import { safeReasonCode } from "./model-call-failure.js";
 import {
   OrderExtractionInputSchema,
   OrderOperatorFieldsSchema,
@@ -91,15 +94,18 @@ function unavailable(stage, reasonCode = "INTEGRATION_ERROR") {
     ok: false,
     error: {
       code: "SERVICE_UNAVAILABLE",
+      reasonCode,
       message: `Purchase-order ${stage} failed (${reasonCode}); no extraction result was accepted.`,
     },
   };
 }
 
-function safeReasonCode(error) {
-  return typeof error?.code === "string" && /^[A-Z0-9_]{1,64}$/.test(error.code)
-    ? error.code
-    : "INTEGRATION_ERROR";
+// Uploads sit under uploads/, which the bucket deletes after 30 days. The name depends only on the
+// account, the day and the content, so a refused or repeated upload writes no further object.
+function uploadObjectName({ accountId, dayWindow }, bytes, extension) {
+  const day = `${dayWindow.slice(0, 4)}-${dayWindow.slice(4, 6)}-${dayWindow.slice(6)}`;
+  const id = createHash("sha256").update(bytes).digest("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/, "$1-$2-$3-$4-$5");
+  return `uploads/${accountId}/${day}/${id}${extension}`;
 }
 
 function safeErrorType(error) {
@@ -124,7 +130,7 @@ function safeValidationIssues(error) {
   }));
 }
 
-export function createPdfOrderExtractionService({ storage, gemini, itemCatalog, allowTestOrderNamespace = false } = {}) {
+export function createPdfOrderExtractionService({ storage, gemini, itemCatalog, bucket, allowTestOrderNamespace = false } = {}) {
   if (!storage || typeof storage.upload !== "function" || typeof storage.delete !== "function" ||
       typeof storage.createObjectName !== "function" ||
       !gemini || typeof gemini.generateJson !== "function" ||
@@ -138,6 +144,7 @@ export function createPdfOrderExtractionService({ storage, gemini, itemCatalog, 
     operatorFields = {},
     selectedLineIndex,
     confirmedItemCode,
+    upload,
     signal,
   } = {}) => {
     if (!file || typeof file.arrayBuffer !== "function" ||
@@ -168,7 +175,8 @@ export function createPdfOrderExtractionService({ storage, gemini, itemCatalog, 
     let objectName;
     let uploaded;
     const discardUpload = async () => {
-      if (!objectName || !uploaded) return undefined;
+      // An account's own upload is kept until the bucket deletes it: removing it would let the next try store it again.
+      if (upload !== undefined || !objectName || !uploaded) return undefined;
       try {
         await storage.delete({
           name: objectName,
@@ -192,13 +200,33 @@ export function createPdfOrderExtractionService({ storage, gemini, itemCatalog, 
         };
       }
       const extension = mimeType === "application/pdf" ? ".pdf" : ".jpg";
-      objectName = storage.createObjectName("orders", extension);
-      uploaded = await storage.upload({
-        name: objectName,
-        contentType: mimeType,
-        bytes,
-        signal,
-      });
+      let document = bytes;
+      // A photographed order is rebuilt without its location, camera details and comments before it leaves.
+      if (upload !== undefined && mimeType === "image/jpeg") {
+        const clean = sanitizePhoto(bytes);
+        if (!clean.ok) {
+          return {
+            ok: false,
+            status: 400,
+            error: { code: "VALIDATION_ERROR", message: "This photo could not be read safely. Take it again, or upload a PDF." },
+          };
+        }
+        document = clean.bytes;
+      }
+      objectName = upload === undefined
+        ? storage.createObjectName("orders", extension)
+        : uploadObjectName(upload, document, extension);
+      try {
+        uploaded = await storage.upload({
+          name: objectName,
+          contentType: mimeType,
+          bytes: document,
+          signal,
+        });
+      } catch (error) {
+        if (upload === undefined || error?.code !== "CLOUD_STORAGE_OBJECT_EXISTS") throw error;
+        uploaded = { gcsUri: `gs://${bucket}/${objectName}` };
+      }
       if (typeof uploaded?.gcsUri !== "string" || uploaded.gcsUri.length === 0) {
         throw new CloudStorageError("CLOUD_STORAGE_INVALID_UPLOAD", "Cloud Storage returned an invalid upload result.");
       }
@@ -220,7 +248,7 @@ export function createPdfOrderExtractionService({ storage, gemini, itemCatalog, 
       }
       if (normalized.poNumber && parsedOperatorFields.data.orderId &&
           normalized.poNumber !== parsedOperatorFields.data.orderId &&
-          !(allowTestOrderNamespace === true && isApprovedSyntheticPurchaseOrder(bytes) &&
+          !(allowTestOrderNamespace === true && (upload !== undefined || isApprovedSyntheticPurchaseOrder(bytes)) &&
             parsedOperatorFields.data.orderId === `TEST-${normalized.poNumber}`)) {
         const validationFailure = {
           ok: false,
@@ -366,7 +394,7 @@ export function createPdfOrderExtractionService({ storage, gemini, itemCatalog, 
         lineSelectionRequired,
         missingFields,
         needsClarification,
-        sourceDocumentUri: uploaded.gcsUri,
+        ...(upload === undefined ? { sourceDocumentUri: uploaded.gcsUri } : {}),
         operatorProvidedFields: Object.keys(parsedOperatorFields.data),
         ...(modelUsage === undefined ? {} : { modelUsage }),
         generation: arcModelSettings.generation("extraction"),
@@ -396,9 +424,11 @@ export function createPdfOrderExtractionService({ storage, gemini, itemCatalog, 
           : { validationIssues: safeValidationIssues(error) }),
         ...(cleanupFailure ? { cleanupFailure } : {}),
       }));
-      return cleanupFailure
-        ? unavailable("temporary document cleanup", cleanupFailure)
-        : geminiUsageFailure(error) ?? unavailable(stage, safeReasonCode(error));
+      if (!cleanupFailure) return geminiUsageFailure(error) ?? unavailable(stage, safeReasonCode(error));
+      const failed = unavailable("temporary document cleanup", cleanupFailure);
+      // Arc words the step from the reason code, and a Gemini failure stays the cause.
+      if (error instanceof VertexGeminiError) failed.error.reasonCode = safeReasonCode(error);
+      return failed;
     }
   };
 }

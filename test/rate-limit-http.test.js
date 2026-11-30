@@ -38,12 +38,12 @@ test("HTTP API on Cloud Run counts every address in one IPv6 /64 against one per
       assert.equal(response.status, 200);
       return response.headers.get("ratelimit-remaining");
     };
-    assert.equal(await remainingFor("2001:db8:5:6::1"), "299");
-    assert.equal(await remainingFor("2001:db8:5:6:aaaa:bbbb:cccc:dddd"), "298");
-    assert.equal(await remainingFor("198.51.100.1, 2001:0db8:0005:0006::ffff"), "297");
-    assert.equal(await remainingFor("2001:db8:5:7::1"), "299");
-    assert.equal(await remainingFor("::ffff:203.0.113.40"), "299");
-    assert.equal(await remainingFor("203.0.113.40"), "298");
+    assert.equal(await remainingFor("2001:db8:5:6::1"), "1199");
+    assert.equal(await remainingFor("2001:db8:5:6:aaaa:bbbb:cccc:dddd"), "1198");
+    assert.equal(await remainingFor("198.51.100.1, 2001:0db8:0005:0006::ffff"), "1197");
+    assert.equal(await remainingFor("2001:db8:5:7::1"), "1199");
+    assert.equal(await remainingFor("::ffff:203.0.113.40"), "1199");
+    assert.equal(await remainingFor("203.0.113.40"), "1198");
   } finally {
     await stop();
   }
@@ -84,9 +84,9 @@ test("HTTP API on Cloud Run limits each demo session to 60 a minute and keys the
 
     const anonymous = await fetch(origin + "/api/auth/config", { headers: { "X-Forwarded-For": "192.0.2.200, 203.0.113.9" } });
     assert.equal(anonymous.status, 200);
-    assert.equal(anonymous.headers.get("ratelimit-limit"), "300");
+    assert.equal(anonymous.headers.get("ratelimit-limit"), "1200");
     // 203.0.113.9 has now been used by the session request, request 10 of the loop and this one.
-    assert.equal(anonymous.headers.get("ratelimit-remaining"), "297");
+    assert.equal(anonymous.headers.get("ratelimit-remaining"), "1197");
   } finally {
     await stop();
   }
@@ -113,7 +113,7 @@ test("HTTP API on Cloud Run gives no session bucket to an unsigned demo cookie o
         const response = await fetch(origin + "/api/auth/config", { headers: { Cookie: cookie,
           "X-Forwarded-For": `198.51.${Math.floor(addressNumber / 256)}.${addressNumber % 256}` } });
         assert.equal(response.status, 200, `${label} cookie request ${requestNumber + 1}`);
-        assert.equal(response.headers.get("ratelimit-limit"), "300", `${label} cookie request ${requestNumber + 1}`);
+        assert.equal(response.headers.get("ratelimit-limit"), "1200", `${label} cookie request ${requestNumber + 1}`);
       }
     }
   } finally {

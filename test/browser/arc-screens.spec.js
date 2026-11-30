@@ -201,7 +201,7 @@ for (const theme of ['dark', 'light']) {
       const panel = await openArc(page, { theme });
       const next = panel.locator('section', { has: page.getByRole('heading', { name: 'Next for you' }) });
       await expect(next.getByText('Not connected', { exact: true })).toHaveCount(0);
-      await expect(next.getByText(/does not track lots in progress yet/)).toBeVisible();
+      await expect(next.getByText('No lot is in progress.')).toBeVisible();
     });
 
     test('Arc-Lot-Source: New lot runs list_samples and Read this order sends the chosen sample', async ({ page }) => {
@@ -229,7 +229,7 @@ for (const theme of ['dark', 'light']) {
       expect(posts[1].input).toEqual({ kind: 'action', actionId: 'read_sample_order', params: { sampleId: 'PO2' } });
     });
 
-    test('Arc-Lot-Review shows the stored lines, and Confirm order needs the three checks and sends only the review and line', async ({ page }) => {
+    test('Arc-Lot-Review shows the stored lines, and Confirm order needs the combined confirmation and sends only the review and line', async ({ page }) => {
       const posts = await mockTurns(page, [
         { events: (id) => actionRun(id, { steps: [{ tool: 'read_order', resultRef: { kind: 'po_review', id: REVIEW_ID } }], waitingFor: 'confirm_order' }) },
         { events: (id) => actionRun(id, { steps: [{ tool: 'confirm_order', resultRef: { kind: 'lot', id: LOT_ID } }], waitingFor: 'confirm_conditions' }) },
@@ -250,13 +250,9 @@ for (const theme of ['dark', 'light']) {
       expect(decodeURIComponent(reviewReads[0])).toContain(`/api/arc/reviews/${REVIEW_ID}`);
 
       const confirm = panel.getByRole('button', { name: 'Confirm order' });
-      const boxes = panel.getByRole('checkbox');
-      await expect(boxes).toHaveCount(3);
+      await expect(panel.getByRole('checkbox')).toHaveCount(1);
       await expect(confirm).toBeDisabled();
-      await boxes.nth(0).check();
-      await boxes.nth(1).check();
-      await expect(confirm).toBeDisabled();
-      await boxes.nth(2).check();
+      await panel.getByRole('checkbox', { name: 'I confirm the source line, quantity, and matching catalog item.' }).check();
       await expect(confirm).toBeEnabled();
       await confirm.click();
       await expect(panel.getByRole('heading', { name: "Confirm today's conditions" })).toBeVisible();
@@ -335,8 +331,22 @@ for (const theme of ['dark', 'light']) {
       await expect(review.getByText('Arc has moved on from this card. Read the order again to confirm another line.')).toBeVisible();
       for (const box of await review.getByRole('checkbox').all()) await expect(box).toBeDisabled();
       const conditions = card.getByRole('region', { name: 'Conditions' });
-      await expect(conditions.getByLabel('Paper moisture')).toHaveValue('7.3');
+      const moisture = conditions.getByLabel('Paper moisture');
+      await expect(moisture).toHaveValue('7.3');
       await expect(conditions.locator('.fr').nth(1)).not.toContainText('Example value');
+      // The default reads as a default: muted, described to a screen reader, and replaced or erased in one go.
+      const muted = await conditions.evaluate((node) => { const probe = node.appendChild(document.createElement('span')); probe.style.color = 'var(--mu)'; const colour = getComputedStyle(probe).color; probe.remove(); return colour; });
+      await expect(moisture).toHaveCSS('color', muted);
+      await expect(moisture).toHaveAttribute('aria-description', 'Example value');
+      await moisture.click();
+      await page.keyboard.press('Backspace');
+      await expect(moisture).toHaveValue('');
+      await moisture.fill('8.6');
+      await expect(moisture).not.toHaveCSS('color', muted);
+      await expect(moisture).not.toHaveAttribute('aria-description');
+      // A value the operator enters is theirs, even when it is the same number.
+      await moisture.fill('7.3');
+      await expect(moisture).not.toHaveAttribute('aria-description');
       await conditions.getByLabel('Humidity').fill('62');
       await conditions.getByLabel('Ambient temperature').fill('24.5');
       await conditions.getByLabel('Run date').fill('2026-11-25');
@@ -363,7 +373,7 @@ for (const theme of ['dark', 'light']) {
         { kind: 'action', actionId: 'read_sample_order', params: { sampleId: 'PO1' } },
         { kind: 'action', actionId: 'confirm_order', params: { reviewId: REVIEW_ID, lineIndex: 0 } },
         { kind: 'action', actionId: 'confirm_conditions', params: {
-          lotId: LOT_ID, runDate: '2026-11-25', shift: 'DAY', ambientRhPct: 62, ambientTempC: 24.5, paperMoisturePct: 7.3, paperMoistureSource: 'example',
+          lotId: LOT_ID, runDate: '2026-11-25', shift: 'DAY', ambientRhPct: 62, ambientTempC: 24.5, paperMoisturePct: 7.3, paperMoistureSource: 'confirmed',
           sfSpeedMpm: 48, rollTempC: 162, gumApplication: 'HIGH', gumViscositySec: 32, pastingPressure: 'MED', dryingHours: 5, printSpeedSpm: 60,
         } },
       ]);
@@ -427,8 +437,9 @@ for (const theme of ['dark', 'light']) {
       await expect(table.getByRole('row').nth(2)).toContainText('MEDIUM');
       await expect(panel.getByText('Strength risk goes from 0.71% to 0.73%. Total cost still falls.')).toBeVisible();
       await expect(panel.getByText(/8,640|100\.4|83\.0|0\.078/)).toHaveCount(0);
-      // The draft does not record who wrote its explanation, so the text stays off.
+      // This draft was stored without saying who wrote its explanation, so the text stays off.
       await expect(panel.getByText('Test explanation text.')).toHaveCount(0);
+      await expect(panel.getByText('This draft was stored without saying who wrote its explanation, so Arc does not show it.')).toBeVisible();
       await expect(panel.getByText('Generated by Gemini')).toHaveCount(0);
       await expect(panel.getByRole('progressbar')).toHaveCount(0);
 
@@ -437,6 +448,138 @@ for (const theme of ['dark', 'light']) {
       await expect(stopped.getByRole('heading', { name: 'Compare the two plans' })).toBeVisible();
       await expect(stopped.getByRole('alert')).toHaveText('Confirm the order and the conditions first.');
       await expect(stopped.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+    });
+
+    test('Arc-Lot-Compare shows an explanation that says who wrote it', async ({ page }) => {
+      await mockTurns(page, [planToJob]);
+      const explanation = 'Gemini wrote the explanation that follows. Roll temperature has the largest attribution.';
+      await mockJob(page, { job: { ...DRAFT, explanation } });
+      const panel = await openArc(page, { theme });
+      await type(panel, 'Plan the lot');
+      await expect(panel.getByText(explanation)).toBeVisible();
+      await expect(panel).not.toContainText('does not show it');
+    });
+
+    test('Arc-Lot-Approve words each condition from the source stored on the job', async ({ page }) => {
+      await mockTurns(page, [planToJob]);
+      const entry = (field, label) => ({ field, label, provenance: 'operator_entry' });
+      await mockJob(page, { job: { ...DRAFT, conditions: { ...DRAFT.conditions, conditionProvenance: [
+        entry('ambientRhPct', 'Confirmed by operator'), entry('paperMoisturePct', 'Example value'),
+      ] } } });
+      const panel = await openArc(page, { theme });
+      await type(panel, 'Plan the lot');
+      await panel.getByRole('button', { name: 'Prepare job-card draft' }).click();
+      await expect(panel.getByText('Humidity 44% (confirmed by operator) and paper moisture 7.1% (example value).')).toBeVisible();
+      await expect(panel).not.toContainText('entered by the operator');
+    });
+
+    const conditionsStep = { events: (id) => actionRun(id, { steps: [{ tool: 'confirm_order', resultRef: { kind: 'lot', id: LOT_ID } }], waitingFor: 'confirm_conditions' }) };
+
+    test('the untouched moisture default is replaced by one click and a key, and otherwise sent as the example', async ({ page }) => {
+      await mockTurns(page, [conditionsStep]);
+      await page.route(/\/lots\/[^/]+$/, (route) => route.fulfill(json(200, { ok: true, lot: { ...LOT, draftConditions: [] }, revision: null })));
+      const panel = await openArc(page, { theme });
+      await type(panel, 'Set the conditions');
+      const moisture = panel.getByRole('region', { name: 'Conditions' }).getByLabel('Paper moisture');
+      await expect(moisture).toHaveValue('7.3');
+      // A second click must keep the value selected, so the typed digit replaces it.
+      await moisture.click();
+      await moisture.click();
+      await page.keyboard.type('8');
+      await expect(moisture).toHaveValue('8');
+    });
+
+    for (const [name, stored, source] of [
+      ['the untouched default', [], 'example'],
+      ['a stored example', [{ field: 'paperMoisturePct', value: 7.3, unit: '%', provenance: 'synthetic_example', sourceDetail: 'example', label: 'Example value', confirmed: false }], 'example'],
+      ['a 7.3 the operator entered earlier', [{ field: 'paperMoisturePct', value: 7.3, unit: '%', provenance: 'operator_entry', sourceDetail: 'confirmed', label: 'Confirmed by operator', confirmed: true }], 'confirmed'],
+    ]) {
+      test(`${name} is confirmed with its own source`, async ({ page }) => {
+        const posts = await mockTurns(page, [conditionsStep, conditionsStep]);
+        await page.route(/\/lots\/[^/]+$/, (route) => route.fulfill(json(200, { ok: true, lot: { ...LOT, order: { itemCode: 'PKBX0041', quantity: 1300 }, draftConditions: stored }, revision: null })));
+        const panel = await openArc(page, { theme });
+        await type(panel, 'Set the conditions');
+        const card = panel.getByRole('article').last();
+        const conditions = card.getByRole('region', { name: 'Conditions' });
+        const moisture = conditions.getByLabel('Paper moisture');
+        await expect(moisture).toHaveValue('7.3');
+        if (source === 'example') await expect(moisture).toHaveAttribute('aria-description', 'Example value');
+        else await expect(moisture).not.toHaveAttribute('aria-description');
+        await conditions.getByLabel('Humidity').fill('62');
+        await conditions.getByLabel('Ambient temperature').fill('24.5');
+        await conditions.getByLabel('Run date').fill('2026-11-25');
+        await conditions.getByLabel('Shift').selectOption('DAY');
+        await card.getByRole('tab', { name: /Planned settings/ }).click();
+        const settings = card.getByRole('region', { name: 'Planned settings' });
+        for (const [label, value] of [['Single facer speed', '48'], ['Roll temperature', '162'], ['Gum viscosity', '32'], ['Drying time', '5'], ['Print speed', '60']]) {
+          await settings.getByLabel(label).fill(value);
+        }
+        await settings.getByLabel('Gum application').selectOption('HIGH');
+        await settings.getByLabel('Pasting pressure').selectOption('MED');
+        await card.getByRole('button', { name: 'Confirm conditions' }).click();
+        await expect.poll(() => posts.length).toBe(2);
+        expect(posts[1].input.params).toMatchObject({ paperMoisturePct: 7.3, paperMoistureSource: source });
+      });
+    }
+
+    test('a typed 7.3 stays the operator\'s value on the form redrawn after a refusal', async ({ page }) => {
+      const refused = { events: (id) => [
+        { clientTurnId: id, sequence: 1, type: 'run.started', taskRunId: RUN_ID, kind: 'lot_preparation' },
+        { clientTurnId: id, sequence: 2, type: 'step.started', stepId: 'step_1', tool: 'confirm_conditions', label: 'Saving the conditions' },
+        { clientTurnId: id, sequence: 3, type: 'step.failed', stepId: 'step_1', tool: 'confirm_conditions', label: 'Saving the conditions', errorCode: 'VALIDATION_ERROR', retrySafe: false },
+      ] };
+      const posts = await mockTurns(page, [conditionsStep, refused, refused]);
+      await page.route(/\/lots\/[^/]+$/, (route) => route.fulfill(json(200, { ok: true, lot: { ...LOT, order: { itemCode: 'PKBX0041', quantity: 1300 }, draftConditions: [] }, revision: null })));
+      const panel = await openArc(page, { theme });
+      await type(panel, 'Set the conditions');
+      const fill = async (card) => {
+        const conditions = card.getByRole('region', { name: 'Conditions' });
+        // Typed over the default, so the field changes and then holds the same number again.
+        await conditions.getByLabel('Paper moisture').fill('8');
+        await conditions.getByLabel('Paper moisture').fill('7.3');
+        await conditions.getByLabel('Humidity').fill('62');
+        await conditions.getByLabel('Ambient temperature').fill('24.5');
+        await conditions.getByLabel('Run date').fill('2026-11-25');
+        await conditions.getByLabel('Shift').selectOption('DAY');
+        await card.getByRole('tab', { name: /Planned settings/ }).click();
+        const settings = card.getByRole('region', { name: 'Planned settings' });
+        for (const [label, value] of [['Single facer speed', '48'], ['Roll temperature', '162'], ['Gum viscosity', '32'], ['Drying time', '5'], ['Print speed', '60']]) {
+          await settings.getByLabel(label).fill(value);
+        }
+        await settings.getByLabel('Gum application').selectOption('HIGH');
+        await settings.getByLabel('Pasting pressure').selectOption('MED');
+      };
+      await fill(panel.getByRole('article').last());
+      await panel.getByRole('article').last().getByRole('button', { name: 'Confirm conditions' }).click();
+      await expect.poll(() => posts.length).toBe(2);
+      const redrawn = panel.getByRole('article').last();
+      await expect(redrawn.getByRole('button', { name: 'Confirm conditions' })).toBeEnabled();
+      await expect(redrawn.getByLabel('Paper moisture')).toHaveValue('7.3');
+      await expect(redrawn.getByLabel('Paper moisture')).not.toHaveAttribute('aria-description');
+      await redrawn.getByRole('button', { name: 'Confirm conditions' }).click();
+      await expect.poll(() => posts.length).toBe(3);
+      expect(posts[2].input.params).toMatchObject({ paperMoisturePct: 7.3, paperMoistureSource: 'confirmed' });
+    });
+
+    test('Arc-Lot-Approve words the model limits from the stored job', async ({ page }) => {
+      await mockTurns(page, [planToJob]);
+      const targetUse = { WARP: { useClass: 'optimizer', reason: 'r' }, DELAM: { useClass: 'abstain', reason: 'r' }, CRACK: { useClass: 'advisory', reason: 'r' } };
+      await mockJob(page, { job: { ...DRAFT, recommended: { ...DRAFT.recommended, risk: { ...DRAFT.recommended.risk, targetUse } } } });
+      const panel = await openArc(page, { theme });
+      await type(panel, 'Plan the lot');
+      await panel.getByRole('button', { name: 'Prepare job-card draft' }).click();
+      await expect(panel.getByText('Crack is low confidence and does not choose settings. Delamination has no estimate.')).toBeVisible();
+      await expect(panel).not.toContainText('within noise');
+    });
+
+    test('Arc-Lot-Approve says when a stored job names no sources', async ({ page }) => {
+      await mockTurns(page, [planToJob]);
+      await mockJob(page);
+      const panel = await openArc(page, { theme });
+      await type(panel, 'Plan the lot');
+      await panel.getByRole('button', { name: 'Prepare job-card draft' }).click();
+      await expect(panel.getByText('Humidity 44% (source not recorded) and paper moisture 7.1% (source not recorded).')).toBeVisible();
+      await expect(panel.getByText('This job does not record how far each model can be trusted.')).toBeVisible();
     });
 
     test('Arc-Lot-Approve and Arc-Lot-Receipt: approval needs the tick and sends the guard fields', async ({ page }) => {
@@ -533,13 +676,13 @@ for (const theme of ['dark', 'light']) {
 
     test('Arc-Answer-Chart shows current R2 with no pass marks and no source chips', async ({ page }) => {
       const series = [['Warp', 0.47], ['Delamination', 0.52], ['Strength', 0.39], ['Print', 0.64], ['Crack', 0.11]];
-      const chart = { blockId: 'b1', kind: 'chart', title: 'Holdout R2 per model', labels: ['Modeled, tested on 219 lots'],
-        note: 'They come from modeled history, not measured production.', series: series.map(([name, value]) => ({ name, value, unit: null, labels: ['Modeled, tested on 219 lots'] })) };
+      const chart = { blockId: 'b1', kind: 'chart', title: 'Holdout R2 per model', labels: ['Modeled, scored on 219 lots'],
+        note: 'They come from modeled history, not measured production.', series: series.map(([name, value]) => ({ name, value, unit: null, labels: ['Modeled, scored on 219 lots'] })) };
       await mockTurns(page, [
         { events: (id) => oneStep(id, { tool: 'get_status', kind: 'data_question', resultRef: { kind: 'metric', id: 'model_scores' } }),
           answer: { text: 'Print scores highest at 0.64 on held-out lots.', generatedByGemini: true, writerOutcome: 'shown', blocks: [chart] } },
         { events: (id) => oneStep(id, { tool: 'get_status', kind: 'data_question', resultRef: { kind: 'metric', id: 'model_scores' } }),
-          answer: { text: 'Holdout R2 per model: Warp 0.47, Delamination 0.52, Strength 0.39, Print 0.64, Crack 0.11. Modeled, tested on 219 lots. They come from modeled history, not measured production.', generatedByGemini: false, writerOutcome: 'not_called', blocks: [chart] } },
+          answer: { text: 'Holdout R2 per model: Warp 0.47, Delamination 0.52, Strength 0.39, Print 0.64, Crack 0.11. Modeled, scored on 219 lots. They come from modeled history, not measured production.', generatedByGemini: false, writerOutcome: 'not_called', blocks: [chart] } },
       ]);
       const panel = await openArc(page, { theme });
       await type(panel, 'Which model is strongest?');
@@ -551,8 +694,8 @@ for (const theme of ['dark', 'light']) {
         await expect(table.getByRole('row').nth(index)).toContainText(value.toFixed(2));
       }
       await expect(writer.getByText('Generated by Gemini')).toHaveCount(0);
-      await expect(writer.getByText('Modeled, tested on 219 lots', { exact: true })).toHaveCount(0);
-      await expect(writer.getByText('R² on held-out lots')).toBeVisible();
+      await expect(writer.getByText('Modeled, scored on 219 lots', { exact: true })).toHaveCount(0);
+      await expect(writer.getByText('R² on modeled lots')).toBeVisible();
 
       await panel.getByRole('textbox', { name: 'Message Arc' }).fill('How far can I trust the five models?');
       await panel.getByRole('button', { name: 'Send' }).click();
@@ -607,8 +750,9 @@ for (const theme of ['dark', 'light']) {
             blocks: [{ blockId: 'b1', kind: 'reference', ref: { kind: 'photo', id: 'photo-03' }, labels: ['Approved reference photo'], generatedByGemini: true }] } },
       ]);
       await page.route('**/evidence/approved-photos', (route) => route.fulfill(json(200, { ok: true,
-        photos: Array.from({ length: 10 }, (_, index) => ({ id: `photo-${String(index + 1).padStart(2, '0')}`, label: `Approved photo ${index + 1}` })),
-        provenance: 'Owner-consented demo/testing photos; image bytes and identifying branding are not exposed by this endpoint.' })));
+        photos: Array.from({ length: 10 }, (_, index) => ({ id: `photo-${String(index + 1).padStart(2, '0')}`, label: `Approved photo ${index + 1}`, imageUrl: `/evidence/approved-photos/photo-${String(index + 1).padStart(2, '0')}/image` })),
+        provenance: 'Ten owner-approved photos, shown to signed-in users with file metadata removed.' })));
+      await page.route('**/evidence/approved-photos/*/image', (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="80"/>' }));
       const panel = await openArc(page, { theme, hash: '#/photo' });
       await panel.getByRole('button', { name: /^Check a defect/ }).click();
       await expect(panel.getByRole('heading', { name: 'Check a defect' })).toBeVisible();
@@ -621,6 +765,7 @@ for (const theme of ['dark', 'light']) {
       await panel.getByRole('button', { name: 'Approved photo 3' }).click();
       await expect(panel.getByRole('button', { name: 'Approved photo 3' })).toHaveAttribute('aria-pressed', 'true');
       await expect(panel.getByText('Approved photo 3 of 10')).toBeVisible();
+      await expect(panel.getByRole('img', { name: 'Approved photo 3', exact: true })).toHaveAttribute('src', '/evidence/approved-photos/photo-03/image');
       await panel.getByRole('button', { name: 'Run diagnosis' }).click();
       await expect(panel.getByRole('heading', { name: 'Photo diagnosis' })).toBeVisible();
       const result = panel.getByRole('article').last();
@@ -822,11 +967,7 @@ test('the keyboard path from Prepare to Approve keeps focus in the panel', async
   await page.keyboard.press('Enter');
   await expect(panel.getByRole('heading', { name: 'Approve the job card' })).toBeFocused();
 
-  await panel.getByRole('button', { name: 'Revise' }).focus();
-  await page.keyboard.press('Enter');
-  await expect(panel.getByRole('heading', { name: 'Compare the two plans' })).toBeFocused();
-  await panel.getByRole('button', { name: 'Prepare job-card draft' }).focus();
-  await page.keyboard.press('Enter');
+  await expect(panel.getByRole('link', { name: 'Revise in New Lot' })).toHaveAttribute('href', '#/new-lot/order');
   await panel.getByRole('button', { name: 'Keep draft' }).focus();
   await page.keyboard.press('Enter');
   const kept = panel.getByRole('status').filter({ hasText: 'Draft kept.' });
@@ -959,4 +1100,54 @@ test('the phone sheet has no sideways scroll on the review and conditions cards'
   await panel.getByRole('tab', { name: /Planned settings/ }).click();
   await expect(panel.getByRole('region', { name: 'Planned settings' })).toBeVisible();
   await expectNoSidewaysScroll(page);
+});
+
+test('closing Arc keeps the conditions the operator typed', async ({ page }) => {
+  await mockTurns(page, [{ events: (id) => oneStep(id, { tool: 'set_conditions', kind: 'lot_preparation', resultRef: { kind: 'lot', id: LOT_ID } }) }]);
+  await page.route(/\/lots\/[^/]+$/, (route) => route.fulfill(json(200, { ok: true, lot: LOT, revision: null })));
+  const panel = await openArc(page);
+  await type(panel, 'Humidity is 44 percent');
+  const rows = panel.getByRole('region', { name: 'Conditions' });
+  await expect(rows.getByLabel('Humidity')).toHaveValue('44');
+  await rows.getByLabel('Humidity').fill('51');
+  await rows.getByLabel('Ambient temperature').fill('29');
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await page.getByRole('button', { name: 'Open Arc by Momentum' }).click();
+  await expect(rows.getByLabel('Humidity')).toHaveValue('51');
+  await expect(rows.getByLabel('Ambient temperature')).toHaveValue('29');
+  await expect(rows.getByLabel('Paper moisture')).toHaveValue('7.1');
+});
+
+test('following a next step link closes Arc and shows the page', async ({ page }) => {
+  await mockTurns(page, [], session({ activeLots: [{ lotId: LOT_ID, stage: 'conditions', currentJobId: null, currentRevision: 0 }] }));
+  const panel = await openArc(page, { hash: '#/home' });
+  await panel.getByRole('link', { name: 'Confirm conditions' }).click();
+  await expect(page).toHaveURL(/#\/new-lot\/conditions$/);
+  await expect(panel).toBeHidden();
+});
+
+test('a later conditions card shows the newer saved value, not one typed on an earlier card', async ({ page }) => {
+  const setConditions = { events: (id) => oneStep(id, { tool: 'set_conditions', kind: 'lot_preparation', resultRef: { kind: 'lot', id: LOT_ID } }) };
+  await mockTurns(page, [setConditions, setConditions]);
+  let lot = LOT;
+  await page.route(/\/lots\/[^/]+$/, (route) => route.fulfill(json(200, { ok: true, lot, revision: null })));
+  const panel = await openArc(page);
+  await type(panel, 'Humidity is 44 percent');
+  await panel.getByRole('region', { name: 'Conditions' }).getByLabel('Humidity').fill('51');
+  lot = { ...LOT, draftConditions: LOT.draftConditions.map((entry) => (entry.field === 'ambientRhPct' ? { ...entry, value: 62 } : entry)) };
+  await type(panel, 'Humidity is 62 percent');
+  await expect(panel.getByRole('region', { name: 'Conditions' }).last().getByLabel('Humidity')).toHaveValue('62');
+});
+
+test('Revise in New Lot opens the New Lot pages, closes Arc and approves nothing', async ({ page }) => {
+  await mockTurns(page, [planToJob]);
+  const approvals = await mockJob(page);
+  const panel = await openArc(page, { hash: '#/home' });
+  await type(panel, 'Plan the lot');
+  await panel.getByRole('button', { name: 'Prepare job-card draft' }).click();
+  await panel.getByRole('link', { name: 'Revise in New Lot' }).click();
+  await expect(page).toHaveURL(/#\/new-lot\/order$/);
+  await expect(panel).toBeHidden();
+  expect(approvals).toHaveLength(0);
 });

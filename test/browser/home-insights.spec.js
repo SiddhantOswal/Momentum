@@ -21,17 +21,12 @@ const LOTS = {
 const MODELS = [['WARP', 0.4111], ['DELAM', 0.5222], ['STRENGTH', 0.3333], ['PRINT', 0.6644], ['CRACK', -0.0612]];
 const STATUS = {
   ok: true,
+  modelUse: { WARP: 'optimizer', DELAM: 'optimizer', STRENGTH: 'optimizer', PRINT: 'optimizer', CRACK: 'advisory' },
   modelAcceptance: {
     status: 'accepted', requiredR2: { WARP: 0.6, DELAM: 0.6, STRENGTH: 0.45, PRINT: 0.6, CRACK: 0.3 }, prototypeThresholdsMet: false,
     split: 'holdout-2026-09: test split', evaluatedAt: '2026-11-20T09:10:00Z',
     models: MODELS.map(([defect, r2]) => ({ defect, resource: `prepagent.m2_${defect.toLowerCase()}`, r2, modelVersion: 'v', sampleCount: 150 })),
   },
-};
-const IMPACT = {
-  ok: true, source: 'bigquery',
-  kpis: { lotsScored: 123, lotsChanged: 120, netSavingMonth: 4321, kgSavedMonth: 87, scrapPctBefore: 5.55, scrapPctAfter: 4.44, scrapCostBefore: 50000, scrapCostAfter: 45679, currency: 'INR' },
-  monthly: [], seasonal: [], topItems: [],
-  counterfactual: { month: '2026-09', scrapCost: 45679, currency: 'INR', label: 'September 2026 with agent settings (counterfactual, not observed production)' },
 };
 const risk = (kg, rates) => ({ ratesPct: rates, totalScrapPct: 6, totalScrapKg: kg, scrapCost: kg * 50, currency: 'INR', primaryDefect: 'WARP' });
 const levers = { sfSpeedMpm: 40, rollTempC: 160, gumApplication: 'HIGH', gumViscositySec: 32, pastingPressure: 'MED', dryingHours: 5, printSpeedSpm: 50 };
@@ -53,24 +48,59 @@ const JOB = {
     evidence: [], explanation: 'Stored text.', savings: { kg: 8.7, amount: 435, currency: 'INR' },
   },
 };
-const EXPLANATION = {
-  ok: true, source: 'bigquery-ml-and-gemini', explanation: 'Text.',
+const row = (defect, driverRank, driver, attributionPts) => ({ defect, predictedPct: 1.7, typicalPct: 1.5, driverRank, driver, attributionPts, lowConfidence: defect === 'CRACK' });
+const ATTRIBUTION = {
+  ok: true, jobId: JOB_ID, source: 'bigquery-ml', settings: 'recommended',
   rows: [
-    { defect: 'WARP', predictedPct: 1.7, typicalPct: 1.5, driverRank: 1, driver: 'ambient_rh_pct', attributionPts: 0.512 },
-    { defect: 'WARP', predictedPct: 1.7, typicalPct: 1.5, driverRank: 2, driver: 'drying_hours', attributionPts: 0.033 },
-    { defect: 'WARP', predictedPct: 1.7, typicalPct: 1.5, driverRank: 3, driver: 'gum_application', attributionPts: -0.104 },
-    { defect: 'DELAM', predictedPct: 1.6, typicalPct: 1.4, driverRank: 1, driver: 'gum_viscosity_sec', attributionPts: 0.271 },
-    { defect: 'CRACK', predictedPct: 0.6, typicalPct: 0.5, driverRank: 1, driver: 'paper_moisture_pct', attributionPts: 0.044 },
+    row('WARP', 1, 'ambient_rh_pct', 0.512), row('WARP', 2, 'drying_hours', 0.033), row('WARP', 3, 'gum_application', -0.104),
+    row('DELAM', 1, 'gum_viscosity_sec', 0.271), row('CRACK', 1, 'rh_x_paper_moisture', 0.044),
   ],
-  evidenceRefs: [],
 };
+const planSettings = ({ levers, risk }) => ({ levers, risk: { scrapPct: risk.totalScrapPct, scrapKg: risk.totalScrapKg, scrapCost: risk.scrapCost, currency: risk.currency, primaryDefect: risk.primaryDefect } });
+/** The latest-plan entry of GET /insights/page for the job above. */
+const PLAN = {
+  lotId: JOB_ID, jobId: JOB_ID, revisionNumber: 1, plannedAt: '2026-11-25T09:00:00.000Z', orderId: 'TEST-PO-1', itemCode: 'TESTITEM1', quantity: 900,
+  inkColors: 1, dueDate: null, dueDateSource: 'not_on_order', baseline: planSettings(JOB.jobSheet.baseline), recommended: planSettings(JOB.jobSheet.recommended),
+  changes: JOB.jobSheet.changes.map(({ lever, from, to }) => ({ lever, from, to })), savings: { kg: 8.7, amount: 435, currency: 'INR' }, status: 'draft', approvedAt: null,
+};
+const ready = data => ({ status: 'ready', data });
+const empty = reason => ({ status: 'empty', reason });
+const unavailable = (reason = 'source_failed') => ({ status: 'unavailable', reason });
+// May, June, July and September hold lots; August, October and November hold none.
+const month = (month, lots, boxes, warp, delam) => ({
+  month, lots, boxes, mainDefect: Object.fromEntries(['WARP', 'DELAM', 'STRENGTH', 'PRINT', 'CRACK'].map(defect => {
+    const matched = { WARP: warp, DELAM: delam }[defect] ?? 0;
+    return [defect, { lots: matched, sharePct: lots ? (matched / lots) * 100 : null }];
+  })),
+});
+const HISTORY = { basis: 'modeled', months: [
+  month('2026-05', 12, 15400, 3, 6), month('2026-06', 8, 9100, 1, 0), month('2026-07', 1, 1, 1, 0), month('2026-08', 0, 0, 0, 0),
+  month('2026-09', 20, 30800, 5, 4), month('2026-10', 0, 0, 0, 0), month('2026-11', 0, 0, 0, 0),
+] };
+const JOB_CARD = { jobId: JOB_ID, lotId: JOB_ID, itemCode: 'TESTITEM1', approvedAt: '2026-11-24T20:00:00.000Z', bytes: 23456, pages: 3 };
+const dated = { lotId: JOB_ID, jobId: JOB_ID, itemCode: 'TESTITEM1', plannedAt: '2026-11-25T09:00:00.000Z', status: 'draft' };
+const DELIVERY = { ...dated, dueDate: '2026-11-28', dueDateSource: 'order_review', daysRemaining: 3, late: false, approvedAt: null, dispatch: { status: 'not_connected' } };
+// Deliberately not in date order here: the page must keep the order the server sent.
+const PLANNING = { rows: [
+  { ...dated, jobId: 'JOB-A', itemCode: 'LATEITEM', quantity: 700, dueDate: '2026-10-05', dueDateSource: 'order_review', daysRemaining: -51, late: true, status: 'approved' },
+  { ...dated, jobId: 'JOB-B', itemCode: 'TODAYITEM', quantity: 800, dueDate: '2026-11-25', dueDateSource: 'order_review', daysRemaining: 0, late: false, status: 'approving' },
+  { ...dated, jobId: 'JOB-C', itemCode: 'AAAITEM', quantity: 1, dueDate: null, dueDateSource: 'not_on_order', daysRemaining: null, late: null },
+] };
+const pageBody = (latestPlan = ready(PLAN), sections = {}) => json(200, {
+  ok: true, version: 'insights-page-v1', generatedAt: '2026-11-25T10:00:00.000Z', timeZone: 'Asia/Kolkata', today: '2026-11-25',
+  sections: { latestPlan, history: ready(HISTORY), jobCard: ready(JOB_CARD), delivery: ready(DELIVERY), planning: ready(PLANNING),
+    softwareChecks: unavailable('not_connected'), photoAccuracy: unavailable('not_connected'), ...sections },
+});
+const DOWN = json(503, { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Down.' } });
+const LOT_CARDS = ['Planned lot', 'Modeled scrap', 'Modeled saving', 'Changed settings', /modeled comparison$/, /settings? changed$/i];
+const lotCard = (page, name) => page.getByRole('region', { name });
 const NOT_ENABLED = json(404, { ok: false, error: { code: 'ARC_NOT_ENABLED', message: 'Arc is not enabled on this deployment.' } });
 const PASS_WORDING = /pass level|meets pass|below pass|needs 0\.\d|earlier check|synthetic/i;
 
 /** Answers every API call the two pages make; `overrides` replaces one route's response. */
 async function mockApi(page, overrides = {}) {
   const reply = (key, fallback) => (key in overrides ? overrides[key] : fallback);
-  const calls = { explanation: [] };
+  const calls = { explanation: 0, attribution: [], page: 0, impact: 0 };
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/auth/config') return route.fulfill(json(200, { enabled: false, provider: 'firebase-google' }));
@@ -82,13 +112,20 @@ async function mockApi(page, overrides = {}) {
     }
     return route.fulfill(NOT_ENABLED);
   });
-  await page.route('**/impact/summary', route => route.fulfill(reply('impact', json(200, IMPACT))));
+  await page.route('**/impact/summary', route => { calls.impact += 1; return route.fulfill(NOT_ENABLED); });
+  await page.route('**/insights/page', async route => {
+    calls.page += 1;
+    // Read before the wait, so a held request answers for the account that sent it.
+    const answer = reply('page', pageBody());
+    await overrides.pageGate;
+    // A request the page has abandoned cannot be answered.
+    return route.fulfill(answer).catch(() => {});
+  });
   await page.route('**/jobs/*', route => route.fulfill(reply('job', json(200, JOB))));
-  await page.route('**/risk/explanation', async route => {
-    calls.explanation.push(route.request().postDataJSON());
-    // Held open so repeated clicks land while the first request is still in flight.
-    if (overrides.explanationDelayMs) await new Promise(resolve => setTimeout(resolve, overrides.explanationDelayMs));
-    return route.fulfill(reply('explanation', json(200, EXPLANATION)));
+  await page.route('**/risk/explanation', route => { calls.explanation += 1; return route.fulfill(NOT_ENABLED); });
+  await page.route('**/insights/attribution?*', route => {
+    calls.attribution.push(new URL(route.request().url()).search);
+    return route.fulfill(reply('attribution', json(200, ATTRIBUTION)));
   });
   return calls;
 }
@@ -108,6 +145,7 @@ for (const theme of ['dark', 'light']) {
 
     await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeAttached();
     await expect(page.getByRole('heading', { name: 'Start with a sample order.' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open Preparation Flow' })).toHaveAttribute('href', '#/prep-flow');
     await expect(page.getByRole('link', { name: 'Try a sample order' }).first()).toHaveAttribute('href', '#/new-lot/order');
     await expect(main.getByText('Modelled on our plant')).toHaveCount(0);
 
@@ -120,10 +158,10 @@ for (const theme of ['dark', 'light']) {
     await expect(route).toContainText('160 → 168 °C');
     await expect(route).toContainText('HIGH → MEDIUM');
 
-    const orders = page.getByRole('region', { name: 'Approved sample orders' });
+    const orders = page.getByRole('region', { name: 'Recent orders' });
     await expect(orders).not.toContainText('Newest first');
     await expect(orders).not.toContainText('Not connected');
-    const table = page.getByRole('table', { name: 'Lots from approved sample orders' });
+    const table = page.getByRole('table', { name: 'Recent lots' });
     const first = table.getByRole('row').nth(1);
     await expect(first).toContainText('TESTITEM1');
     await expect(first).toContainText('Stage not recorded');
@@ -133,13 +171,14 @@ for (const theme of ['dark', 'light']) {
     await expect(main.getByText('Humidity 55% confirmed. Paper moisture 8.1%.')).toBeVisible();
 
     const card = page.getByRole('region', { name: 'Job card' });
+    await expect(card.getByRole('link', { name: 'Open job card' })).toHaveAttribute('href', `#/new-lot/approve?job=${JOB_ID}`);
     await expect(card).toContainText('TESTITEM1');
     await expect(card).toContainText('Recycled 5-ply BC, 900 boxes');
     await expect(card).toContainText('160 → 168 °C');
     await expect(card).not.toContainText('Sample, not approved');
 
     const trust = page.getByRole('region', { name: 'How far to trust each model' });
-    await expect(trust).toContainText('Fit score on 150 test lots.');
+    await expect(trust).toContainText('Fit score on 150 modeled lots.');
     for (const value of ['0.41', '0.52', '0.33', '0.66', '−0.06']) await expect(trust).toContainText(value);
     await expect(trust.getByText('Low confidence')).toHaveCount(1);
 
@@ -153,52 +192,55 @@ for (const theme of ['dark', 'light']) {
     expect(await main.innerText()).not.toMatch(PASS_WORDING);
   });
 
-  test(`Insights shows the mocked impact and model scores in the ${theme} theme`, async ({ page }) => {
-    await mockApi(page);
+  test(`Insights shows the latest planned lot and model scores in the ${theme} theme`, async ({ page }) => {
+    const calls = await mockApi(page);
     await open(page, '#/insights', theme);
     const main = page.locator('main');
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Insights');
-    await expect(page.getByRole('region', { name: 'Lots scored' })).toContainText('123lots');
-    await expect(page.getByRole('region', { name: 'Lots scored' })).toContainText('120 with changed settings');
-    await expect(page.getByRole('region', { name: 'Modeled scrap' })).toContainText('4.44%');
-    await expect(page.getByRole('region', { name: 'Modeled scrap' })).toContainText('Down from 5.55%');
-    const saving = page.getByRole('region', { name: 'Modeled saving' });
-    await expect(saving).toContainText('₹4,321');
-    await expect(saving).toContainText('In one held-out month. Not a measured saving.');
-    await expect(saving).not.toContainText('a month');
-    await expect(page.getByRole('region', { name: 'Board saved' })).toContainText('87kg');
+    await expect(lotCard(page, 'Planned lot')).toContainText('900boxes');
+    await expect(lotCard(page, 'Planned lot')).toContainText('TESTITEM1, order TEST-PO-1');
+    await expect(lotCard(page, 'Modeled scrap')).toContainText('61.5kg');
+    await expect(lotCard(page, 'Modeled scrap')).toContainText('Down from 70.2 kg');
+    await expect(lotCard(page, 'Modeled saving')).toContainText('₹435');
+    await expect(lotCard(page, 'Modeled saving')).toContainText('Not a measured saving');
+    await expect(lotCard(page, 'Changed settings')).toContainText('2of 7');
+    expect(calls.impact).toBe(0);
+    await expect(main).not.toContainText(/held-out month|Lots scored|Modeled board saved/i);
+    await expect(main).not.toContainText(/Every view is labelled|Recorded reference case|Only step one/);
     await expect(main.getByText('Model estimate', { exact: true })).toHaveCount(0);
     await expect(main.getByText('Modeled records', { exact: true })).toHaveCount(0);
 
-    const compare = page.getByRole('region', { name: 'Held-out month, September 2026' });
-    for (const value of ['5.55%', '4.44%', '₹50,000', '₹45,679']) await expect(compare).toContainText(value);
-    await expect(compare).toContainText('Modeled, one held-out month. Not a measured saving.');
+    const compare = lotCard(page, 'Latest lot TESTITEM1, modeled comparison');
+    await expect(compare.getByRole('group', { name: 'Modeled scrap', exact: true })).toHaveText('Modeled scrapEntered plan70.2 kgRecommended plan61.5 kg');
+    await expect(compare.getByRole('group', { name: 'Modeled scrap cost' })).toHaveText('Modeled scrap costEntered plan₹3,510Recommended plan₹3,075');
+    await expect(compare).toContainText('Model estimates for one lot. Not measured savings.');
 
     const fit = page.getByRole('region', { name: 'How well the five models hold up' });
-    await expect(fit).toContainText('150 test lots, September 2026');
-    await expect(fit.getByRole('list', { name: 'Fit score on held-out test lots' }).getByRole('listitem'))
+    await expect(fit).toContainText('150 modeled lots, September 2026');
+    await expect(fit.getByRole('list', { name: 'Fit score on modeled lots' }).getByRole('listitem'))
       .toHaveText(['Warp0.41', 'Delamination0.52', 'Strength0.33', 'Print0.66', 'Crack−0.06low confidence']);
     await expect(page.getByRole('region', { name: 'Reading this chart' })).toContainText('Crack is −0.06. Low confidence.');
 
     const settings = page.getByRole('region', { name: 'Two settings changed' });
     await expect(settings).toContainText('Roll temperature160 → 168 °C');
     await expect(settings).toContainText('Gum applicationHIGH → MEDIUM');
+    await expect(settings).toContainText('No modeled defect rate rises.');
 
-    await expect(page.getByRole('region', { name: 'Software checks' })).toContainText('No stored test-run summary yet.');
-    await expect(page.getByRole('region', { name: 'Photo diagnosis' })).toContainText('No stored accuracy run over the ten approved photos yet');
-    await expect(page.getByRole('region', { name: 'Approved job card' })).toContainText('The card check does not return a page count or file size yet.');
-    for (const title of ['Software checks', 'Photo diagnosis', 'Approved job card']) {
+    await expect(page.getByRole('region', { name: 'Software checks' })).toContainText('No test run is recorded for this release, so no count is shown.');
+    await expect(page.getByRole('region', { name: 'Photo diagnosis' })).toContainText('No run over the ten approved photos is recorded for this release');
+    await expect(page.getByRole('region', { name: 'Approved job card' })).toContainText('3 pages23,456 bytes');
+    for (const title of ['Software checks', 'Photo diagnosis']) {
       await expect(page.getByRole('region', { name: title })).not.toContainText('Not connected');
     }
     await expect(page.getByRole('region', { name: 'Capacity' })).toContainText('No machine or workforce data is read today.');
-    for (const title of ['Defect intelligence', 'Delivery timeline', 'Throughput', 'Capacity', 'Production planning']) {
+    for (const title of ['Defect intelligence', 'Throughput', 'Capacity', 'Production planning']) {
       await expect(page.getByRole('region', { name: title })).not.toContainText(/Not connected|Empty until lot history is connected|Sample|Future/);
     }
     await expect(page.getByRole('status').filter({ hasText: 'Crack model: low confidence' })).toBeVisible();
     const text = await main.innerText();
     expect(text).not.toMatch(PASS_WORDING);
-    for (const stale of ['43 passed', '7 of 10', '16,994', '₹925', '100.4', '+0.751']) expect(text).not.toContain(stale);
+    for (const stale of ['43 passed', '7 of 10', '16,994', '₹925', '100.4', '1,300', '83.0', '+0.751']) expect(text).not.toContain(stale);
   });
 }
 
@@ -211,11 +253,12 @@ test('Home shows not-connected states, not numbers, when records are missing', a
   const trust = page.getByRole('region', { name: 'How far to trust each model' });
   await expect(trust).toContainText('Model scores could not be read from the status route, so no score is shown.');
   await expect(trust).not.toContainText('Not connected');
+  await expect(page.getByRole('status').filter({ hasText: 'Model status could not be read' })).toBeVisible();
   await expect(trust).not.toContainText(/\d\.\d\d/);
   await expect(page.locator('main').getByText('No prepared run yet. Try a sample order to make one.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Production route' })).toContainText('No stored plan yet');
   await expect(page.getByRole('region', { name: 'Job card' })).toContainText('No draft is waiting for approval.');
-  await expect(page.getByRole('table', { name: 'Lots from approved sample orders' })).toContainText('No lots yet.');
+  await expect(page.getByRole('table', { name: 'Recent lots' })).toContainText('No lots yet.');
   await expect(page.getByRole('table', { name: 'Recent activity' })).toContainText('No activity recorded yet.');
 });
 
@@ -228,50 +271,228 @@ test('Home hides scrap figures from a job planned in another session', async ({ 
 });
 
 test('Insights shows not-connected states when impact and scores are missing', async ({ page }) => {
-  const down = json(503, { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Down.' } });
-  await mockApi(page, { impact: down, status: down, lots: json(200, { ok: true, lots: [], events: [] }) });
+  await mockApi(page, { page: DOWN, status: DOWN, lots: json(200, { ok: true, lots: [], events: [] }) });
   await open(page, '#/insights');
-  await expect(page.getByRole('region', { name: 'Impact' })).toContainText('The impact summary could not be read, so no saving or scrap figure is shown.');
-  await expect(page.getByRole('region', { name: 'How well the five models hold up' })).toContainText('Model scores could not be read from the status route, so no score is shown.');
-  for (const title of ['Impact', 'How well the five models hold up']) {
-    await expect(page.getByRole('region', { name: title })).not.toContainText('Not connected');
-  }
-  await expect(page.getByRole('region', { name: 'What moved the estimate' })).toContainText('No stored lot to explain yet.');
+  for (const name of LOT_CARDS) await expect(lotCard(page, name)).toContainText('The lot could not be read.');
+  await expect(page.getByRole('region', { name: 'How well the five models hold up' })).toContainText('Model scores are not available right now.');
+  await expect(page.getByRole('region', { name: 'How well the five models hold up' })).not.toContainText('Not connected');
+  await expect(page.getByRole('region', { name: 'What moved the estimate' })).toContainText('The lot could not be read.');
   await expect(page.locator('main')).not.toContainText('₹');
-  await expect(page.getByRole('status').filter({ hasText: 'low confidence' })).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'model: low confidence' })).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'Model status could not be read' })).toContainText('A low-confidence model may not be flagged.');
 });
 
-test('What moved the estimate sends the stored plan and shows the rows exactly as returned', async ({ page }) => {
+test('What moved the estimate loads for the latest job without a button or a Gemini call', async ({ page }) => {
   const calls = await mockApi(page);
   await open(page, '#/insights');
   const panel = page.getByRole('region', { name: 'What moved the estimate' });
-  await expect(panel.getByRole('combobox', { name: 'Lot' })).toHaveValue(JOB_ID);
-  expect(calls.explanation).toHaveLength(0);
-
-  await panel.getByRole('button', { name: 'Show what moved the estimate' }).click();
   await expect(panel.getByTestId('attribution-value')).toHaveText(['+0.512', '+0.033', '−0.104']);
-  await expect(panel).toContainText('Humidity');
-  await expect(panel).toContainText('Orange raises Warp risk. Green lowers it.');
-  expect(calls.explanation).toHaveLength(1);
-  const [body] = calls.explanation;
-  expect(body.order).not.toHaveProperty('sourcePoNumber');
-  expect(body.conditions).toEqual({ runDate: '2026-11-25', shift: 'DAY', ambientRhPct: 55, ambientTempC: 27, paperMoisturePct: 8.1 });
-  expect(body.prediction).toEqual(JOB.jobSheet.baseline.risk);
-  expect(body.optimization.best).toEqual(JOB.jobSheet.recommended);
-  expect(body.optimization.savings).toEqual({ kg: 8.7, inr: 435 });
+  await expect(panel).toContainText('Latest lot TESTITEM1, percentage points');
+  await expect(panel.getByRole('listitem')).toHaveText(['Humidity+0.512pts', 'Drying time+0.033pts', 'Gum application−0.104pts']);
+  await expect(panel).toContainText('Bars to the right raise Warp risk. Bars to the left lower it.');
+  await expect(panel.getByRole('button', { name: 'Show what moved the estimate' })).toHaveCount(0);
+  await expect(panel).not.toContainText('Low confidence');
 
-  await panel.getByRole('button', { name: 'Delamination' }).click();
-  await expect(panel.getByTestId('attribution-value')).toHaveText(['+0.271']);
-  await expect(panel).toContainText('Gum viscosity');
+  await panel.getByRole('button', { name: 'Delamination' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(panel.getByRole('listitem')).toHaveText(['Gum viscosity+0.271pts']);
+  await panel.getByRole('button', { name: 'Crack' }).click();
+  await expect(panel.getByRole('listitem')).toHaveText(['Humidity and paper moistureLow confidence+0.044pts']);
+  expect(calls.attribution).toEqual([`?jobId=${JOB_ID}`]);
+  expect(calls.explanation).toBe(0);
 });
 
-test('a failed explanation shows the server message and no rows', async ({ page }) => {
-  await mockApi(page, { explanation: json(503, { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'The evidence-grounded risk explanation is temporarily unavailable.' } }) });
+test('a stored currency conflict is stated, with no rows and no Retry', async ({ page }) => {
+  const message = "This lot's record cannot be explained in its stored currency.";
+  await mockApi(page, { attribution: json(409, { ok: false, error: { code: 'CONFLICT', message } }) });
   await open(page, '#/insights');
   const panel = page.getByRole('region', { name: 'What moved the estimate' });
-  await panel.getByRole('button', { name: 'Show what moved the estimate' }).click();
-  await expect(panel.getByRole('alert')).toHaveText('The evidence-grounded risk explanation is temporarily unavailable.');
+  await expect(panel.getByRole('alert')).toHaveText(message);
   await expect(panel.getByTestId('attribution-value')).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: /Retry/ })).toHaveCount(0);
+});
+
+for (const [name, answer, said] of [
+  ['the query fails', json(503, { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'The attribution query timed out.' } }), 'The attribution query timed out.'],
+  ['the answer names another job', json(200, { ...ATTRIBUTION, jobId: 'JOB-TEST-9999' }), 'Attribution could not be read.'],
+]) {
+  test(`when ${name}, attribution shows no rows and Retry reads it again`, async ({ page }) => {
+    const overrides = { attribution: answer };
+    await mockApi(page, overrides);
+    await open(page, '#/insights');
+    const panel = page.getByRole('region', { name: 'What moved the estimate' });
+    await expect(panel.getByRole('alert')).toContainText(said);
+    await expect(panel.getByTestId('attribution-value')).toHaveCount(0);
+    delete overrides.attribution;
+    await panel.getByRole('button', { name: 'Retry, attribution' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(panel.getByTestId('attribution-value')).toHaveCount(3);
+  });
+}
+
+test('attribution asks for nothing when there is no planned lot', async ({ page }) => {
+  const calls = await mockApi(page, { page: pageBody(empty('no_plan')) });
+  await open(page, '#/insights');
+  await expect(page.getByRole('region', { name: 'What moved the estimate' })).toContainText('No planned lot yet.');
+  expect(calls.attribution).toEqual([]);
+});
+
+const card = (page, name) => page.getByRole('region', { name });
+const CARDS = ['Modeled defect intelligence', 'Modeled throughput', 'Approved job card', 'Delivery timeline', 'Production planning'];
+
+for (const theme of ['dark', 'light']) {
+  test(`defect shares are shown by month, with empty months in words, in the ${theme} theme`, async ({ page }) => {
+    await mockApi(page);
+    await open(page, '#/insights', theme);
+    const history = card(page, 'Modeled defect intelligence');
+    await expect(history).toContainText('Share of lots where this was the main defect, by month');
+    const warp = history.getByRole('list', { name: 'Warp, share of modeled lots by month' }).getByRole('listitem');
+    await expect(warp).toHaveText(['May25%, 3 of 12 lots', 'Jun12.5%, 1 of 8 lots', 'Jul100%, 1 of 1 lot', 'AugNo modeled lots',
+      'Sep25%, 5 of 20 lots', 'OctNo modeled lots', 'NovNo modeled lots']);
+    await history.getByRole('button', { name: 'Delam' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(history.getByRole('button', { name: 'Delam' })).toHaveAttribute('aria-pressed', 'true');
+    const delam = history.getByRole('list', { name: 'Delamination, share of modeled lots by month' }).getByRole('listitem');
+    await expect(delam.nth(0)).toHaveText('May50%, 6 of 12 lots');
+    await expect(delam.nth(1)).toHaveText('Jun0%, 0 of 8 lots');
+    // The column is as tall as the share, on a full scale of 100%.
+    const heights = await delam.nth(0).locator('.in-column').evaluate(column => column.firstElementChild.getBoundingClientRect().height / column.getBoundingClientRect().height);
+    expect(heights).toBeCloseTo(0.5, 1);
+  });
+}
+
+test('throughput shows modeled boxes and lots by month', async ({ page }) => {
+  await mockApi(page);
+  await open(page, '#/insights');
+  await expect(card(page, 'Modeled throughput').getByRole('listitem')).toHaveText(['May15,400 boxes12 lots', 'Jun9,100 boxes8 lots',
+    'Jul1 box1 lot', 'AugNo modeled lots', 'Sep30,800 boxes20 lots', 'OctNo modeled lots', 'NovNo modeled lots']);
+  const tracks = await card(page, 'Modeled throughput').locator('.in-bar').evaluateAll(bars => bars.map(bar => Math.round(bar.getBoundingClientRect().width)));
+  expect(new Set(tracks).size).toBe(1);
+});
+
+test('the job card shows the stored pages and bytes for the named lot', async ({ page }) => {
+  await mockApi(page);
+  await open(page, '#/insights');
+  // 20:00 UTC on 24 November is 25 November at the plant.
+  await expect(card(page, 'Approved job card')).toHaveText('Approved job card3 pages23,456 bytesStored PDF for lot TESTITEM1, approved 25 Nov 2026.');
+});
+
+for (const [name, change, timeline, headline] of [
+  ['a draft with days left', {}, ['Planned25 Nov 2026', 'Supervisor job cardApproval pending', 'Due date28 Nov 2026', 'DispatchNot connected'], '3 days remaining'],
+  ['an approved lot past due', { dueDate: '2026-11-24', daysRemaining: -1, late: true, status: 'approved', approvedAt: '2026-11-25T09:30:00.000Z' },
+    ['Planned25 Nov 2026', 'Supervisor job cardApproved 25 Nov 2026', 'Due date24 Nov 2026', 'DispatchNot connected'], 'Late, 1 day past due'],
+  ['a lot due today', { dueDate: '2026-11-25', daysRemaining: 0 }, null, 'Due today'],
+  ['no due date', { dueDate: null, dueDateSource: 'not_on_order', daysRemaining: null, late: null },
+    ['Planned25 Nov 2026', 'Supervisor job cardApproval pending', 'Due dateNot recorded', 'DispatchNot connected'], null],
+]) {
+  test(`the delivery timeline shows ${name}`, async ({ page }) => {
+    await mockApi(page, { page: pageBody(ready(PLAN), { delivery: ready({ ...DELIVERY, ...change }) }) });
+    await open(page, '#/insights');
+    const delivery = card(page, 'Delivery timeline');
+    if (timeline) await expect(delivery.getByRole('listitem')).toHaveText(timeline);
+    if (headline) await expect(delivery.locator('.in-due')).toHaveText(headline);
+    else await expect(delivery).not.toContainText(/remaining|past due|Due today/);
+    if (!change.late) await expect(delivery).not.toContainText('Late,');
+  });
+}
+
+test('production planning keeps the server order, with status and late flag, and links to Planning', async ({ page }) => {
+  await mockApi(page);
+  await open(page, '#/insights');
+  const planning = card(page, 'Production planning');
+  await expect(planning.getByRole('listitem')).toHaveText([
+    'LATEITEM700 boxes, planned 25 Nov 2026Due 5 Oct 2026Late, 51 days past dueApproved',
+    'TODAYITEM800 boxes, planned 25 Nov 2026Due 25 Nov 2026Due todayApproval pending',
+    'AAAITEM1 box, planned 25 Nov 2026Due date not recordedDraft',
+  ]);
+  await expect(planning.getByRole('link', { name: 'Open Planning' })).toHaveAttribute('href', '#/planning');
+});
+
+test('connected cards sit above the section for what is not connected', async ({ page }) => {
+  await mockApi(page);
+  await open(page, '#/insights');
+  const top = async locator => (await locator.boundingBox()).y;
+  const heading = await top(page.getByRole('heading', { name: 'Not connected yet' }));
+  for (const name of CARDS) expect(await top(card(page, name)), name).toBeLessThan(heading);
+  expect(await top(card(page, 'Capacity'))).toBeGreaterThan(heading);
+});
+
+const SECTION_NAMES = ['history', 'jobCard', 'delivery', 'planning'];
+for (const [name, section, said] of [
+  ['empty', { history: empty('no_history'), jobCard: empty('no_approved_plan'), delivery: empty('no_plan'), planning: empty('no_plan') },
+    ['No modeled lots are recorded from May to November.', 'No modeled lots are recorded from May to November.', 'No approved job card yet.', 'No planned lot yet.', 'No planned lot yet.']],
+  ['unavailable', Object.fromEntries(SECTION_NAMES.map(key => [key, unavailable()])),
+    ['Modeled history could not be read.', 'Modeled history could not be read.', 'The job card PDF could not be read.', 'The delivery dates could not be read.', 'The planned lots could not be read.']],
+]) {
+  test(`${name} sections say so on their own cards, with no figure`, async ({ page }) => {
+    await mockApi(page, { page: pageBody(ready(PLAN), section) });
+    await open(page, '#/insights');
+    for (const [index, title] of CARDS.entries()) {
+      await expect(card(page, title)).toContainText(said[index]);
+      await expect(card(page, title)).not.toContainText(/\d/);
+      await expect(card(page, title).getByRole('button', { name: /^Retry/ })).toHaveCount(name === 'unavailable' ? 1 : 0);
+    }
+    await expect(lotCard(page, 'Planned lot')).toContainText('900boxes');
+  });
+}
+
+const suite = (id, status, total = null, passed = null, failed = null, skipped = null) => ({ id, status, total, passed, failed, skipped });
+const CHECKS = { testedCommit: 'abc1234'.padEnd(40, '0'), testedAt: '2026-11-24T20:00:00.000Z', suites: [
+  suite('unit', 'passed', 1203, 1201, 0, 2), suite('evals_offline', 'failed', 57, 54, 3, 0),
+  suite('browser', 'not_run'), suite('web_build', 'passed'),
+] };
+const PHOTOS = { testedCommit: CHECKS.testedCommit, ranAt: '2026-11-24T20:00:00.000Z', model: 'gemini-test-model', total: 10, matched: 6, mismatched: 3, failed: 1 };
+
+for (const theme of ['dark', 'light']) {
+  test(`the release evidence cards show the recorded run and its limits in the ${theme} theme`, async ({ page }) => {
+    await mockApi(page, { page: pageBody(ready(PLAN), { softwareChecks: ready(CHECKS), photoAccuracy: ready(PHOTOS) }) });
+    await open(page, '#/insights', theme);
+    const checks = card(page, 'Software checks');
+    await expect(checks.getByRole('listitem')).toHaveText(['Unit tests1,201 of 1,203 passed, 2 skipped',
+      'Offline evals54 of 57 passed, 3 failed', 'Browser testsNot run', 'Web buildPassed']);
+    // 20:00 UTC on 24 November is 25 November at the plant.
+    await expect(checks).toContainText('Run 25 Nov 2026 on commit abc1234. Software tests, not plant validation.');
+    await expect(card(page, 'Photo diagnosis')).toHaveText('Photo diagnosis6 of 10labels matched on the approved photos1 call returned no result' +
+      'Run 25 Nov 2026 with gemini-test-model. Ten photos are too few to call it accurate.');
+    await page.setViewportSize({ width: 375, height: 800 });
+    await expect(checks.getByRole('listitem').first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    for (const title of ['Software checks', 'Photo diagnosis']) {
+      const box = await card(page, title).boundingBox();
+      expect(box.x + box.width, title).toBeLessThanOrEqual(375);
+    }
+  });
+}
+
+test('a release evidence card that could not be read offers Retry and shows no figure', async ({ page }) => {
+  await mockApi(page, { page: pageBody(ready(PLAN), { softwareChecks: unavailable(), photoAccuracy: unavailable() }) });
+  await open(page, '#/insights');
+  for (const [title, said] of [['Software checks', 'The test run could not be read.'], ['Photo diagnosis', 'The photo run could not be read.']]) {
+    await expect(card(page, title)).toContainText(said);
+    await expect(card(page, title)).not.toContainText(/\d/);
+    await expect(card(page, title).getByRole('button', { name: /^Retry/ })).toHaveCount(1);
+  }
+});
+
+test('a card that is not configured says job card storage is not connected', async ({ page }) => {
+  await mockApi(page, { page: pageBody(ready(PLAN), { jobCard: unavailable('not_configured') }) });
+  await open(page, '#/insights');
+  await expect(card(page, 'Approved job card')).toContainText('Job card storage is not connected.');
+  await expect(card(page, 'Approved job card').getByRole('button')).toHaveCount(0);
+});
+
+test('Retry on a failed section reads the page again', async ({ page }) => {
+  const overrides = { page: pageBody(ready(PLAN), { history: unavailable() }) };
+  const calls = await mockApi(page, overrides);
+  await open(page, '#/insights');
+  const retry = page.getByRole('button', { name: 'Retry, throughput' });
+  await expect(retry).toBeVisible();
+  delete overrides.page;
+  const before = calls.page;
+  await retry.focus();
+  await page.keyboard.press('Enter');
+  await expect(card(page, 'Modeled throughput')).toContainText('15,400 boxes');
+  expect(calls.page).toBe(before + 1);
 });
 
 test('Ask Insights opens the Arc panel instead of a separate chat', async ({ page }) => {
@@ -280,6 +501,14 @@ test('Ask Insights opens the Arc panel instead of a separate chat', async ({ pag
   await page.getByRole('button', { name: 'Ask Insights' }).click();
   await expect(page.getByRole('dialog', { name: 'Arc by Momentum' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Close Arc by Momentum' })).toBeVisible();
+});
+
+test('the measured savings card calls only the scrap and savings figures modeled', async ({ page }) => {
+  await mockApi(page);
+  await open(page, '#/insights');
+  const card = page.getByRole('region', { name: 'Measured savings are not on this page.' });
+  await expect(card).toContainText('Scrap and savings figures are modeled.');
+  await expect(card).not.toContainText('Every figure is modeled');
 });
 
 test('the pause control stops the Insights animation and is announced', async ({ page }) => {
@@ -291,6 +520,31 @@ test('the pause control stops the Insights animation and is announced', async ({
   await expect(pause).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.in-mo')).toHaveClass(/paused/);
 });
+
+for (const theme of ['dark', 'light']) {
+  test(`the conveyor schematic sits clear of its text at phone width in the ${theme} theme`, async ({ page }) => {
+    await mockApi(page);
+    await open(page, '#/insights', theme);
+    const scene = page.locator('.in-mo');
+    const boxes = async () => Promise.all([scene, scene.locator('.in-stage'), scene.getByRole('button', { name: 'Pause or resume' })]
+      .map(part => part.boundingBox()));
+
+    // At desktop width the drawing still fills the card, behind the text.
+    const [card, stage] = await boxes();
+    expect(Math.abs(stage.width - card.width)).toBeLessThanOrEqual(2);
+    expect(Math.abs(stage.height - card.height)).toBeLessThanOrEqual(2);
+
+    await page.setViewportSize({ width: 375, height: 800 });
+    const [phoneCard, phoneStage, pause] = await boxes();
+    expect(phoneStage.y).toBeGreaterThanOrEqual(pause.y + pause.height);
+    expect(phoneStage.y + phoneStage.height).toBeLessThanOrEqual(phoneCard.y + phoneCard.height + 1);
+    // The machine, from x 294 of the 768 wide view, starts at the card's left edge and ends inside it.
+    const scale = phoneStage.width / 768;
+    expect(Math.abs(phoneStage.x + 294 * scale - phoneCard.x)).toBeLessThanOrEqual(2);
+    expect(phoneStage.x + 766 * scale).toBeLessThanOrEqual(phoneCard.x + phoneCard.width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  });
+}
 
 test('Home shows conditions as entered, not confirmed, when the record says so', async ({ page }) => {
   const unconfirmed = structuredClone(JOB);
@@ -313,36 +567,6 @@ test('Home shows no figures from a job record that belongs to another lot', asyn
   await expect(page.getByRole('region', { name: 'Latest run steps' }).getByRole('listitem').nth(2)).toHaveText('Not done: Conditions confirmedNot known here');
 });
 
-test('attribution labels a defect the stored plan marks advisory as low confidence', async ({ page }) => {
-  await mockApi(page);
-  await open(page, '#/insights');
-  const panel = page.getByRole('region', { name: 'What moved the estimate' });
-  await panel.getByRole('button', { name: 'Show what moved the estimate' }).click();
-  await expect(panel.getByTestId('attribution-value')).toHaveText(['+0.512', '+0.033', '−0.104']);
-  await expect(panel.getByTestId('attribution-confidence')).toHaveCount(0);
-  await panel.getByRole('button', { name: 'Crack' }).click();
-  await expect(panel.getByTestId('attribution-value')).toHaveText(['+0.044']);
-  await expect(panel.getByTestId('attribution-confidence')).toHaveText('Low confidence. Supervised use only.');
-});
-
-test('a double click on the explanation button sends one request', async ({ page }) => {
-  const calls = await mockApi(page, { explanationDelayMs: 600 });
-  await open(page, '#/insights');
-  const panel = page.getByRole('region', { name: 'What moved the estimate' });
-  await panel.getByRole('button', { name: 'Show what moved the estimate' }).dblclick();
-  await expect(panel.getByTestId('attribution-value')).toHaveText(['+0.512', '+0.033', '−0.104']);
-  expect(calls.explanation).toHaveLength(1);
-});
-
-test('three clicks in one task send one explanation request', async ({ page }) => {
-  const calls = await mockApi(page, { explanationDelayMs: 600 });
-  await open(page, '#/insights');
-  const button = page.getByRole('region', { name: 'What moved the estimate' }).getByRole('button', { name: 'Show what moved the estimate' });
-  await button.evaluate(element => { element.click(); element.click(); element.click(); });
-  await expect(page.getByTestId('attribution-value')).toHaveText(['+0.512', '+0.033', '−0.104']);
-  expect(calls.explanation).toHaveLength(1);
-});
-
 // 720 px wide is the 1440 px design at 200% zoom.
 for (const hash of ['#/home', '#/insights']) {
   test(`${hash} fits at phone width and at 200% zoom, with nothing scrolling sideways inside main`, async ({ page }) => {
@@ -352,7 +576,7 @@ for (const hash of ['#/home', '#/insights']) {
       await page.goto('about:blank');
       await page.goto('/app/' + hash);
       await expect(page.locator('main .cd').first()).toBeVisible();
-      await expect(page.locator('main').getByText(hash === '#/home' ? 'TESTITEM1' : '₹4,321').first()).toBeVisible();
+      await expect(page.locator('main').getByText(hash === '#/home' ? 'TESTITEM1' : '₹3,075').first()).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       // Text kept only for screen readers is clipped on purpose, and shapes inside an SVG are
       // clipped by the SVG's own box, which is checked; both are left out.
@@ -370,3 +594,344 @@ for (const hash of ['#/home', '#/insights']) {
     }
   });
 }
+
+test('the lot cards say they are reading, then show the plan', async ({ page }) => {
+  let release;
+  await mockApi(page, { pageGate: new Promise(resolve => { release = resolve; }) });
+  await open(page, '#/insights');
+  for (const name of LOT_CARDS) await expect(lotCard(page, name)).toContainText('Reading the lot…');
+  await expect(page.locator('main')).not.toContainText('₹');
+  release();
+  await expect(lotCard(page, 'Planned lot')).toContainText('900boxes');
+});
+
+test('an account with no planned lot gets an empty state with no figure, and a way to start one', async ({ page }) => {
+  await mockApi(page, { page: pageBody({ status: 'empty', reason: 'no_plan' }) });
+  await open(page, '#/insights');
+  for (const name of LOT_CARDS) {
+    await expect(lotCard(page, name)).toContainText('No planned lot yet.');
+    await expect(lotCard(page, name)).not.toContainText(/\d/);
+    await expect(lotCard(page, name).getByRole('link', { name: /^Start a lot/ })).toHaveAttribute('href', '#/new-lot/order');
+  }
+});
+
+for (const [source, answer] of [
+  ['the section is unavailable', pageBody({ status: 'unavailable', reason: 'source_failed' })],
+  ['the request fails', DOWN],
+  ['the response has no sections', json(200, { ok: true })],
+]) {
+  test(`when ${source}, the lot cards say so and Retry reads the page again from the keyboard`, async ({ page }) => {
+    const overrides = { page: answer };
+    const calls = await mockApi(page, overrides);
+    await open(page, '#/insights');
+    for (const name of LOT_CARDS) await expect(lotCard(page, name)).toContainText('The lot could not be read.');
+    await expect(page.locator('main')).not.toContainText('No planned lot yet.');
+    delete overrides.page;
+    const before = calls.page;
+    await page.getByRole('button', { name: 'Retry, modeled saving' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(lotCard(page, 'Modeled saving')).toContainText('₹435');
+    expect(calls.page).toBe(before + 1);
+  });
+}
+
+test('a costlier plan is shown with a true minus sign and the stored trade-off', async ({ page }) => {
+  const plan = structuredClone(PLAN);
+  plan.recommended.risk.scrapKg = 75.4;
+  plan.savings = { kg: -5.2, amount: -260, currency: 'INR' };
+  const job = structuredClone(JOB);
+  job.jobSheet.recommended.risk.ratesPct.STRENGTH = 0.878;
+  await mockApi(page, { page: pageBody({ status: 'ready', data: plan }), job: json(200, job) });
+  await open(page, '#/insights');
+  await expect(lotCard(page, 'Modeled saving').locator('.n')).toHaveText('\u2212₹260');
+  await expect(lotCard(page, 'Modeled saving')).toContainText('Higher modeled cost. Not a measured saving');
+  await expect(lotCard(page, 'Modeled scrap')).toContainText('Up from 70.2 kg');
+  // The cost still falls in the job record, so the line says both.
+  await expect(lotCard(page, 'Two settings changed')).toContainText('Modeled estimate. Strength risk goes from 0.8% to 0.878%. Total cost still falls.');
+});
+
+test('a plan that changes nothing shows 0 of 7 and keeps the entered settings', async ({ page }) => {
+  const plan = { ...structuredClone(PLAN), changes: [], recommended: PLAN.baseline, savings: { kg: 0, amount: 0, currency: 'INR' } };
+  await mockApi(page, { page: pageBody({ status: 'ready', data: plan }) });
+  await open(page, '#/insights');
+  await expect(lotCard(page, 'Changed settings')).toContainText('0of 7');
+  await expect(lotCard(page, 'Modeled scrap')).toContainText('Same as the entered plan');
+  await expect(lotCard(page, 'No settings changed')).toContainText('The entered settings are kept.');
+});
+
+for (const [source, answer] of [
+  ['cannot be read', DOWN],
+  ['belongs to another job', json(200, { ...JOB, jobSheet: { ...JOB.jobSheet, jobId: 'JOB-TEST-9999' } })],
+]) {
+  test(`when the job record ${source}, no trade-off is claimed and Retry reads it again`, async ({ page }) => {
+    const overrides = { job: answer };
+    await mockApi(page, overrides);
+    await open(page, '#/insights');
+    const settings = lotCard(page, 'Two settings changed');
+    await expect(settings).toContainText('The trade-off could not be read.');
+    await expect(settings).not.toContainText(/risk goes|rate rises/);
+    await expect(settings).toContainText('160 → 168 °C');
+    delete overrides.job;
+    await settings.getByRole('button', { name: 'Retry, trade-off' }).click();
+    await expect(settings).toContainText('No modeled defect rate rises.');
+  });
+}
+
+// The second account's plan shares no figure with the first, so any of these on screen is a leak.
+const OTHER_PLAN = {
+  ...structuredClone(PLAN), jobId: 'JOB-TEST-0002', lotId: 'JOB-TEST-0002', orderId: 'OTHER-PO-7', itemCode: 'OTHERITEM', quantity: 2750,
+  baseline: planSettings({ levers, risk: risk(40.8, {}) }), recommended: planSettings({ levers, risk: risk(33.1, {}) }),
+  changes: [{ lever: 'dryingHours', from: 5, to: 6 }], savings: { kg: 7.7, amount: 385, currency: 'INR' },
+};
+const FIRST_FIGURES = /TESTITEM1|TEST-PO-1|900\s*boxes|70\.2|61\.5|₹435|₹3,510|₹3,075|160 → 168/;
+
+for (const [name, second, expected] of [
+  ['another plan', pageBody({ status: 'ready', data: OTHER_PLAN }), '2,750boxes'],
+  ['no plan', pageBody({ status: 'empty', reason: 'no_plan' }), 'No planned lot yet.'],
+  ['a failed read', DOWN, 'The lot could not be read.'],
+]) {
+  test(`nothing of one account's lot stays on screen for an account with ${name}`, async ({ page }) => {
+    const overrides = {};
+    await mockApi(page, overrides);
+    await open(page, '#/insights');
+    const main = page.locator('main');
+    await expect(lotCard(page, 'Planned lot')).toContainText('900boxes');
+    await page.getByRole('link', { name: 'Home', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeAttached();
+
+    let release;
+    Object.assign(overrides, { page: second, pageGate: new Promise(resolve => { release = resolve; }), lots: json(200, { ok: true, lots: [], events: [] }) });
+    await page.getByRole('link', { name: 'Insights', exact: true }).click();
+    await expect(lotCard(page, 'Planned lot')).toContainText('Reading the lot…');
+    const lotText = async () => (await Promise.all(LOT_CARDS.map(card => lotCard(page, card).innerText()))).join('\n');
+    expect(await lotText()).not.toMatch(FIRST_FIGURES);
+    release();
+    await expect(lotCard(page, 'Planned lot')).toContainText(expected);
+    expect(await lotText()).not.toMatch(FIRST_FIGURES);
+    await expect(main).toContainText(expected);
+  });
+}
+
+test('a lot planned while the page is open replaces the earlier figures, with none left while it loads', async ({ page }) => {
+  const overrides = {};
+  const calls = await mockApi(page, overrides);
+  await open(page, '#/insights');
+  await expect(lotCard(page, 'Planned lot')).toContainText('900boxes');
+  const before = calls.page;
+
+  let release;
+  const later = structuredClone(LOTS);
+  later.lots.unshift({ ...later.lots[0], lotId: 'JOB-TEST-0002', jobId: 'JOB-TEST-0002', updatedAt: '2026-11-25T11:00:00.000Z' });
+  Object.assign(overrides, { lots: json(200, later), page: pageBody({ status: 'ready', data: OTHER_PLAN }), pageGate: new Promise(resolve => { release = resolve; }) });
+  // The live stream reconnects by itself and delivers the newer lot.
+  await expect(lotCard(page, 'Planned lot')).toContainText('Reading the lot…', { timeout: 10000 });
+  await expect(lotCard(page, 'Modeled saving')).not.toContainText('₹435');
+  release();
+  await expect(lotCard(page, 'Planned lot')).toContainText('2,750boxes');
+  expect(calls.page).toBe(before + 1);
+});
+
+const NO_LOTS = json(200, { ok: true, lots: [], events: [] });
+const held = () => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  return { gate, release };
+};
+// The live stream reconnects by itself, which is how a changed lot list reaches the page.
+const RECONNECT = { timeout: 10000 };
+
+for (const [name, change] of [
+  ['gains a newer update', lots => { lots[0].updatedAt = '2026-11-25T11:00:00.000Z'; }],
+  ['loses a lot', lots => { lots.pop(); }],
+]) {
+  test(`a lot list that ${name} while the page is being read is read again`, async ({ page }) => {
+    const first = held();
+    const overrides = { pageGate: first.gate };
+    const calls = await mockApi(page, overrides);
+    await open(page, '#/insights');
+    await expect.poll(() => calls.page).toBe(1);
+    const later = structuredClone(LOTS);
+    change(later.lots);
+    Object.assign(overrides, { lots: json(200, later), page: pageBody(ready(OTHER_PLAN)), pageGate: undefined });
+    await expect(lotCard(page, 'Planned lot')).toContainText('2,750boxes', RECONNECT);
+    first.release();
+    await expect(lotCard(page, 'Planned lot')).toContainText('2,750boxes');
+    expect(calls.page).toBe(2);
+  });
+}
+
+for (const [name, change] of [
+  ['shrinks', lots => lots.slice(1)],
+  ['empties', () => []],
+  ['names other lots at the same times', lots => lots.map(lot => ({ ...lot, lotId: `${lot.lotId}-B`, jobId: `${lot.jobId}-B` }))],
+]) {
+  test(`the figures are read again when the lot list ${name}`, async ({ page }) => {
+    const overrides = {};
+    const calls = await mockApi(page, overrides);
+    await open(page, '#/insights');
+    await expect(lotCard(page, 'Planned lot')).toContainText('900boxes');
+    const before = calls.page;
+    Object.assign(overrides, { lots: json(200, { ...LOTS, lots: change(structuredClone(LOTS.lots)) }), page: pageBody(ready(OTHER_PLAN)) });
+    await expect(lotCard(page, 'Planned lot')).toContainText('2,750boxes', RECONNECT);
+    expect(calls.page).toBe(before + 1);
+  });
+}
+
+test('coming back to the tab reads the figures again and drops the earlier ones at once', async ({ page }) => {
+  const overrides = {};
+  const calls = await mockApi(page, overrides);
+  await open(page, '#/insights');
+  await expect(lotCard(page, 'Planned lot')).toContainText('900boxes');
+  const before = calls.page;
+  const next = held();
+  // Another account signed in elsewhere: the lot list here has not changed yet.
+  Object.assign(overrides, { page: pageBody(ready(OTHER_PLAN)), pageGate: next.gate });
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  for (const name of LOT_CARDS) await expect(lotCard(page, name)).toContainText('Reading the');
+  await expect(page.locator('main')).not.toContainText(FIRST_FIGURES);
+  next.release();
+  await expect(lotCard(page, 'Planned lot')).toContainText('2,750boxes');
+  expect(calls.page).toBe(before + 1);
+});
+
+test('a lot newer than a server clock that runs behind is read again once', async ({ page }) => {
+  const first = held();
+  const later = structuredClone(LOTS);
+  later.lots[0].updatedAt = '2026-11-25T11:00:00.000Z';
+  const overrides = { lots: json(200, later), pageGate: first.gate };
+  const calls = await mockApi(page, overrides);
+  await open(page, '#/insights');
+  await expect.poll(() => calls.page).toBe(1);
+  // The first list is on screen before the response that predates it.
+  await page.waitForResponse('**/api/live', RECONNECT);
+  first.release();
+  await expect.poll(() => calls.page).toBe(2);
+  // Long enough for the stream to reconnect with the same list.
+  await page.waitForResponse('**/api/live', RECONNECT);
+  await expect(lotCard(page, 'Planned lot')).toContainText('900boxes');
+  expect(calls.page).toBe(2);
+});
+
+for (const theme of ['dark', 'light']) {
+  test(`the low confidence note is not clipped at 1024 px in the ${theme} theme`, async ({ page }) => {
+    await mockApi(page);
+    await open(page, '#/insights', theme);
+    await page.setViewportSize({ width: 1024, height: 800 });
+    const fit = page.getByRole('region', { name: 'How well the five models hold up' });
+    const note = fit.locator('.in-fit-note', { hasText: 'low confidence' });
+    await expect(note).toBeVisible();
+    const sizes = await note.evaluate(element => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return { text: range.getBoundingClientRect().right, box: element.getBoundingClientRect().right, card: element.closest('.cd').getBoundingClientRect().right };
+    });
+    expect(sizes.text).toBeLessThanOrEqual(sizes.box + 0.5);
+    expect(sizes.text).toBeLessThanOrEqual(sizes.card);
+    // The scale stays under the tracks.
+    const left = locator => locator.evaluate(element => { const box = element.getBoundingClientRect(); return [Math.round(box.left), Math.round(box.width)]; });
+    expect(await left(fit.locator('.in-fit-scale'))).toEqual(await left(fit.locator('.in-fit-track').first()));
+  });
+}
+
+test('the one sketch is announced as one, and Capacity claims no missing schedule', async ({ page }) => {
+  await mockApi(page);
+  await open(page, '#/insights');
+  await expect(page.locator('main')).toContainText('A sketch only. It needs plant data.');
+  const capacity = card(page, 'Capacity');
+  await expect(capacity).toContainText('Machine availabilityNo feed');
+  await expect(capacity).toContainText('Operator capacityNo feed');
+  await expect(capacity).not.toContainText('Production schedule');
+});
+
+test('history that is not configured says it is not connected and offers no Retry', async ({ page }) => {
+  await mockApi(page, { page: pageBody(ready(PLAN), { history: unavailable('not_configured') }) });
+  await open(page, '#/insights');
+  for (const name of ['Modeled defect intelligence', 'Modeled throughput']) {
+    await expect(card(page, name)).toContainText('Modeled history is not connected.');
+    await expect(card(page, name)).not.toContainText('could not be read');
+    await expect(card(page, name).getByRole('button')).toHaveCount(0);
+  }
+});
+
+for (const [name, overrides, button, region] of [
+  ['a page section', { page: pageBody(ready(PLAN), { history: unavailable() }) }, 'Retry, throughput', 'Modeled throughput'],
+  ['a lot tile', { page: DOWN }, 'Retry, modeled saving', 'Modeled saving'],
+  ['attribution', { attribution: DOWN }, 'Retry, attribution', 'What moved the estimate'],
+  ['the trade-off', { job: DOWN }, 'Retry, trade-off', 'Two settings changed'],
+]) {
+  test(`Retry on ${name} keeps keyboard focus on its card`, async ({ page }) => {
+    await mockApi(page, overrides);
+    await open(page, '#/insights');
+    await page.getByRole('button', { name: button }).focus();
+    delete overrides.page;
+    delete overrides.attribution;
+    delete overrides.job;
+    await page.keyboard.press('Enter');
+    const target = card(page, region);
+    await expect(target.getByRole('button', { name: button })).toHaveCount(0);
+    await expect(target).toBeFocused();
+    await expect(target).toHaveCSS('outline-style', 'solid');
+  });
+}
+const warnings = page => page.locator('main .in-tst');
+const statusWith = changes => json(200, { ...STATUS, ...changes });
+
+for (const hash of ['#/home', '#/insights']) {
+  test(`${hash} warns about each model the status marks low confidence, for an account with no lots`, async ({ page }) => {
+    // Warp is flagged only by the status, so the warning cannot come from a lot or a fixed name.
+    await mockApi(page, { lots: NO_LOTS, status: statusWith({ modelUse: { ...STATUS.modelUse, WARP: 'advisory' } }) });
+    await open(page, hash);
+    await expect(warnings(page)).toHaveText(['Warp model: low confidenceSupervised use only.', 'Crack model: low confidenceSupervised use only.']);
+    await page.getByRole('button', { name: 'Dismiss Warp notice' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(warnings(page)).toHaveText(['Crack model: low confidenceSupervised use only.']);
+  });
+
+  test(`${hash} warns that the planner does not use a model the status marks abstain`, async ({ page }) => {
+    await mockApi(page, { lots: NO_LOTS, status: statusWith({ modelUse: { ...STATUS.modelUse, PRINT: 'abstain' } }) });
+    await open(page, hash);
+    await expect(warnings(page)).toHaveText(['Crack model: low confidenceSupervised use only.', 'Print model: no estimateThe planner does not use it.']);
+    await page.getByRole('button', { name: 'Dismiss Print notice' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(warnings(page)).toHaveText(['Crack model: low confidenceSupervised use only.']);
+  });
+
+  test(`${hash} raises no warning when the status marks no model, whatever the lots say`, async ({ page }) => {
+    await mockApi(page, { status: statusWith({ modelUse: { ...STATUS.modelUse, CRACK: 'optimizer' } }) });
+    await open(page, hash);
+    await expect(page.locator('main')).toContainText('0.41');
+    await expect(warnings(page)).toHaveCount(0);
+  });
+
+  for (const [name, answer] of [['fails', DOWN], ['leaves out model use', statusWith({ modelUse: undefined })], ['lists no model', statusWith({ modelUse: {} })]]) {
+    test(`${hash} says model status could not be read when the status ${name}`, async ({ page }) => {
+      await mockApi(page, { lots: NO_LOTS, status: answer });
+      await open(page, hash);
+      await expect(warnings(page)).toHaveText(['Model status could not be readA low-confidence model may not be flagged.']);
+    });
+  }
+
+  test(`${hash} asks for model status only after the demo session exists`, async ({ page }) => {
+    await mockApi(page, { lots: NO_LOTS });
+    let session = false;
+    await page.route('**/api/auth/config', route => route.fulfill(json(200, { authorizationMode: 'HACKATHON_DEMO' })));
+    await page.route('**/api/auth/demo-session', async route => {
+      await new Promise(resolve => setTimeout(resolve, 300));
+      session = true;
+      return route.fulfill(json(200, { ok: true }));
+    });
+    // As the server does, a caller without a session gets no model use.
+    await page.route('**/api/status', route => route.fulfill(session ? json(200, STATUS) : statusWith({ modelUse: undefined })));
+    await open(page, hash);
+    await expect(warnings(page)).toHaveText(['Crack model: low confidenceSupervised use only.']);
+  });
+}
+
+test('the model chart names a model that has no recorded score', async ({ page }) => {
+  const modelAcceptance = { ...STATUS.modelAcceptance, models: STATUS.modelAcceptance.models.filter(model => model.defect !== 'PRINT') };
+  await mockApi(page, { status: statusWith({ modelAcceptance }) });
+  await open(page, '#/insights');
+  const fit = page.getByRole('region', { name: 'How well the five models hold up' });
+  await expect(fit.getByRole('listitem')).toHaveCount(4);
+  await expect(fit).toContainText('No score is recorded for Print.');
+});

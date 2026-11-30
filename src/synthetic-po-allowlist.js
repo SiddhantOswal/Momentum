@@ -26,9 +26,27 @@ export const SAMPLE_DOCUMENTS = Object.freeze({
 
 // The order context New Lot sends with each sample (web/src/pages/newlot/store.ts). Arc reads the
 // sample with the same context, so both routes reach the same review and the same job identity.
+// Order IDs are the printed PO numbers in the TEST- namespace, which is all that storage accepts.
+// The orders state no paper type or supplier: these are sample defaults, and the job card says so.
+const sampleContext = (poNumber) => Object.freeze({ orderId: `TEST-${poNumber}`, paperType: "RECYCLED", paperSupplier: "SUP-D" });
+
 export const SAMPLE_ORDER_CONTEXT = Object.freeze({
-  PO1: Object.freeze({ orderId: "TEST-CLA/PO/2026/1047", paperType: "RECYCLED", paperSupplier: "SUP-D" }),
+  PO1: sampleContext("CLA/PO/2026/1047"),
+  PO2: sampleContext("CLA/PO/2026/1052"),
+  PO3: sampleContext("CLP/2026-27/0388"),
+  PO4: sampleContext("CLQ/PUR/0915"),
+  PO5: sampleContext("CLB/PO/2026/219"),
 });
+
+/** The job card's note on which of a sample order's paper details are defaults, or nothing. */
+export function sampleDefaultNote({ orderId, paperType, paperSupplier }) {
+  const context = Object.values(SAMPLE_ORDER_CONTEXT).find((entry) => entry.orderId === orderId);
+  const typed = context?.paperType === paperType;
+  const supplied = context?.paperSupplier === paperSupplier;
+  if (typed && supplied) return "Paper type and supplier: sample defaults, not printed on the order";
+  if (typed) return "Paper type: sample default, not printed on the order";
+  return supplied ? "Paper supplier: sample default, not printed on the order" : undefined;
+}
 
 export function isSampleDocument(filename) {
   return Object.values(SAMPLE_DOCUMENTS).includes(filename);

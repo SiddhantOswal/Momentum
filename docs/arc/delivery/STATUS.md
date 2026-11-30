@@ -1,6 +1,6 @@
 # Arc delivery status
 
-Last updated: 2026-11-26 (Om's session on a second laptop, from the 24 Nov handover bundle; M6 gate run). Finals: 3 to 5 December 2026, pitch on 4 December.
+Last updated: 2026-12-01. Finals: 3 to 5 December 2026, pitch on 4 December. The finals sections below supersede the older In progress, Blocked, Next, Open founder questions and Known risks lists.
 
 ## Done
 - Delivery folders created on branch `arc/m0-discovery`, cut from `v2` at `eb6eab9`. The work moved to `arc/setup` on 2026-11-23 for the first commit.
@@ -111,7 +111,35 @@ Orchestrated by a Claude Code session on Om's laptop from the handover bundle (`
 - ARC-M6-02 merged on the origin line (`fde411f`), superseded on 2026-11-26 by the local ARC-M6-02 merge `7c3eec9` (the connected panel and the app frame) when the two lines were merged: the disconnected Arc panel (Codex, 2 commits re-applied on the current `arc/main` because the original branch sat on M6-01 commits that were rewritten after QA): header, history toggle, message area showing "Not connected", disabled suggestion chips and composer, the microphone disabled with a screen-reader note, no approve control, no figures. Tier B check by the orchestrator: web tests 2 of 2, `npm test` 1108 of 1108, build ok, browser suite 47 of 47 in Chrome, and enabling the mic on purpose fails the web test and 4 browser tests. Not done in M6-02: the typed API client (waits for the wire contract wiring), a separate QA session. The original branch `arc/ARC-M6-02-panel-shell` is superseded by this merge.
 - ARC-M1-16 (Copilot): two commits on `arc/ARC-M1-16-stale-fixtures` (`1a5dac5`, `2d33f24`), NOT merged. `2d33f24` retires the old m_* PKBX0041 acceptance function and deletes its two tests (the checks used the old 100.4 to 83.0 kg figures); that deletion needs an independent QA before it reaches `arc/main`.
 
+## 2026-11-30: finals integration milestone
+
+On `arc/ARC-FIN-integration` at `a6f3b78`, run on this laptop with Node 26.13.1: `npm test` 1663 tests, 1661 pass, 0 fail, 2 skipped; `npm run eval:offline` exit 0; web build exit 0; browser tests in Chrome 305 passed. Merged: full access, photos and upload, account limits, order entry and access fixes, Insights lot cards, attribution, defect history, throughput, job card, delivery and planning, Ask Insights, pitch limits and call time-outs, preflight and demo runbook. NOT DONE: independent QA of the work merged since the cards, software checks, capacity, uploaded purchase orders and photo score (QA-hardening session), review gate, any deployment, any live Gemini, BigQuery or Firestore check of these changes except the monthly history query.
+
+Update, 30 November, night: `884c78e` adds the security and cost fixes (ARC-FIN-SEC) and the Insights QA fixes (ARC-FIN-INS-11) to integration. Only the tests for those areas were run on it. Software checks and score cards (ARC-FIN-INS-06, `dfa2819`) are built and wait for the photo score file from the QA-hardening session. Re-check of both fix sets: NOT RUN.
+
+## 2026-12-01: both sessions' work combined
+
+`arc/ARC-FIN-integration` at `b64c778` holds batch 2 of the QA-hardening session (`2819628`) and the software checks and score cards (ARC-FIN-INS-06). Run on this laptop with Node 26.13.1: `npm test` 1710 tests, 1708 pass, 0 fail, 2 skipped; `npm run eval:offline` exit 0; web build exit 0; browser tests in Chrome 343 passed. NOT DONE: re-review of the batch 2 fixes, re-check of ARC-FIN-SEC and ARC-FIN-INS-11, review gate, release evidence run, capacity (ARC-FIN-INS-09), result reuse (ARC-FIN-GEM-04), any deployment, any live Gemini call.
+
+## 2026-12-01: review gate, first three reviewers
+
+Reports on `0fe7795`: security CONDITIONAL GO, code review CONDITIONAL GO, claim audit NO-GO for the records. Code repairs are in `8bafaf4`, made and checked by the delivery lead without an independent re-check because the agents reached their weekly limit (resets 6 December). The other five reviewers (QA lead, AI evals, compliance, copy editor, responsible AI) have NOT RUN.
+
+Open:
+- Order upload stays off: a refused re-read writes a new storage object, and uploaded order photos keep their metadata.
+- Capacity (ARC-FIN-INS-09) and result reuse (ARC-FIN-GEM-04) are NOT BUILT.
+- Release evidence files are `not_run`.
+- Nothing from the finals work is deployed. No live check of it exists beyond one history query. The release goes to a preview URL first.
+- Owner answers open: reserve share (proposed 280), presenter per-minute limit, instance count, presenter accounts, pitch time, billing alert, Vertex quota (6 of 63 live router calls failed on 30 November without the app retry, as reported by the QA-hardening session).
+- NOT RUN: five-sample timing, live injection run, cost re-measure, preview acceptance, rollback drill.
+
+## 2026-12-01: preview handover
+
+Limits (`98dcd64`) merged. The preview deployment will be run by a Codex session from `handover/PREVIEW-DEPLOY.md`; this session has deployed nothing.
+
 ## In progress
+
+- 2026-11-29: Arc Google-account access passed local verification. All eligible Firebase users receive full access to their own account. Preview verification is pending. See the [change record](changes/2026-11-29-google-account-arc.md) and [review](reviews/GOOGLE-ACCOUNT-ARC-review.md).
 
 - M6 gate run on 2026-11-26 at `682b960`: **NO-GO** (`reviews/M6-review.md`). Security and the verification auditor gave NO-GO; the other six gave CONDITIONAL GO. M7 does not start until blockers G-1 to G-6 are fixed by their owners and re-checked by the same reviewers.
 - The `arc-test` tag was removed on 2026-11-26 on Om's decision (G-2 to G-4 open on a public URL); the revision `momentum-arc-test-v2` is kept with no traffic and no URL. Production `momentum-00023-yaz` is unchanged. Manual testing continues on `npm run live:local` (127.0.0.1 only).
@@ -226,3 +254,24 @@ Asked only when a ticket needs them.
 | 2026-11-27 | ARC-M6-23 merged into `v3` (`886318e`): every chip, source label, caption badge and tag removed from `/app` and Arc; `Chip.tsx` and its styles deleted; where a tag carried meaning, hidden screen-reader text remains (for example "Changed" on the operator card). `CLAUDE.md` sections 3 and 6 now keep provenance in the data, API and docs, not on screen. Orchestrator checks: every removed test assertion was about tag text (none about behaviour); `tsc` and build pass; `npm test` 1303, 1300 pass, 1 known laptop failure, 2 skipped; `eval:offline` 215 of 215; browser 195 of 195. Left on screen by design: sentences that say a feature is not built yet, metric names such as "Modeled scrap", and Prep Flow step states | Om: "remove all of them" | Om |
 | 2026-11-27 | ARC-M6-23 is live: `momentum-v3-prod2` (`v3` at `215e411`) serves 100% on `https://momentum-ai.cloud.run`; route scan clean, PO1 to the Approve card checked live, not approved. Rollback to `momentum-v3-prod1`. Record `changes/2026-11-27-v3-ui-tags-deploy.md` | Om: "Deploy it" | Om |
 | 2026-11-27 | `v3` merged into `main` (`ba90773`, a merge commit, no force) so `main`, the default branch, matches the live site and Om's commits count on GitHub's Contributors page; `main` had no commits outside `v3`, and the merged tree is identical to `v3`. `v3` stays the integration branch and was fast-forwarded to the same commit; both branches are pushed together from now on | Om: "merge v3 into main" | Om |
+| 2026-11-28 | Branch `feat/landing-login`, cut from `v3` at `c4778f8`: `/` serves the landing page and `/login` the sign-in page, built from `site/` into `public/site/` (supersedes the `/` part of ARC-M6-22; `/app/` and `/classic` unchanged). New `POST /api/auth/admin-login` for one admin account, off unless its two settings are set and refused while Google sessions are on. `/app/`, `/app/index.html` and `POST /api/auth/demo-session` need a sign-in (Google session or admin cookie) whenever either method is set up; with neither, behaviour is unchanged. Not yet done: link URLs and Firebase keys. Review `reviews/LANDING-LOGIN-review.md` | Founder request | Siddhant |
+| 2026-11-29 | The pre-filled 7.3% paper moisture on the Arc conditions screen is shown as a muted default that can be used, replaced or erased, with no caption | A default reads as a default without adding a label to the screen (ARC-M6-23) | Founders |
+| 2026-11-29 | Replaced drafts leave the lot list; "Open job card" opens the card shown; Preparation Flow shows its steps as not reached when there is no lot (ARC-QA-04) | Each page shows the stored record it names | Founders |
+| 2026-11-30 | Both approval screens keep the words that say where each condition value came from, inside their existing sentences (ARC-QA-03) | They replace wording that was wrong; they are not badges (ARC-M6-23) | Founders |
+| 2026-11-30 | Finals delivery runs from `arc/ARC-FIN-integration`, cut from `arc/ARC-QA-05-claims` at `5eb3de6`. The owner authorizes new branches from `v3` and the QA work, merges, and preview and production deploys from this laptop. This supersedes the two-machine rule in `handover/TWO-MACHINES.md`. `arc/main` is not used. Plan: `finals-plan.md` | One owner for the last two days before the freeze | Siddhant |
+| 2026-11-30 | Every verified Google account is allowed, on any domain, and no feature is blocked by sign-in mode, including shared modeled history and the catalog values Arc metrics return. Lots, jobs, uploads and conversations stay private to their account, and final approval stays human. Replaces the access table in `changes/2026-11-29-google-account-arc.md` | The public product shows every feature | Siddhant |
+| 2026-11-30 | The ten approved photos are shown individually to signed-in users. The owner confirms permission to display them. Photo upload with Gemini diagnosis is on, with upload safety checks | Photo diagnosis is part of the demo | Siddhant |
+| 2026-11-30 | Insights lot cards show the signed-in user's latest stored planned lot. Defect intelligence shows main-defect share by month from the modeled history. No synthetic generator and no invented plant data. The Ask Insights button stays, opens Arc and summarizes the page | Every figure traces to a stored record or query | Siddhant |
+| 2026-11-30 | Gemini day cost cap rises to ₹800 for 3 to 5 December, after a fresh cost measurement | ₹600 does not cover the daily call limit with the pitch reserve at ₹2.29 a call | Siddhant |
+| 2026-11-30 | Nothing in the finals plan is cut without the owner's decision. Every session follows `WORKING-PROTOCOL.md` | Owner instruction | Siddhant |
+| 2026-11-30 | The finals work is split between two sessions. The QA-hardening session takes full access (ACC-01, ACC-02), photos and upload (PHO-01, PHO-02), the photo-score run in INS-06 and ARC-QA-05 to 14. The ARC-FIN session keeps INS-01 to INS-09 (including software checks and the score card), SUM-01, GEM-01 to GEM-04 (all Gemini limits) and REL-01. Branches pass over after their running work is committed | Both sessions covered the same items | Siddhant |
+| 2026-11-30 | Replaced drafts no longer take a slot among the 20 entries of the account plan index (ARC-FIN-INS-10, amends ADR-0015) | Re-planning one lot could push an older approved lot off Planning with nothing saying so | Siddhant |
+| 2026-11-30 | Uploads are deleted after 30 days (applied to photo uploads; order uploads get the same rule when they are built); uploads cover photos and PDF orders; 5 uploads per account per day; 60 database requests an hour and 500 a day per account, presenters exempt | Founder answers on upload and access limits | Founders |
+| 2026-11-30 | An uploaded order for catalog items can go through to an approved job card; unknown items stop at review; order IDs keep the TEST- prefix | Storage accepts only TEST- orders (ARC-FIN-PHO-02) | Founders |
+| 2026-11-30 | Uploaded files are deleted after 30 days. Replaces the 7 day default in `finals-plan.md` and ADR-0018 | Owner decision | Siddhant |
+| 2026-11-30 | PDF purchase orders uploaded by users and read by Gemini are in scope, in the QA-hardening session. Replaces the plan default that kept uploads to the approved sample orders | Owner decision | Siddhant |
+| 2026-11-30 | Each account may upload 5 photos a day. Database reads are limited to 60 an hour and 500 a day per account, with presenter accounts exempt | Owner decision; the database figures were proposed subject to a count of one demo run | Siddhant |
+| 2026-12-01 | While a newer revision waits for approval, the operator card shows no settings and says to check with the supervisor | A draft usually exists because an input changed (ARC-FIN-B2-REVIEW) | Siddhant |
+| 2026-12-01 | Spend from the 25,000 INR credits may reach 20,000 INR at most. Finals day cap 3,500 INR, 100 INR from 6 December; per-user and daily call limits raised; account database requests 300 an hour and 2,000 a day. Replaces the 800 INR cap | Judges must not be stopped by our limits (ARC-FIN-LIM-01) | Siddhant |
+| 2026-12-01 | One release. Cloud Run for 3 to 5 December: concurrency 80, minimum 2 and maximum 10 instances, then 0 and 4. Replaces the ADR-0006 figures and the earlier 4 December only instruction | Venue load; recommendation of the QA-hardening session; not load tested | Siddhant |
+| 2026-12-01 | Two founder Google accounts present on 4 December and hold the Gemini reserve; the addresses live only in deployment configuration. Both top-50 and top-10 rounds are covered: the top-10 round is on 4 December | Pitch is 10 minutes plus 2 of questions, then 10 plus 5 | Siddhant |

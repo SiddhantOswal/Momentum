@@ -17,7 +17,7 @@ import { getCookie } from "hono/cookie";
 import { z } from "zod";
 import { authorizeSupervisor } from "../commands/authorize.js";
 import { validationFailure } from "../commands/validation.js";
-import { isDemoPrincipal } from "../hackathon-demo-auth.js";
+import { isArcPrincipal } from "./session-principal.js";
 import { FirestoreRestError } from "../google-cloud/firestore-rest.js";
 import { REQUEST_SIGNAL_CONTEXT_KEY } from "../request-guardrails.js";
 import { SESSION_COOKIE } from "../user-session-auth.js";
@@ -175,7 +175,7 @@ export function createArcRoutes({
       requestUrl: c.req.url,
     }, commandDeps);
     if (!result.ok) return json(c, result.status, { ok: false, error: result.error });
-    if (!isDemoPrincipal(result.principal)) {
+    if (!isArcPrincipal(result.principal)) {
       return fail(c, 503, "DEMO_AUTHORIZATION_NOT_CONFIGURED", "Arc could not start a session on this deployment.");
     }
     c.set(PRINCIPAL_KEY, result.principal);
@@ -210,7 +210,7 @@ export function createArcRoutes({
     const principal = principalOf(c);
     const session = await sessionStore.getOrCreate({
       sessionId: principal.sessionId,
-      sessionExpiresAt: new Date(principal.expiresAt * 1000).toISOString(),
+      sessionExpiresAt: new Date(principal.expiresAt * 1000).toISOString(), authorizationMode: principal.authorizationMode,
     });
     const activeLots = [];
     for (const lotId of lotStore ? session.activeLotIds : []) {
@@ -227,7 +227,7 @@ export function createArcRoutes({
       session: {
         authorizationMode: session.authorizationMode,
         identityLabel: session.identityLabel,
-        expiresAt: session.sessionExpiresAt,
+        expiresAt: new Date(principal.expiresAt * 1000).toISOString(),
         activeLots,
         jobIds: session.jobIds,
         activeTaskRunId: session.activeTaskRunId,
@@ -278,7 +278,7 @@ export function createArcRoutes({
     const requestSignal = c.get(REQUEST_SIGNAL_CONTEXT_KEY);
     const claimSignal = requestSignal ? AbortSignal.any([signal, requestSignal]) : signal;
     const session = await sessionStore.getOrCreate({
-      sessionId: principal.sessionId, sessionExpiresAt: new Date(principal.expiresAt * 1000).toISOString(), signal: claimSignal,
+      sessionId: principal.sessionId, sessionExpiresAt: new Date(principal.expiresAt * 1000).toISOString(), authorizationMode: principal.authorizationMode, signal: claimSignal,
     });
     // Without a runner a new turn cannot be served, so none is recorded; a stored turn can still be replayed or refused.
     const claim = await sessionStore.claimTurn({
@@ -286,6 +286,9 @@ export function createArcRoutes({
       createIfAbsent: typeof runTurn === "function", signal: claimSignal,
     });
 
+    if (claim.outcome === "expired") {
+      return fail(c, 404, "NOT_FOUND", "The turn was not found or has expired.");
+    }
     if (claim.outcome === "absent") {
       return fail(c, 503, "SERVICE_UNAVAILABLE", "Arc cannot run new turns on this deployment yet.");
     }

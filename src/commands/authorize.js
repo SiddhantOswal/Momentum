@@ -1,5 +1,5 @@
 import { demoOwnsJob, demoOwnsLot } from "../hackathon-demo-auth.js";
-import { canApprove } from "../user-session-auth.js";
+import { accountOwnsJob, canApprove } from "../user-session-auth.js";
 
 const READ_METHODS = ["GET", "HEAD"];
 
@@ -41,6 +41,18 @@ export async function authorizeSupervisor({
     const result = await userSessionAuth.authenticate(sessionCookie);
     if (!result.ok) return authenticatorRejection(result);
     if (crossOriginWrite()) return rejection(403, "ORIGIN_REQUIRED", "A same-origin request is required.");
+    if (/^\/jobs\/[^/]+/.test(path) && !accountOwnsJob(result.principal, jobId)) {
+      return rejection(404, "NOT_FOUND", "The job sheet was not found.");
+    }
+    if (path?.startsWith("/api/runs/")) {
+      const runId = path.split("/")[3];
+      let owner;
+      try { owner = traceOwnerLookup ? await traceOwnerLookup(runId) : traceOwners.get(runId); }
+      catch { return rejection(503, "SERVICE_UNAVAILABLE", "Trace ownership could not be checked."); }
+      if (owner !== result.principal.sessionId) {
+        return rejection(404, "NOT_FOUND", "Trace run was not found or has expired.");
+      }
+    }
     return { ok: true, principal: result.principal };
   }
   if (hackathonAuth.enabled) {

@@ -30,7 +30,7 @@ export const modelCall = (name, args = {}) => ({ name, args });
 export const privateText = "Private customer text from the document.";
 export const privatePrompt = "Internal system instruction used by the adapter.";
 
-export function fixture({ router, writer, preRoute, readToolEffect, services = {}, commandDeps = {}, budgetLimits = {}, ip = ipKey, ...ports } = {}) {
+export function fixture({ account, registerRoutes, router, writer, summarizer, preRoute, readToolEffect, services = {}, commandDeps = {}, budgetLimits = {}, ip = ipKey, ...ports } = {}) {
   const fake = createFakeFirestore();
   let time = Date.now();
   const now = () => time;
@@ -61,18 +61,19 @@ export function fixture({ router, writer, preRoute, readToolEffect, services = {
   });
   const geminiCap = readDailyGeminiCallCapConfig({});
   const cookie = auth.issue(AUDIENCE);
-  const principal = auth.authenticate(cookie, AUDIENCE).principal;
+  const principal = account?.principal ?? auth.authenticate(cookie, AUDIENCE).principal;
   const deps = { hackathonAuth: auth, executionMode: "live-service", isSameOrigin: () => true, sessionAudience: () => AUDIENCE, servicePorts: services, modelAcceptanceConfig, ...commandDeps };
   const create = (overrides = {}) => createArcTurnRunner({
     sessionStore, taskRunStore, eventStore, deps, now, geminiCap, attemptStore: store,
-    router, writer, preRoute, readToolEffect, ...ports, ...overrides,
+    router, writer, summarizer, preRoute, readToolEffect, ...ports, ...overrides,
   });
   function request(path, requestOptions, runner = create()) {
     const app = new Hono();
     app.route("/api/arc", createArcRoutes({ enabled: true, commandDeps: deps, sessionStore, taskRunStore,
       lotStore: ports.lotStore, ...runner, getIpKey: () => ip }));
+    registerRoutes?.(app, deps);
     return app.request(`http://localhost${path}`, {
-      ...requestOptions, headers: { Cookie: `__Host-ustaad-demo=${cookie}`, Origin: "http://localhost" },
+      ...requestOptions, headers: { Cookie: account?.cookie ?? `__Host-ustaad-demo=${cookie}`, Origin: "http://localhost", ...requestOptions?.headers },
     });
   }
   function post(input, { runner, clientTurnId = randomUUID(), signal } = {}) {

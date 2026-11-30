@@ -145,12 +145,48 @@ for (const theme of ['dark', 'light']) {
   });
 }
 
+test('approved samples use one select and a dismissed notice stays in the header', async ({ page }) => {
+  await mockBackend(page);
+  await openStep(page, '#/new-lot/order');
+  const samples = page.getByRole('combobox', { name: 'Approved samples' });
+  await expect(samples.getByRole('option')).toHaveText([
+    'Choose an approved sample', 'PO1 Single line', 'PO2 Multi-line', 'PO3 Fitment', 'PO4 Review', 'PO5 Scan',
+  ]);
+  await expect(samples).toHaveCSS('appearance', 'none');
+  await expect(samples).toHaveCSS('background-image', /svg/);
+  await samples.selectOption('PO1');
+  await expect(samples).toHaveValue('PO1');
+  await page.getByRole('button', { name: 'Read order with Gemini' }).click();
+  await page.getByRole('button', { name: 'Dismiss: Order read' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
+  const bell = page.getByRole('button', { name: 'Notifications' });
+  await bell.click();
+  const history = page.getByRole('region', { name: 'Recent notifications' });
+  await expect(history.getByText('Order read')).toBeVisible();
+  await expect(history.getByText('Check each value, then confirm.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(history).toBeHidden();
+  await expect(bell).toBeFocused();
+});
+
+for (const open of [false, true]) {
+  test(`the order step ${open ? 'offers' : 'does not offer'} an upload of your own order when upload is ${open ? 'on' : 'off'}`, async ({ page }) => {
+    await mockBackend(page, { 'GET /api/status': json(200, { ...STATUS, runtimeAvailability: open ? { orderUploadOpen: true } : {} }) });
+    const status = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/status');
+    await openStep(page, '#/new-lot/order');
+    await status;
+    const card = page.locator('.purchase-order');
+    await expect(card).toContainText(open ? 'Pick a sample or upload an order.' : 'Pick an approved sample.');
+    await expect(card.getByText('Uploaded orders share the daily photo upload limit, are deleted after 30 days and can be recovered for up to 7 more.')).toHaveCount(open ? 1 : 0);
+  });
+}
+
 test('the manual route reads the order, plans the lot and approves through the backend commands', async ({ page }) => {
   const calls = await mockBackend(page);
   await openStep(page, '#/new-lot/order');
   await expect(page.locator('main')).not.toContainText(/Reads the file once|Not read|Missing/);
 
-  await page.getByRole('button', { name: 'PO1 Single line' }).click();
+  await page.getByRole('combobox', { name: 'Approved samples' }).selectOption('PO1');
   await expect(page.getByLabel('Order ID')).toHaveValue('TEST-CLA/PO/2026/1047');
   await page.getByRole('button', { name: 'Read order with Gemini' }).click();
   await expect(page.getByText('Read from the order by Gemini.', { exact: false })).toBeVisible();
@@ -166,18 +202,24 @@ test('the manual route reads the order, plans the lot and approves through the b
 
   const confirm = page.getByRole('button', { name: 'Confirm order' });
   await expect(confirm).toBeDisabled();
-  for (const label of ['The source line is the one you want', 'The quantity matches the order', 'The catalog item is the right box']) await page.getByLabel(label).check();
+  const review = page.getByRole('region', { name: 'Confirm the order' });
+  await expect(review.getByRole('checkbox')).toHaveCount(1);
+  await review.getByRole('checkbox', { name: 'I confirm the source line, quantity, and matching catalog item.' }).check();
   await confirm.click();
 
   await expect(page).toHaveURL(/#\/new-lot\/conditions$/);
   await expect(page.getByLabel('Humidity')).toHaveValue('61');
   await expect(page.locator('#nl-ambientRhPct-src')).toHaveText('');
   await expect(page.locator('main')).not.toContainText(/Weather record|Entered by operator/);
-  await expect(page.getByText('10 fields left to confirm')).toBeVisible();
+  await expect(page.getByRole('main').getByText('10 fields left to confirm')).toBeVisible();
   await expect(page.getByRole('group', { name: 'Lot' })).toContainText('Operator: confirm 10 fields');
   await page.getByLabel('Paper moisture').fill('8.1');
   await page.getByLabel('Run date').fill('2026-11-25');
-  await page.getByLabel('Shift').selectOption('DAY');
+  const shift = page.getByLabel('Shift');
+  await shift.focus();
+  await expect(shift).toHaveCSS('outline-style', 'none');
+  await expect(shift).toHaveCSS('background-image', /svg/);
+  await shift.selectOption('DAY');
   for (const [label, value] of [['Single-facer speed', '48'], ['Roll temperature', '162'], ['Gum viscosity', '32'], ['Drying time', '5'], ['Print speed', '60']]) await page.getByLabel(label).fill(value);
   await page.getByLabel('Gum application').selectOption('HIGH');
   await page.getByLabel('Pasting pressure').selectOption('MED');
@@ -194,7 +236,7 @@ test('the manual route reads the order, plans the lot and approves through the b
   await expect(page.locator('.kr').filter({ hasText: 'Scrap for this lot' })).toContainText('61.5');
   await expect(page.getByText('Totals leave out Crease cracking: low confidence, not counted.')).toBeVisible();
   await expect(page.getByRole('table', { name: 'Model fit scores' })).toContainText('Low confidence, not counted');
-  await expect(page.getByText('Tested on 219 lots.')).toBeVisible();
+  await expect(page.getByText('Scored on 219 modeled lots.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Explain' }).click();
   await expect(page.getByText('Higher roll temperature lowers', { exact: false })).toBeVisible();
@@ -206,7 +248,7 @@ test('the manual route reads the order, plans the lot and approves through the b
 
   await page.getByRole('link', { name: 'Review job card' }).click();
   await expect(page).toHaveURL(/#\/new-lot\/approve$/);
-  await expect(page.getByText('Rev 1 is stored and read back.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Rev 1 is stored and read back.')).toBeVisible();
   const settings = page.getByRole('table', { name: 'Settings on the card' });
   await expect(settings.getByRole('row').filter({ hasText: 'Roll temperature' })).toContainText('was 162');
   await expect(settings.getByRole('row').filter({ hasText: 'Drying time' })).toContainText('Entered value');
@@ -240,6 +282,60 @@ test('Approve stays disabled until the box is ticked, and nothing is sent before
   await expect(page.getByText('Approving saves the job card and its PDF. No machine setting changes.')).toBeVisible();
 });
 
+test('the plan names the readings the values were filled from, and drops the claim for an edited value', async ({ page }) => {
+  const calls = await mockBackend(page);
+  const weather = { kind: 'weather', observedAt: '2026-11-25T08:30:00Z', observationId: '11111111-2222-4333-8444-555555555555', location: 'Pune' };
+  await openStep(page, '#/new-lot/conditions', filled({
+    plan: undefined,
+    sources: { ambientRhPct: weather, ambientTempC: weather, paperMoisturePct: { kind: 'dataset', simulated: true, recordedAt: '2026-11-20T06:00:00Z', readingId: 'READ-1' } },
+  }));
+  await page.getByRole('textbox', { name: 'Humidity' }).fill('58');
+  await page.getByRole('button', { name: /^Plan/ }).click();
+  await expect.poll(() => calls.some((call) => call.key === 'POST /jobs')).toBe(true);
+  const body = calls.find((call) => call.key === 'POST /jobs').body;
+  expect(body).toContain('name="ambientTempCObservationId"\r\n\r\n11111111-2222-4333-8444-555555555555');
+  expect(body).toContain('name="paperMoisturePctReadingId"\r\n\r\nREAD-1');
+  expect(body).not.toContain('ambientRhPctObservationId');
+});
+
+test('values filled by the weather and plant reading buttons are planned with their reading IDs', async ({ page }) => {
+  const observationId = '11111111-2222-4333-8444-555555555555';
+  const weather = { ok: true, source: 'google-maps-weather', ambientRhPct: 61, ambientTempC: 27.5, observedAt: '2026-11-25T08:30:00Z', observationId, location: 'Pune' };
+  const reading = { ok: true, agent: 'getConditions', source: 'simulated-sensor', isRealModelPrediction: false, data: CONDITIONS, sensorSource: 'simulated', provenance: { readingId: 'READ-1', timestamp: '2026-11-20T06:00:00Z', freshness: 'stale' } };
+  const calls = await mockBackend(page, { 'GET /conditions/weather': json(200, weather), 'GET /conditions/current': json(200, reading) });
+  const planned = async (count) => {
+    await page.getByRole('button', { name: 'Plan this lot' }).click();
+    await expect.poll(() => calls.filter((call) => call.key === 'POST /jobs').length).toBe(count);
+    return calls.filter((call) => call.key === 'POST /jobs').at(-1).body;
+  };
+  await openStep(page, '#/new-lot/conditions', filled({ plan: undefined, sources: {} }));
+  await page.getByRole('button', { name: 'Use weather record' }).click();
+  await expect(page.getByRole('button', { name: 'Use weather record' })).toBeEnabled();
+  expect(await planned(1)).toContain(`name="ambientRhPctObservationId"\r\n\r\n${observationId}`);
+  await page.goto('/app/#/new-lot/conditions');
+  await page.getByRole('button', { name: 'Use last dataset value' }).click();
+  await expect(page.getByRole('button', { name: 'Use last dataset value' })).toBeEnabled();
+  const body = await planned(2);
+  expect(body).toContain('name="paperMoisturePctReadingId"\r\n\r\nREAD-1');
+  expect(body).not.toContain('ObservationId');
+});
+
+test('a card stored without sources says they were not recorded', async ({ page }) => {
+  await mockBackend(page);
+  await openStep(page, '#/new-lot/approve', filled());
+  await expect(page.locator('main')).toContainText('Humidity 61% (source not recorded), temperature 27.5 °C (source not recorded), moisture 8.1% (source not recorded).');
+});
+
+test('the card words each condition from the source stored on the job', async ({ page }) => {
+  const entry = (field, label) => ({ field, label, provenance: 'operator_entry' });
+  const sheet = { ...SHEET, conditions: { ...SHEET.conditions, conditionProvenance: [
+    entry('ambientRhPct', 'Public weather record, not a plant sensor'), entry('ambientTempC', 'Confirmed by operator'), entry('paperMoisturePct', 'Example value'),
+  ] } };
+  await mockBackend(page, { 'GET /jobs/:job': json(200, { ok: true, jobSheet: sheet, revision: READ_BACK_REVISION }) });
+  await openStep(page, '#/new-lot/approve', filled({ plan: { ...PLAN, jobSheet: sheet } }));
+  await expect(page.locator('main')).toContainText('Humidity 61% (public weather record, not a plant sensor), temperature 27.5 °C (confirmed by operator), moisture 8.1% (example value).');
+});
+
 test('the explanation says Gemini did not write it when the response says so', async ({ page }) => {
   await mockBackend(page, { 'POST /risk/explanation': json(200, { ok: true, source: 'bigquery-ml-attribution-summary', explanation: 'Roll temperature has the largest attribution. Gum application is next. Drying time is third.', rows: [] }) });
   await openStep(page, '#/new-lot/settings', filled());
@@ -248,6 +344,157 @@ test('the explanation says Gemini did not write it when the response says so', a
   await expect(page.getByText('Gemini did not write this text.', { exact: false })).toBeVisible();
   await expect(page.locator('#nl-explanation').getByText('Generated by Gemini')).toHaveCount(0);
 });
+
+const OTHER_LOT = () => filled({ lotId: undefined, plan: undefined, itemCode: 'PKBX0089', quantity: '6000', approved: undefined });
+
+test('a card opened by its ID shows that stored card, approves it and leaves the lot in progress alone', async ({ page }) => {
+  const calls = await mockBackend(page);
+  await openStep(page, '#/new-lot/order', OTHER_LOT());
+  await page.goto(`/app/#/new-lot/approve?job=${JOB_ID}`);
+  await expect(page.getByRole('heading', { name: 'Job card, PKBX0041, Rev 1' })).toBeVisible();
+  const approve = page.getByRole('button', { name: 'Approve Rev 1' });
+  await expect(approve).toBeDisabled();
+  await page.getByLabel('I reviewed the settings and limits on this card.').check();
+  await approve.click();
+  await expect(page.getByRole('link', { name: 'Open the job card PDF' })).toBeVisible();
+  const sent = calls.find((call) => call.key === 'POST /jobs/:job/approve');
+  expect(sent.json).toEqual({ reviewConfirmed: true, revisionFingerprint: READ_BACK_FINGERPRINT });
+  const kept = await page.evaluate(() => JSON.parse(sessionStorage.getItem('momentum-new-lot')));
+  expect([kept.itemCode, kept.quantity, kept.approved, kept.plan]).toEqual(['PKBX0089', '6000', undefined, undefined]);
+});
+
+test('a card opened by its ID that cannot be read says why and offers no approval', async ({ page }) => {
+  await mockBackend(page, { 'GET /jobs/:job': json(404, { ok: false, error: { code: 'NOT_FOUND', message: 'The job sheet was not found.' } }) });
+  await openStep(page, `#/new-lot/approve?job=${JOB_ID}`, OTHER_LOT());
+  await expect(page.getByRole('alert')).toHaveText('The job sheet was not found.');
+  await expect(page.getByRole('button', { name: /Approve/ })).toHaveCount(0);
+});
+
+test('a replaced card opened by its ID cannot be approved', async ({ page }) => {
+  await mockBackend(page, { 'GET /jobs/:job': json(200, { ok: true, jobSheet: SHEET, revision: { ...REVISION, status: 'SUPERSEDED' } }) });
+  await openStep(page, `#/new-lot/approve?job=${JOB_ID}`, OTHER_LOT());
+  await expect(page.getByRole('heading', { name: 'This draft was replaced' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Approve/ })).toHaveCount(0);
+});
+
+test('the approval page follows a change of card in the address and returns to the lot in this tab', async ({ page }) => {
+  await mockBackend(page);
+  await openStep(page, `#/new-lot/approve?job=${JOB_ID}`, OTHER_LOT());
+  await expect(page.getByRole('heading', { name: 'Job card, PKBX0041, Rev 1' })).toBeVisible();
+  await page.evaluate(() => { location.hash = '#/new-lot/approve'; });
+  await expect(page.getByRole('heading', { name: 'No draft yet' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Job card, PKBX0041, Rev 1' })).toBeVisible();
+});
+
+test('a card opened by its ID that the guard refuses as replaced cannot be approved again', async ({ page }) => {
+  await mockBackend(page, { 'POST /jobs/:job/approve': json(409, { ok: false, error: { code: 'REVISION_SUPERSEDED', message: 'Replaced.' } }) });
+  await openStep(page, `#/new-lot/approve?job=${JOB_ID}`, OTHER_LOT());
+  await page.getByLabel('I reviewed the settings and limits on this card.').check();
+  await page.getByRole('button', { name: 'Approve Rev 1' }).click();
+  await expect(page.getByRole('heading', { name: 'This draft was replaced' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Approve/ })).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('momentum-new-lot')).stale)).toBeUndefined();
+});
+
+test('a card that is being approved elsewhere offers no second approval', async ({ page }) => {
+  await mockBackend(page, { 'GET /jobs/:job': json(200, { ok: true, jobSheet: SHEET, revision: { ...REVISION, status: 'APPROVING' } }) });
+  await openStep(page, `#/new-lot/approve?job=${JOB_ID}`, OTHER_LOT());
+  await expect(page.getByRole('heading', { name: 'Job card, PKBX0041, Rev 1' })).toBeVisible();
+  await expect(page.getByLabel('I reviewed the settings and limits on this card.')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Approve Rev 1' })).toBeDisabled();
+});
+
+test('the address of the lot in this tab approves that lot, not a separate copy', async ({ page }) => {
+  await mockBackend(page);
+  await openStep(page, `#/new-lot/approve?job=${JOB_ID}`, filled());
+  await page.getByLabel('I reviewed the settings and limits on this card.').check();
+  await page.getByRole('button', { name: 'Approve Rev 1' }).click();
+  await expect(page.getByRole('link', { name: 'Open the job card PDF' })).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('momentum-new-lot')).approved?.jobSheet.jobId)).toBe(JOB_ID);
+});
+
+test('moving to another card by its address starts that card unticked', async ({ page }) => {
+  await mockBackend(page);
+  const other = 'JOB-OTHER-CARD';
+  await page.route(`**/jobs/${other}`, (route) => route.fulfill(json(200, { ok: true, jobSheet: { ...SHEET, jobId: other, order: { ...SHEET.order, itemCode: 'PKBX0089' } }, revision: REVISION })));
+  await openStep(page, `#/new-lot/approve?job=${JOB_ID}`, OTHER_LOT());
+  await page.getByLabel('I reviewed the settings and limits on this card.').check();
+  await page.evaluate((id) => { location.hash = `#/new-lot/approve?job=${id}`; }, other);
+  await expect(page.getByRole('heading', { name: 'Job card, PKBX0089, Rev 1' })).toBeVisible();
+  await expect(page.getByLabel('I reviewed the settings and limits on this card.')).not.toBeChecked();
+});
+
+test('a sample started from Home after the lot list shows this lot approved opens a new lot', async ({ page }) => {
+  await mockBackend(page);
+  const listed = { ok: true, mode: 'memory', events: [], lots: [{ lotId: JOB_ID, jobId: JOB_ID, orderId: 'TEST-CLA/PO/2026/1047', itemCode: 'PKBX0041', quantity: 1300, status: 'approved', updatedAt: '2026-11-25T09:00:00.000Z' }] };
+  await page.route('**/api/lots', (route) => route.fulfill(json(200, listed)));
+  await page.route('**/api/live', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: `event: floor\ndata: ${JSON.stringify(listed)}\n\n` }));
+  await openStep(page, '#/new-lot/order', filled());
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
+  await expect(page.getByRole('table', { name: 'Recent lots' })).toContainText('Approved');
+  await page.locator('main').getByRole('link', { name: 'Try a sample order' }).first().click();
+  await expect(page.getByRole('group', { name: 'Lot' })).toContainText('No order read');
+});
+
+test('a lot approved elsewhere is replaced by a new one when a sample starts', async ({ page }) => {
+  const approved = { ...SHEET, status: 'APPROVED', approvedAt: '2026-11-25T09:00:00Z', cardUri: 'gs://prepagent-hack-data/jobcards/test.pdf' };
+  await mockBackend(page, { 'GET /jobs/:job': json(200, { ok: true, jobSheet: approved, revision: { ...REVISION, status: 'APPROVED' } }) });
+  await openStep(page, '#/new-lot/approve', filled());
+  await expect(page.getByRole('link', { name: 'Open the job card PDF' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
+  await page.locator('main').getByRole('link', { name: 'Try a sample order' }).last().click();
+  await expect(page.getByRole('group', { name: 'Lot' })).toContainText('No order read');
+});
+
+test('an approval read for the previous card is not recorded on a newer plan', async ({ page }) => {
+  const approved = { ...SHEET, status: 'APPROVED', approvedAt: '2026-11-25T09:00:00Z', cardUri: 'gs://prepagent-hack-data/jobcards/test.pdf' };
+  const newer = 'JOB-NEWER-PLAN';
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await mockBackend(page, { 'GET /jobs/:job': json(200, { ok: true, jobSheet: approved, revision: { ...REVISION, status: 'APPROVED' } }) });
+  await page.route('**/jobs', async (route) => {
+    await held;
+    await route.fulfill(json(200, { ...PLAN, jobId: newer, jobSheet: { ...SHEET, jobId: newer }, revision: { ...REVISION, number: 2 } }));
+  });
+  await page.route(`**/jobs/${newer}`, (route) => route.fulfill(json(200, { ok: true, jobSheet: { ...SHEET, jobId: newer }, revision: { ...REVISION, number: 2 } })));
+  await openStep(page, '#/new-lot/conditions', filled());
+  await page.getByRole('button', { name: 'Plan this lot' }).click();
+  await page.evaluate(() => { location.hash = '#/new-lot/approve'; });
+  await expect(page.getByRole('link', { name: 'Open the job card PDF' })).toBeVisible();
+  release();
+  await page.evaluate(() => { location.hash = '#/new-lot/approve'; });
+  await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('momentum-new-lot')).plan?.jobSheet.jobId)).toBe(newer);
+  await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('momentum-new-lot')).approved?.jobSheet.jobId ?? null)).toBeNull();
+});
+
+test('opening the sample link elsewhere keeps the approved lot in this tab', async ({ page }) => {
+  await mockBackend(page);
+  await openStep(page, '#/new-lot/order', filled({ approved: { jobSheet: { ...SHEET, status: 'APPROVED' }, revision: REVISION } }));
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
+  await page.locator('main').getByRole('link', { name: 'Try a sample order' }).first().click({ modifiers: ['Alt'] });
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('momentum-new-lot'))?.itemCode)).toBe('PKBX0041');
+});
+
+test('a card opened by its ID without a revision sends the reader Home, not to another lot', async ({ page }) => {
+  await mockBackend(page, { 'GET /jobs/:job': json(200, { ok: true, jobSheet: SHEET }) });
+  await openStep(page, `#/new-lot/approve?job=${JOB_ID}`, OTHER_LOT());
+  await expect(page.getByRole('link', { name: 'Go to Home' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Plan this lot again' })).toHaveCount(0);
+});
+
+for (const [name, state, item] of [
+  ['an approved lot', () => filled({ approved: { jobSheet: { ...SHEET, status: 'APPROVED' }, revision: REVISION } }), 'No order read'],
+  ['a lot still in progress', OTHER_LOT, 'PKBX0089'],
+]) {
+  test(`starting a sample from Home with ${name} ${item === 'No order read' ? 'opens a new lot' : 'keeps it'}`, async ({ page }) => {
+    await mockBackend(page);
+    await openStep(page, '#/new-lot/order', state());
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
+    await page.locator('main').getByRole('link', { name: 'Try a sample order' }).first().click();
+    await expect(page.getByRole('group', { name: 'Lot' })).toContainText(item);
+  });
+}
 
 test('a stale revision conflict from the approve guard shows the Stale state', async ({ page }) => {
   const calls = await mockBackend(page, {
@@ -273,7 +520,7 @@ test('editing a condition after planning records it on the lot and the replaced 
   await page.getByLabel('Paper moisture').blur();
   await expect.poll(() => calls.filter((call) => call.key === 'PUT /lots/:lot/conditions').length).toBe(1);
   expect(calls.find((call) => call.key === 'PUT /lots/:lot/conditions').json).toEqual({ conditions: [{ field: 'paperMoisturePct', value: 9, source: 'typed' }] });
-  await expect(page.getByText('The draft is out of date')).toBeVisible();
+  await expect(page.getByRole('main').getByText('The draft is out of date')).toBeVisible();
   await page.goto('/app/#/new-lot/approve');
   await expect(page.getByText('Out of date. Nothing has been approved.')).toBeVisible();
 });
@@ -294,6 +541,8 @@ test('Recovery keeps the finished numbers when the explanation step fails, and R
   await expect(page.locator('.st').filter({ hasText: 'Risk evidence' })).toContainText('Done, 1 similar lot found');
   await expect(page.locator('.st').filter({ hasText: 'Explanation' })).toContainText('Not available');
   await expect(page.locator('.kr')).toContainText('Roll temperature');
+  await expect(page.getByRole('button', { name: /Continue|Hold/ })).toHaveCount(0);
+  await expect(page.locator('main')).not.toContainText(/Retry or continue|retry or hold/);
 
   await page.reload();
   await expect(page.getByText('Part of the analysis did not finish. The rest is kept.')).toBeVisible();
@@ -305,10 +554,59 @@ test('Recovery keeps the finished numbers when the explanation step fails, and R
   expect(keys[1]).toBe(keys[0]);
 });
 
+test('a code typed over the read one is not shown as found in the catalog', async ({ page }) => {
+  await mockBackend(page);
+  await openStep(page, '#/new-lot/order', filled({ plan: undefined, checks: [false, false, false], orderConfirmed: false }));
+  const catalog = page.getByRole('region', { name: 'Catalog match' });
+  await expect(catalog).toContainText('Item code found');
+  await page.getByRole('button', { name: 'Edit Item code' }).click();
+  await page.getByRole('textbox', { name: 'Item code' }).fill('XXXX');
+  await expect(catalog).toContainText('Typed code, checked when you plan');
+  await expect(catalog).not.toContainText(/Item code found|In the plant's item catalog\.|come from the catalog/);
+  await expect(catalog).toContainText('Not checked against the catalog yet.');
+  await expect(page.locator('.rd').filter({ hasText: 'Board' })).toContainText('Not found');
+  await page.getByRole('textbox', { name: 'Item code' }).fill('   ');
+  await expect(catalog).not.toContainText(/Item code found|come from the catalog/);
+  await page.getByRole('textbox', { name: 'Item code' }).fill(' PKBX0041 ');
+  await expect(page.locator('.rd').filter({ hasText: 'Board' })).not.toContainText('Not found');
+});
+
+test('letters in the quantity are named as such and cannot be confirmed', async ({ page }) => {
+  await mockBackend(page);
+  await openStep(page, '#/new-lot/order', filled({ plan: undefined, checks: [false, false, false], orderConfirmed: false }));
+  await page.getByRole('button', { name: 'Edit Quantity' }).click();
+  await page.getByRole('textbox', { name: 'Quantity' }).fill('abc');
+  await expect(page.locator('main')).toContainText('abc (not a whole number)');
+  await expect(page.locator('main')).not.toContainText('NaN');
+  await expect(page.getByLabel('I confirm the source line, quantity, and matching catalog item.')).toBeDisabled();
+});
+
+test('the first file keeps typed context, and choosing the same file again keeps it too', async ({ page }) => {
+  await mockBackend(page);
+  await openStep(page, '#/new-lot/order');
+  await page.getByLabel('Order ID').fill('TEST-MINE-1');
+  const file = { name: 'mine.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 mine') };
+  for (let i = 0; i < 2; i += 1) {
+    await page.locator('input[type="file"]').setInputFiles(file);
+    await expect(page.getByLabel('Order ID')).toHaveValue('TEST-MINE-1');
+  }
+});
+
+test('a file that replaces a sample starts with a blank order ID and paper', async ({ page }) => {
+  await mockBackend(page);
+  await openStep(page, '#/new-lot/order');
+  await page.getByRole('combobox', { name: 'Approved samples' }).selectOption('PO1');
+  await expect(page.getByLabel('Order ID')).toHaveValue('TEST-CLA/PO/2026/1047');
+  await page.locator('input[type="file"]').setInputFiles({ name: 'other.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 other') });
+  await expect(page.getByLabel('Order ID')).toHaveValue('');
+  await expect(page.getByLabel('Paper type')).toHaveValue('');
+  await expect(page.getByLabel('Paper supplier')).toHaveValue('');
+});
+
 test('a saved review survives a reload, so the order does not need to be read again', async ({ page }) => {
   const calls = await mockBackend(page);
   await openStep(page, '#/new-lot/order');
-  await page.getByRole('button', { name: 'PO1 Single line' }).click();
+  await page.getByRole('combobox', { name: 'Approved samples' }).selectOption('PO1');
   await page.getByRole('button', { name: 'Read order with Gemini' }).click();
   await expect(page.locator('.rd').filter({ hasText: 'PO number' })).toContainText('CLA/PO/2026/1047');
   await page.reload();
@@ -391,4 +689,56 @@ test('all six screens fit a phone screen, and nothing inside them scrolls sidewa
     expect(overflow, name).toBeLessThanOrEqual(0);
     await fresh.close();
   }
+});
+
+test('pressing the selected order line again keeps the plan made from it', async ({ page }) => {
+  await mockBackend(page);
+  await openStep(page, '#/new-lot/order', filled());
+  await page.getByRole('button', { name: 'Line 1' }).click();
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('momentum-new-lot')).plan !== undefined)).toBe(true);
+});
+
+test('leaving and returning while a plan runs sends it once and does not pull the page away', async ({ page }) => {
+  const calls = await mockBackend(page);
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route('**/jobs', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    calls.push({ key: 'held POST /jobs' });
+    await held;
+    return route.fulfill(json(200, PLAN));
+  });
+  await openStep(page, '#/new-lot/conditions', filled({ plan: undefined }));
+  await page.getByRole('button', { name: 'Plan this lot' }).click();
+  await page.getByRole('link', { name: 'Back' }).click();
+  await page.evaluate(() => { location.hash = '#/new-lot/conditions'; });
+  await page.getByRole('button', { name: 'Plan this lot' }).click();
+  await page.evaluate(() => { location.hash = '#/home'; });
+  release();
+  await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('momentum-new-lot')).plan !== undefined)).toBe(true);
+  await expect(page).toHaveURL(/#\/home$/);
+  expect(calls.filter((call) => call.key === 'held POST /jobs')).toHaveLength(1);
+});
+
+test('a message is on screen on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await mockBackend(page);
+  await openStep(page, '#/new-lot/order');
+  await page.getByRole('combobox', { name: 'Approved samples' }).selectOption('PO1');
+  await page.getByRole('button', { name: 'Read order with Gemini' }).click();
+  const message = page.locator('.tst').first();
+  await expect(message).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(message).toBeInViewport();
+});
+
+test('a session that has ended leaves no lot behind for the next account on the tab', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (location.pathname.startsWith('/app')) sessionStorage.setItem('momentum-new-lot', JSON.stringify({ itemCode: 'PKBX0041' }));
+  });
+  const ended = json(401, { ok: false, error: { code: 'INVALID_AUTHENTICATION', message: 'Your session has ended. Sign in again.' } });
+  await page.route((url) => /^\/(api|conditions|jobs|insights|evidence|impact)\b/.test(url.pathname), (route) => route.fulfill(ended));
+  await page.goto('/app/#/new-lot/order');
+  await page.waitForURL(/\/login/);
+  expect(await page.evaluate(() => sessionStorage.getItem('momentum-new-lot'))).toBeNull();
 });

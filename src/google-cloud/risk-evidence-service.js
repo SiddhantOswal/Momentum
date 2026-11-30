@@ -15,6 +15,7 @@ import { HUMIDITY_BAND_POINTS } from "../humidity-band.js";
 import { BigQueryReadError } from "./bigquery-read-client.js";
 import { geminiUsageFailure } from "../daily-gemini-call-cap.js";
 import { arcModelSettings } from "../arc-model-settings.js";
+import { createSharedReads } from "../shared-read.js";
 
 const EXPLANATION_PROMPT = arcModelSettings.taskPrompt("explanation");
 
@@ -367,7 +368,7 @@ function attributionSummary(rows, baseline, best, advisory = []) {
     const name = `${DEFECT_WORDS[defect] ?? defect.toLowerCase()}${advisory.includes(defect) ? ` (${ADVISORY_LABEL})` : ""}`;
     lines.push(`For ${name}, the model predicts ${first.predictedPct}% against a typical ${first.typicalPct}%, and its largest attributions are ${drivers}.`);
   }
-  lines.push("These attributions are model associations, not proof of cause and effect, and come from history modelled on the plant.");
+  lines.push("These attributions are model associations, not proof of cause and effect, and come from history modeled on the plant.");
   return lines.join(" ");
 }
 
@@ -415,6 +416,53 @@ function sameRisk(left, right) {
     left.primaryDefect === right.primaryDefect;
 }
 
+/**
+ * The attribution rows that may be shown for a plan: abstain targets and, without ink, Print are
+ * absent, ranks are consistent and each predicted rate equals the plan's own.
+ */
+function checkedExplanationRows(result, { risk, inkColors }) {
+  const { targetUse, ratesPct } = risk;
+  const shown = shownDefects(targetUse);
+  const advisory = shown.filter((defect) => targetUse?.[defect].useClass === "advisory");
+  const rows = decodeRows(result, EXPLAIN_COLUMNS, "EXPLAIN_SCHEMA_MISMATCH").map((row) => {
+    const defect = DefectSchema.safeParse(row.defect);
+    if (!defect.success) {
+      throw new BigQueryReadError("EXPLAIN_ROW_INVALID", "The explanation query returned an unknown defect.");
+    }
+    return {
+      defect: defect.data,
+      predictedPct: finiteNumber(row.predicted_pct, "predicted_pct", "EXPLAIN_ROW_INVALID"),
+      typicalPct: finiteNumber(row.typical_pct, "typical_pct", "EXPLAIN_ROW_INVALID"),
+      driverRank: finiteNumber(row.driver_rank, "driver_rank", "EXPLAIN_ROW_INVALID"),
+      driver: row.driver,
+      attributionPts: finiteNumber(row.attribution_pts, "attribution_pts", "EXPLAIN_ROW_INVALID"),
+    };
+  }).filter((row) => shown.includes(row.defect));
+  const expectedDefects = ["WARP", "DELAM", "STRENGTH", "PRINT", "CRACK"].filter((defect) =>
+    (defect !== "PRINT" || inkColors > 0) && shown.includes(defect));
+  const knownDrivers = new Set(Object.values(DRIVER_ALIASES).flat().map((driver) => driver.toLowerCase()));
+  const defectsPresent = new Set(rows.map((row) => row.defect));
+  if (rows.length === 0 || expectedDefects.some((defect) => !defectsPresent.has(defect)) ||
+      rows.some((row) => {
+        const ranksForDefect = rows.filter((candidate) => candidate.defect === row.defect)
+          .map((candidate) => candidate.driverRank);
+        return !Number.isInteger(row.driverRank) || row.driverRank < 1 || row.driverRank > 3 ||
+          typeof row.driver !== "string" || !knownDrivers.has(row.driver.toLowerCase()) ||
+          Math.abs(row.predictedPct - ratesPct[row.defect]) > 0.001 ||
+          new Set(ranksForDefect).size !== ranksForDefect.length;
+      })) {
+    throw new BigQueryReadError("EXPLAIN_ROW_INVALID", "The explanation query returned invalid driver evidence.");
+  }
+  for (const defect of expectedDefects) {
+    const ranks = rows.filter((row) => row.defect === defect)
+      .map((row) => row.driverRank).sort((left, right) => left - right);
+    if (ranks.some((rank, index) => rank !== index + 1)) {
+      throw new BigQueryReadError("EXPLAIN_ROW_INVALID", "The explanation query returned inconsistent attribution ranks.");
+    }
+  }
+  return { rows, advisory };
+}
+
 export function createRiskExplanationService({ bigquery, gemini, sql } = {}) {
   if (!bigquery || typeof bigquery.query !== "function") {
     throw new TypeError("A bounded BigQuery read client is required.");
@@ -449,45 +497,9 @@ export function createRiskExplanationService({ bigquery, gemini, sql } = {}) {
         signal,
       });
       // Abstain targets are dropped: their attribution rows would put a predicted rate into the prompt.
-      const targetUse = inputOptimization.best.risk.targetUse;
-      const shown = shownDefects(targetUse);
-      const advisory = shown.filter((defect) => targetUse?.[defect].useClass === "advisory");
-      const rows = decodeRows(result, EXPLAIN_COLUMNS, "EXPLAIN_SCHEMA_MISMATCH").map((row) => {
-        const defect = DefectSchema.safeParse(row.defect);
-        if (!defect.success) {
-          throw new BigQueryReadError("EXPLAIN_ROW_INVALID", "The explanation query returned an unknown defect.");
-        }
-        return {
-          defect: defect.data,
-          predictedPct: finiteNumber(row.predicted_pct, "predicted_pct", "EXPLAIN_ROW_INVALID"),
-          typicalPct: finiteNumber(row.typical_pct, "typical_pct", "EXPLAIN_ROW_INVALID"),
-          driverRank: finiteNumber(row.driver_rank, "driver_rank", "EXPLAIN_ROW_INVALID"),
-          driver: row.driver,
-          attributionPts: finiteNumber(row.attribution_pts, "attribution_pts", "EXPLAIN_ROW_INVALID"),
-        };
-      }).filter((row) => shown.includes(row.defect));
-      const expectedDefects = ["WARP", "DELAM", "STRENGTH", "PRINT", "CRACK"].filter((defect) =>
-        (defect !== "PRINT" || inputOrder.inkColors > 0) && shown.includes(defect));
-      const knownDrivers = new Set(Object.values(DRIVER_ALIASES).flat().map((driver) => driver.toLowerCase()));
-      const defectsPresent = new Set(rows.map((row) => row.defect));
-      if (rows.length === 0 || expectedDefects.some((defect) => !defectsPresent.has(defect)) ||
-          rows.some((row) => {
-            const ranksForDefect = rows.filter((candidate) => candidate.defect === row.defect)
-              .map((candidate) => candidate.driverRank);
-            return !Number.isInteger(row.driverRank) || row.driverRank < 1 || row.driverRank > 3 ||
-              typeof row.driver !== "string" || !knownDrivers.has(row.driver.toLowerCase()) ||
-              Math.abs(row.predictedPct - inputOptimization.best.risk.ratesPct[row.defect]) > 0.001 ||
-              new Set(ranksForDefect).size !== ranksForDefect.length;
-          })) {
-        throw new BigQueryReadError("EXPLAIN_ROW_INVALID", "The explanation query returned invalid driver evidence.");
-      }
-      for (const defect of expectedDefects) {
-        const ranks = rows.filter((row) => row.defect === defect)
-          .map((row) => row.driverRank).sort((left, right) => left - right);
-        if (ranks.some((rank, index) => rank !== index + 1)) {
-          throw new BigQueryReadError("EXPLAIN_ROW_INVALID", "The explanation query returned inconsistent attribution ranks.");
-        }
-      }
+      const { rows, advisory } = checkedExplanationRows(result, {
+        risk: inputOptimization.best.risk, inkColors: inputOrder.inkColors,
+      });
       const evidenceForPrompt = historicalEvidence.map((run) => ({
         runDate: run.runDate,
         primaryDefect: run.primaryDefect,
@@ -586,6 +598,50 @@ export function createRiskExplanationService({ bigquery, gemini, sql } = {}) {
       console.error(JSON.stringify({ event: "risk_explanation_failed", code: /^[A-Z_]{1,64}$/.test(error?.code ?? "") ? error.code : "UNEXPECTED_ERROR" }));
       return geminiUsageFailure(error) ?? unavailable("The evidence-grounded risk explanation is temporarily unavailable.");
     }
+  };
+}
+
+const ATTRIBUTION_CACHE_LIMIT = 100;
+
+/**
+ * Attribution for a stored plan from BigQuery ML alone, with no model-written text. Rows are kept
+ * per job and accepted model versions, because neither a stored plan nor an accepted model changes.
+ */
+export function createRiskAttributionService({ bigquery, sql, modelAcceptance, cacheLimit = ATTRIBUTION_CACHE_LIMIT, now } = {}) {
+  if (!bigquery || typeof bigquery.query !== "function") {
+    throw new TypeError("A bounded BigQuery read client is required.");
+  }
+  const query = validateSql(sql, "explain.sql", "explain");
+  const versions = JSON.stringify(modelAcceptance?.currentModelVersions ?? null);
+  const cache = new Map();
+  const shared = createSharedReads({ now });
+
+  async function attribute(key, loadPlan, signal) {
+    const loaded = await loadPlan(signal);
+    if (!loaded.ok) return loaded;
+    const { order, conditions, levers, risk } = loaded.plan;
+    try {
+      const result = await bigquery.query({ sql: query, parameters: parametersFor(order, conditions, levers), signal });
+      const { rows, advisory } = checkedExplanationRows(result, { risk, inkColors: order.inkColors });
+      const attributed = Object.freeze(rows.map((row) =>
+        Object.freeze({ ...row, lowConfidence: advisory.includes(row.defect) })));
+      while (cache.size >= cacheLimit) cache.delete(cache.keys().next().value);
+      cache.set(key, attributed);
+      return { ok: true, rows: attributed };
+    } catch (error) {
+      console.error(JSON.stringify({ event: "risk_attribution_failed", code: /^[A-Z_]{1,64}$/.test(error?.code ?? "") ? error.code : "UNEXPECTED_ERROR" }));
+      return unavailable("The estimate attribution is temporarily unavailable.");
+    }
+  }
+
+  /**
+   * `loadPlan` and `admit` are used only when a new read starts: `loadPlan` returns
+   * `{ ok: true, plan }` or a failure, and `admit` returns a refusal or nothing.
+   */
+  return async function explainAttribution({ jobId, loadPlan, admit, signal } = {}) {
+    const key = `${jobId} ${versions}`;
+    if (cache.has(key)) return { ok: true, rows: cache.get(key) };
+    return shared(key, (bounded) => attribute(key, loadPlan, bounded), { signal, admit });
   };
 }
 

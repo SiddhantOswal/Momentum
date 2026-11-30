@@ -24,7 +24,10 @@ import {
   ArcSessionDocSchema,
   ArcTurnDocSchema,
   BASE_TIMESTAMP_FIELDS,
-  DemoJobIdSchema,
+  ArcAuthorizationModeSchema,
+  ArcJobIdSchema,
+  arcSessionIdentityLabel,
+  arcSessionNamespace,
   DiscoveredIdsSchema,
   LotIdSchema,
   SessionIdSchema,
@@ -90,7 +93,8 @@ function decodeCursor(value) {
 
 export function createFirestoreArcSessionStore({
   projectId, database = "(default)", fetchImpl = fetch, tokenProvider,
-  now = Date.now, maxAttempts = 3, timeoutMs = 5000,
+  now = Date.now, maxAttempts = 3, sessionWriteAttempts = 10, timeoutMs = 5000,
+  pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 } = {}) {
   if (typeof now !== "function" || !Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 5) {
     throw new TypeError("A clock and a bounded number of attempts are required.");
@@ -105,11 +109,16 @@ export function createFirestoreArcSessionStore({
 
   /** Re-reads and retries when another instance changed the session first; it never overwrites. */
   async function mutateSession(sessionId, change, signal) {
-    for (let round = 0; round < maxAttempts; round += 1) {
+    for (let round = 0; round < sessionWriteAttempts; round += 1) {
+      // Writers that collided wait different times, so they do not collide again together.
+      if (round > 0) await pause(Math.random() * Math.min(400, 25 * 2 ** round));
+      signal?.throwIfAborted();
       const read = await readSession(sessionId, signal);
       if (read === null) throw new TypeError("The session has not been started.");
       const instant = now();
-      const next = { ...change(read.doc), version: read.doc.version + 1, updatedAt: iso(instant) };
+      const changed = change(read.doc);
+      if (changed === read.doc) return read.doc;
+      const next = { ...changed, version: read.doc.version + 1, updatedAt: iso(instant) };
       if (await db.replace(sessionPath(sessionId), ArcSessionDocSchema, next, read.updateTime,
         { timestamps: SESSION_TIMESTAMPS, signal })) return next;
     }
@@ -155,11 +164,20 @@ export function createFirestoreArcSessionStore({
 
   return Object.freeze({
     /** The session record, created on first use. Safe to call repeatedly. */
-    async getOrCreate({ sessionId, sessionExpiresAt, signal } = {}) {
+    async getOrCreate({ sessionId, sessionExpiresAt, authorizationMode = "HACKATHON_DEMO", signal } = {}) {
       check(SessionIdSchema, sessionId, "The session ID");
       check(TimestampSchema, sessionExpiresAt, "The session expiry");
+      check(ArcAuthorizationModeSchema, authorizationMode, "The authorization mode");
+      const ensureCurrent = (doc) => {
+        if (doc.authorizationMode !== authorizationMode) {
+          throw new FirestoreRestError("SERVICE_UNAVAILABLE", "Arc could not match the account record.");
+        }
+        if (Date.parse(doc.sessionExpiresAt) >= Date.parse(sessionExpiresAt)) return doc;
+        return { ...doc, sessionExpiresAt, expiresAt: iso(Date.parse(sessionExpiresAt) + RETENTION_MS) };
+      };
       const existing = await readSession(sessionId, signal);
-      if (existing) return existing.doc;
+      if (existing) return ensureCurrent(existing.doc) === existing.doc
+        ? existing.doc : mutateSession(sessionId, ensureCurrent, signal);
       const instant = now();
       const session = {
         schemaVersion: STATE_SCHEMA_VERSION,
@@ -167,8 +185,8 @@ export function createFirestoreArcSessionStore({
         updatedAt: iso(instant),
         expiresAt: iso(Date.parse(sessionExpiresAt) + RETENTION_MS),
         sessionId,
-        authorizationMode: "HACKATHON_DEMO",
-        identityLabel: "Demo session, simulated",
+        authorizationMode,
+        identityLabel: arcSessionIdentityLabel(authorizationMode),
         sessionExpiresAt,
         activeLotIds: [],
         jobIds: [],
@@ -184,7 +202,7 @@ export function createFirestoreArcSessionStore({
       // Another request created it between the read and the create.
       const raced = await readSession(sessionId, signal);
       if (!raced) throw new FirestoreRestError("SERVICE_UNAVAILABLE", "Firestore did not return the Arc session.");
-      return raced.doc;
+      return ensureCurrent(raced.doc) === raced.doc ? raced.doc : mutateSession(sessionId, ensureCurrent, signal);
     },
 
     async get(sessionId, { signal } = {}) {
@@ -195,22 +213,20 @@ export function createFirestoreArcSessionStore({
     /** Newest last, oldest dropped, so "open my last approved card" needs no collection query. */
     async recordJob({ sessionId, jobId, signal } = {}) {
       check(SessionIdSchema, sessionId, "The session ID");
-      check(DemoJobIdSchema, jobId, "The job ID");
-      if (!jobId.startsWith(`JOB-HACK-${sessionId}-`)) throw new TypeError("The job belongs to another session.");
-      return mutateSession(sessionId, (session) => ({
-        ...session,
-        jobIds: [...session.jobIds.filter((id) => id !== jobId), jobId].slice(-MAX_JOB_IDS),
-      }), signal);
+      check(ArcJobIdSchema, jobId, "The job ID");
+      return mutateSession(sessionId, (session) => {
+        if (!jobId.startsWith(`JOB-${arcSessionNamespace(session.authorizationMode)}-${sessionId}-`)) throw new TypeError("The job belongs to another session.");
+        return { ...session, jobIds: [...session.jobIds.filter((id) => id !== jobId), jobId].slice(-MAX_JOB_IDS) };
+      }, signal);
     },
 
     async recordLot({ sessionId, lotId, signal } = {}) {
       check(SessionIdSchema, sessionId, "The session ID");
       check(LotIdSchema, lotId, "The lot ID");
-      if (!lotId.startsWith(`LOT-HACK-${sessionId}-`)) throw new TypeError("The lot belongs to another session.");
-      return mutateSession(sessionId, (session) => ({
-        ...session,
-        activeLotIds: [...session.activeLotIds.filter((id) => id !== lotId), lotId].slice(-MAX_ACTIVE_LOTS),
-      }), signal);
+      return mutateSession(sessionId, (session) => {
+        if (!lotId.startsWith(`LOT-${arcSessionNamespace(session.authorizationMode)}-${sessionId}-`)) throw new TypeError("The lot belongs to another session.");
+        return { ...session, activeLotIds: [...session.activeLotIds.filter((id) => id !== lotId), lotId].slice(-MAX_ACTIVE_LOTS) };
+      }, signal);
     },
 
     /** Replaces one kind of discovered ID with what the tool just returned, so a later turn can name it. */
@@ -262,6 +278,7 @@ export function createFirestoreArcSessionStore({
           return { outcome: "claimed", turn: fresh };
         }
         const { doc } = read;
+        if (!isLive(doc, instant)) return { outcome: "expired" };
         if (doc.inputFingerprint !== inputFingerprint) return { outcome: "conflict", turn: doc };
         if (doc.recordStatus !== "in_progress") return { outcome: "replay", turn: doc };
         if (Date.parse(doc.leaseExpiresAt) > instant) return { outcome: "in_progress", turn: doc };

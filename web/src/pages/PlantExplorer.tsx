@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { Button, Card, Icon, PageHeader } from "../components/m";
+import { Button, Card, Icon, IdleMark, PageHeader } from "../components/m";
+import { DEFECT_NAME } from "./home/data";
 import { href } from "../lib/routes";
 import "./explorer/explorer.css";
-import { leverLabel, leverValue, STAGES, useCurrentPlan, useModelScores, type PlanState, type PlanView, type StageId } from "./explorer/plan";
+import { leverLabel, leverValue, STAGES, useCurrentPlan, useModelScores, type ModelScore, type PlanState, type PlanView, type StageId } from "./explorer/plan";
 import { StageMap } from "./explorer/StageMap";
 
-const HISTORY_CHIPS = ["Warp", "Delamination", "Strength", "Print", "Crack"];
 
 // Opens on the stage with the most changes in the plan, as the design opens on Glue.
 function busiestStage(plan: PlanView): StageId {
@@ -27,11 +27,8 @@ export function PlantExplorer() {
         <StageMap plan={view} selected={selected} onSelect={setSelected} />
         <div className="c4 pe-side">
           <StageCard plan={plan} stage={selected} />
-          <Card title="Historical evidence">
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              {HISTORY_CHIPS.map((name) => <span key={name} className="pe-chp">{name}</span>)}
-            </div>
-            <div style={{ marginTop: 12 }}><a className="lk" href={href("insights")}>Open Insights</a></div>
+          <Card className="pe-history" title="Historical evidence">
+            <a className="lk" href={href("insights")}>Open Insights</a>
           </Card>
           <ModelWatch />
         </div>
@@ -81,26 +78,30 @@ function StageCard({ plan, stage }: { plan: PlanState; stage: StageId }) {
 
 function ModelWatch() {
   const scores = useModelScores();
-  const print = Array.isArray(scores) ? scores.find((score) => score.defect === "PRINT" && typeof score.r2 === "number") : undefined;
   return (
     <Card title="Model watch" className="pe-watch-card">
-      <div className="pe-watch">
-        <span className="sx bd"><Icon name="bad" /></span>
-        <div><b>Crack</b><div className="lb">Low confidence in humid months</div></div>
-      </div>
-      <div className="pe-watch">
-        <span className="sx ok"><Icon name="ok" /></span>
-        <div>
-          <b>Print</b>
-          <div className="lb">
-            {scores === "loading" && "Reading the model scores."}
-            {scores === "error" && "The model scores could not be read."}
-            {Array.isArray(scores) && (print
-              ? `${print.r2!.toFixed(2)} on ${typeof print.sampleCount === "number" ? print.sampleCount : "the held-out"} test lots`
-              : "No score recorded for this model.")}
-          </div>
-        </div>
-      </div>
+      {(["CRACK", "PRINT"] as const).map((defect) => <WatchRow key={defect} name={DEFECT_NAME[defect]}
+        score={Array.isArray(scores) ? scores.find((entry) => entry.defect === defect) : undefined} state={scores} />)}
     </Card>
+  );
+}
+
+/** One model as the status route records it: its use class decides the words and the mark. */
+function WatchRow({ name, score, state }: { name: string; score?: ModelScore; state: ModelScore[] | "loading" | "error" }) {
+  const use = score?.useClass;
+  const figure = typeof score?.r2 === "number"
+    ? `Fit score ${score.r2.toFixed(2)} on ${typeof score.sampleCount === "number" ? `${score.sampleCount} ` : ""}modeled lots`
+    : "No score recorded for this model.";
+  const words = state === "loading" ? "Reading the model scores."
+    : state === "error" ? "The model scores could not be read."
+    : use === "abstain" ? "No estimate."
+    : use === "advisory" ? `Low confidence. ${figure}` : figure;
+  return (
+    <div className="pe-watch">
+      {use === "optimizer" && <span className="sx ok"><Icon name="ok" /></span>}
+      {(use === "advisory" || use === "abstain") && <span className="sx bd"><Icon name="bad" /></span>}
+      {!use && <span className="sx id"><IdleMark /></span>}
+      <div><b>{name}</b><div className="lb">{words}</div></div>
+    </div>
   );
 }

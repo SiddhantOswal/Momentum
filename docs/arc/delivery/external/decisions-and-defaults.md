@@ -34,7 +34,7 @@ On 2026-11-24 the founders granted the orchestrator standing permissions and app
 | Approve the missing UI states G1 to G17 (screenshots, D4) | Founders | Draft each state from the approved tokens, save the screenshot under `docs/arc/design/additions/`, mark it "pending approval", and do not merge that state (ARC-M6-18) until approved. |
 | Hindi approval patterns, suggestion and clarification labels in `config/arc-scope.json` need a native-speaker review | Founders, Om | Keep them flagged "unreviewed" in the ticket; claim English coverage only. |
 | Backup remote | Founders (push approval is standing once they name a private remote) | Local git bundles only. Never use the public `origin`. If the founders create a private repository, add it as a second remote named `backup` and push `arc/*` after each gate, with their approval for each push. |
-| Photo retention period (ARC-M5-04) | Founders | 7 days with a TTL, as for the other stored records, until decided. |
+| Photo retention period (ARC-M5-04) | Founders | 30 days (founders, 30 November 2026) for photo uploads, by a storage lifecycle rule. |
 | Phase B dates and plant profile (D5) | Founders | Phase B stays unstarted until the finals are over. |
 | The founder acceptance run (ARC-M8-04) | Founders (optional) | The orchestrator runs the 17 steps itself, in a browser, on the tagged revision, records `reviews/acceptance-<date>.md` labelled "run by the orchestrator", and does not wait for a manual founder run. |
 | The CLAUDE.md nits ("Nucleas", a blank line, "V2") | Founders | Leave as they are. |

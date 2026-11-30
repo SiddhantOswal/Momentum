@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
+import { getCookie } from "hono/cookie";
+import { mapJobSheetFromBigQuery, mapJobSheetToBigQuery } from "../src/bigquery-mapper.js";
+import { authorizeSupervisor } from "../src/commands/authorize.js";
+import { createJobCardService } from "../src/google-cloud/job-card-service.js";
+import { registerJobCardRoutes } from "../src/job-card-routes.js";
+import { renderJobSheetPdf } from "../src/job-sheet-pdf.js";
+import { createUserSessionAuth, SESSION_COOKIE } from "../src/user-session-auth.js";
 import { getLot } from "../src/commands/get-lot.js";
 import { fromFirestoreFields } from "../src/google-cloud/firestore-rest.js";
 import { action, arcConfig, events, fixture, text } from "./fixtures/arc-turn-runner.js";
@@ -441,4 +448,120 @@ test("typed text and suggestions never reach confirm_order or confirm_conditions
   }
   await nothingOpened(arc, lotHeads);
   assert.equal(backend.requests.submit.length, 0);
+});
+
+test("a Google account prepares a sample through Arc, then approves and downloads its card", async () => {
+  const projectId = "prepagent-hack";
+  const now = Date.now();
+  const google = createUserSessionAuth({
+    projectId,
+    now: () => now,
+    auth: {
+      verifyIdToken: async () => assert.fail("Expected a session cookie."),
+      createSessionCookie: async () => assert.fail("Expected an existing session."),
+      verifySessionCookie: async (uid) => ({
+        uid, exp: Math.floor(now / 1000) + 3600, aud: projectId,
+        email: `${uid}@gmail.com`, email_verified: true, firebase: { sign_in_provider: "google.com" },
+      }),
+    },
+  });
+  const owner = await google.authenticate("owner");
+  assert.equal(owner.ok, true);
+  const backend = lotBackend();
+  const published = [];
+  const objects = new Map();
+  let stored;
+  const timestamp = new Date(now).toISOString();
+  const cards = createJobCardService({
+    repository: {
+      get: async () => stored,
+      approve: async ({ cardUri, supervisorPrincipal, correlationId }) => {
+        stored = {
+          ...stored, cardUri, approvedAt: timestamp, status: "APPROVED",
+          approvalAudit: {
+            jobId: stored.jobId, actorUid: supervisorPrincipal.uid, action: "APPROVE",
+            previousStatus: "DRAFT", newStatus: "APPROVED", decidedAt: timestamp, correlationId,
+            decisionId: randomUUID(), cardUri,
+          },
+        };
+        return { ok: true, data: stored };
+      },
+    },
+    storage: {
+      upload: async ({ name, bytes }) => {
+        objects.set(name, bytes);
+        return { name, generation: "1", gcsUri: `gs://prepagent-hack-data/${name}` };
+      },
+      download: async ({ name }) => ({ contentType: "application/pdf", bytes: objects.get(name) }),
+      delete: async ({ name }) => { objects.delete(name); },
+    },
+    renderPdf: renderJobSheetPdf, bucket: "prepagent-hack-data", requireApprovalAudit: true,
+  });
+  const arc = fixture({
+    account: { principal: owner.principal, cookie: `${SESSION_COOKIE}=owner` },
+    services: { ...backend.servicePorts, ...cards },
+    lotStore: backend.lotStore,
+    commandDeps: {
+      ...backend.commandDeps,
+      userSessionAuth: google,
+      lotRevisions: { ...backend.commandDeps.lotRevisions, enforceGuard: true },
+      liveStore: { publish: async () => assert.fail("Arc wrote to the shared feed.") },
+      liveStoreFor: (principal) => {
+        assert.equal(principal.sessionId, owner.principal.sessionId);
+        return { publish: async (entry) => { published.push(entry); } };
+      },
+      newCorrelationId: randomUUID, now: () => now, log: () => {},
+    },
+    registerRoutes: (app, deps) => registerJobCardRoutes(app, {
+      requireSupervisor: async (c) => {
+        const auth = await authorizeSupervisor({
+          method: c.req.method, path: c.req.path, jobId: c.req.param("id"),
+          sessionCookie: getCookie(c, SESSION_COOKIE), origin: c.req.header("Origin"), requestUrl: c.req.url,
+        }, deps);
+        if (!auth.ok) return c.json(auth, auth.status);
+        c.set("cardPrincipal", auth.principal);
+      },
+      commandContext: (c) => {
+        const principal = c.get("cardPrincipal");
+        return { ...deps, principal, liveStore: deps.liveStoreFor(principal) };
+      },
+      commandResponse: (c, result) => c.json(result, result.ok ? 200 : result.status ?? 400),
+    }),
+  });
+
+  const { reviewId } = await readPo1(arc);
+  const { lotId } = await confirmLine(arc, reviewId);
+  assert.match(lotId, /^LOT-USER-/);
+  const frames = await events(await arc.post(action("confirm_conditions", conditionsFor(lotId))));
+  assert.equal(frames.at(-2).waitingFor, "approve");
+  const jobId = frames.find(({ type, tool }) => type === "step.succeeded" && tool === "plan_lot").resultRef.id;
+  assert.match(jobId, /^JOB-USER-/);
+  const { session } = await (await arc.request("/api/arc/session", { method: "GET" })).json();
+  assert.equal(session.authorizationMode, "FIREBASE_SESSION");
+  assert.deepEqual(session.jobIds, [jobId]);
+  assert.equal(session.activeLots[0].lotId, lotId);
+  const { revision } = await backend.lotStore.getLot({ lotId, ownerSessionId: owner.principal.sessionId });
+  const draft = backend.drafts.get(jobId);
+  stored = mapJobSheetFromBigQuery(mapJobSheetToBigQuery(
+    { ...draft, status: "DRAFT" },
+    { plantId: "PLANT-01", createdAt: timestamp, savingsCost: draft.savings.inr, currency: "INR" },
+  ));
+  const cardUrl = `/jobs/${jobId}/card.pdf`;
+  const approve = (body, headers) => arc.request(`/jobs/${jobId}/approve`, { method: "POST", body: JSON.stringify(body), headers });
+  const confirm = { reviewConfirmed: true, revisionFingerprint: revision.revisionFingerprint };
+  const stranger = { Cookie: `${SESSION_COOKIE}=stranger` };
+  assert.equal((await approve({}, undefined)).status, 400);
+  assert.equal((await approve(confirm, stranger)).status, 404);
+  assert.equal((await arc.request(cardUrl, { headers: stranger })).status, 404);
+  assert.equal(objects.size, 0);
+
+  const approved = await approve(confirm);
+  assert.equal(approved.status, 200);
+  assert.equal((await approved.json()).jobSheet.approvalAudit.actorUid, "owner");
+  const card = await arc.request(cardUrl);
+  assert.equal(card.status, 200);
+  assert.equal(card.headers.get("content-type"), "application/pdf");
+  assert.equal(card.headers.get("cache-control"), "private, no-store");
+  assert.equal(Buffer.from(await card.arrayBuffer()).toString("ascii", 0, 5), "%PDF-");
+  assert.deepEqual(published.map(({ event }) => event.type), ["order.read", "lot.planned", "lot.approved"]);
 });

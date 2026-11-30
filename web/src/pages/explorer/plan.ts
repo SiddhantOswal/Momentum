@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getJson } from "../../lib/api";
 import type { LiveLot } from "../../lib/live";
+import { getLot } from "../newlot/store";
 import { LEVERS, type LeverKey, type Levers } from "../../lib/session";
 
 export type StageId = 1 | 2 | 3 | 4 | 5;
@@ -100,15 +101,21 @@ export function useCurrentPlan(): PlanState {
       const session = await getJson<ArcSession>("/api/arc/session", signal);
       if (signal.aborted) return;
       const own = session.ok ? (session.data.session?.activeLots ?? []).filter((lot) => lot.currentJobId).at(-1) : undefined;
-      if (own?.currentJobId) {
-        const job = await getJson<{ jobSheet: StoredSheet }>(`/jobs/${encodeURIComponent(own.currentJobId)}`, signal);
+      const kept = getLot();
+      const ownJobId = own?.currentJobId ?? (kept.stale ? undefined : kept.plan?.jobSheet.jobId);
+      if (ownJobId) {
+        const job = await getJson<{ jobSheet: StoredSheet }>(`/jobs/${encodeURIComponent(ownJobId)}`, signal);
         if (signal.aborted) return;
-        if (!job.ok) return setState({ kind: "error", message: job.error });
-        const sheet = job.data.jobSheet;
-        return setState({ kind: "plan", plan: {
-          source: "session", itemCode: sheet.order.itemCode, changes: knownChanges(sheet.changes), levers: sheet.recommended.levers,
-          rh: { value: sheet.conditions.ambientRhPct, confirmed: sheet.conditions.supervisorConfirmed === true },
-        } });
+        // A plan kept in this tab can belong to an account signed in earlier.
+        const unreadable = !job.ok && !own?.currentJobId && (job.status === 403 || job.status === 404);
+        if (!job.ok && !unreadable) return setState({ kind: "error", message: job.error });
+        if (job.ok) {
+          const sheet = job.data.jobSheet;
+          return setState({ kind: "plan", plan: {
+            source: "session", itemCode: sheet.order.itemCode, changes: knownChanges(sheet.changes), levers: sheet.recommended.levers,
+            rh: { value: sheet.conditions.ambientRhPct, confirmed: sheet.conditions.supervisorConfirmed === true },
+          } });
+        }
       }
       const floor = await getJson<{ lots: LiveLot[] }>("/api/lots", signal);
       if (signal.aborted) return;
@@ -122,17 +129,18 @@ export function useCurrentPlan(): PlanState {
   return state;
 }
 
-export type ModelScore = { defect: string; r2: number | null; sampleCount?: number | null };
+export type ModelScore = { defect: string; r2: number | null; sampleCount?: number | null; useClass?: "optimizer" | "advisory" | "abstain" };
 
-/** Model scores from `/api/status`. Only `r2` and `sampleCount` are read; the retired pass levels are not. */
+/** Model scores and use classes from `/api/status`; the retired pass levels are not read. */
 export function useModelScores(): ModelScore[] | "loading" | "error" {
   const [scores, setScores] = useState<ModelScore[] | "loading" | "error">("loading");
   useEffect(() => {
     const controller = new AbortController();
-    getJson<{ modelAcceptance?: { models?: ModelScore[] } }>("/api/status", controller.signal).then((result) => {
+    getJson<{ modelAcceptance?: { models?: ModelScore[] }; modelUse?: Record<string, ModelScore["useClass"]> }>("/api/status", controller.signal).then((result) => {
       if (controller.signal.aborted) return;
-      setScores(result.ok && Array.isArray(result.data.modelAcceptance?.models) ? result.data.modelAcceptance.models : "error");
-    });
+      setScores(result.ok && Array.isArray(result.data.modelAcceptance?.models)
+        ? result.data.modelAcceptance.models.map((model) => ({ ...model, useClass: result.data.modelUse?.[model.defect] })) : "error");
+    }).catch(() => { if (!controller.signal.aborted) setScores("error"); });
     return () => controller.abort();
   }, []);
   return scores;

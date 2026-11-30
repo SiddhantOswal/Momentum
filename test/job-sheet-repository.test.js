@@ -203,6 +203,10 @@ test("job-sheet approval is conditional, idempotent, and reports missing or race
 
   missing = false;
   mapped = mapJobSheetToBigQuery(jobSheetFixture, metadata);
+  const decided = await repository.approve({ jobId: jobSheetFixture.jobId, cardUri: "gs://bucket/b.pdf", approvedAt: "2026-11-29T07:05:00.000Z" });
+  assert.equal(decided.data.approvedAt, "2026-11-29T07:05:00.000Z", "the stored time is the one printed on the card");
+
+  mapped = mapJobSheetToBigQuery(jobSheetFixture, metadata);
   affectedRows = 0;
   assert.equal((await repository.approve({ jobId: jobSheetFixture.jobId, cardUri: "gs://bucket/a.pdf" })).error.code, "CONFLICT");
 });

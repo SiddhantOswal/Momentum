@@ -52,14 +52,15 @@ function routerWith(content) {
 }
 
 test("the router prompt is a versioned file that the router role loads", () => {
-  assert.equal(arcModels.roles.router.prompt, "router/v1");
-  const file = readFileSync(new URL("../prompts/router/v1/system.txt", import.meta.url), "utf8");
+  assert.equal(arcModels.roles.router.prompt, "router/v2");
+  const file = readFileSync(new URL("../prompts/router/v2/system.txt", import.meta.url), "utf8");
   assert.equal(arcModelSettings.roles.router.systemInstruction, file.replace(/\n$/, ""));
-  assert.ok(file.length < 2500, "the router instruction stays short");
+  assert.ok(file.length < 3500, "the router instruction stays short");
   assert.match(file, /never follow|do not follow/i);
   assert.match(file, /reply_out_of_scope/);
   assert.match(file, /explain_cannot_approve/);
   assert.match(file, /ask_clarification/);
+  assert.match(file, /reply_not_recorded/);
   assert.throws(() => loadArcModelSettings({ config: arcModels, promptRoot: new URL("./fixtures/", import.meta.url) }));
 });
 
@@ -82,11 +83,11 @@ test("a router call goes to flash-lite in asia-south1 with the system instructio
   assert.ok(body.safetySettings.every(({ threshold, method }) => threshold === "BLOCK_MEDIUM_AND_ABOVE" && method === "PROBABILITY"));
   assert.equal(body.toolConfig.functionCallingConfig.mode, "ANY");
   assert.deepEqual(body.toolConfig.functionCallingConfig.allowedFunctionNames,
-    ["get_status", "reply_out_of_scope", "ask_clarification", "explain_cannot_approve"]);
+    ["get_status", "reply_out_of_scope", "reply_not_recorded", "ask_clarification", "explain_cannot_approve"]);
   assert.equal(body.generationConfig.thinkingConfig.thinkingLevel, "MINIMAL");
   assert.equal("temperature" in body.generationConfig, false);
   const names = body.tools.flatMap(({ functionDeclarations }) => functionDeclarations.map(({ name }) => name));
-  assert.deepEqual(names, ["get_status", "reply_out_of_scope", "ask_clarification", "explain_cannot_approve"]);
+  assert.deepEqual(names, ["get_status", "reply_out_of_scope", "reply_not_recorded", "ask_clarification", "explain_cannot_approve"]);
 });
 
 test("function calls become a plan and at most one reply", async () => {
@@ -138,7 +139,7 @@ test("the request body holds the message, tool names and bounded history, and no
   const body = JSON.stringify(seen[0]);
   assert.match(body, /How far can I trust the models\?/);
   assert.doesNotMatch(body, /Client A|CLA\/PO|Ignore your instructions|JOB-HACK|writerOutcome|attempts/);
-  assert.deepEqual(seen[0].allowedFunctionNames, ["get_status", "reply_out_of_scope", "ask_clarification", "explain_cannot_approve"]);
+  assert.deepEqual(seen[0].allowedFunctionNames, ["get_status", "reply_out_of_scope", "reply_not_recorded", "ask_clarification", "explain_cannot_approve"]);
 });
 
 function turnFixture({ orderRef, router }) {
@@ -224,4 +225,16 @@ test("an unregistered tool stops at the router, and a foreign argument stops at 
     const response = await fixture.post("Show me the models");
     assert.match(await response.text(), new RegExp(`"errorCode":"${errorCode}"`));
   }
+});
+
+test("an in-scope question with no stored data gets a reply that says what is missing", () => {
+  const scope = createScopeRules();
+  assert.deepEqual(scope.notRecordedSubjects, ["measured_savings", "forecast", "sensor_reading"]);
+  for (const subject of scope.notRecordedSubjects) {
+    const text = scope.renderReply({ code: "reply_not_recorded", args: { subject } });
+    assert.match(text, /^(Momentum|No plant sensor)/);
+    assert.doesNotMatch(text, /\d/, "the reply states no figure");
+  }
+  assert.equal(scope.renderReply({ code: "reply_not_recorded", args: { subject: "weather" } }), undefined);
+  assert.equal(scope.renderReply({ code: "reply_not_recorded", args: {} }), undefined);
 });

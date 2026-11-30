@@ -23,6 +23,7 @@ function reportUsage(onUsage, payload) {
 // pass can exhaust the budget and return a cut-off fragment as the answer.
 const MAX_OUTPUT_TOKENS_LIMIT = 8192;
 const MAX_REQUEST_BYTES = 65536;
+const MAX_INLINE_BYTES = 10 * 1024 * 1024;
 
 // Finish reasons that mean a filter withheld the answer (vertex-safety-reference.md section 6).
 const SAFETY_FINISH_REASONS = new Set(["SAFETY", "PROHIBITED_CONTENT", "SPII", "BLOCKLIST", "MODEL_ARMOR", "IMAGE_SAFETY"]);
@@ -156,6 +157,11 @@ export function createVertexGeminiClient({
     return settings.roles[role];
   }
 
+  // Settings passed in by a caller skip the file schema, and a missing limit would abort at once.
+  if (Object.values(settings.roles).some((role) => !Number.isInteger(role?.timeoutMs) || role.timeoutMs < 1)) {
+    throw new TypeError("Every model role needs a request time-out.");
+  }
+
   // A constructor model or location overrides the role's configured value, so the
   // GEMINI_MODEL and VERTEX_LOCATION environment overrides keep working.
   function endpointFor(roleSettings) {
@@ -176,7 +182,21 @@ export function createVertexGeminiClient({
     };
   }
 
+  // A time-out carries no HTTP status, so it is never retried: the request may still be running and billed.
   async function post(roleSettings, body, signal) {
+    const deadline = new AbortController();
+    const timer = setTimeout(() => deadline.abort(), roleSettings.timeoutMs);
+    try {
+      return await send(roleSettings, body, signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal);
+    } catch (error) {
+      if (!deadline.signal.aborted || signal?.aborted) throw error;
+      throw new VertexGeminiError("VERTEX_UNAVAILABLE", "Vertex AI did not answer in time.");
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function send(roleSettings, body, signal) {
     const accessToken = await provideToken({ signal });
     if (typeof accessToken !== "string" || accessToken.length === 0) {
       throw new VertexGeminiError("CLOUD_IDENTITY_UNAVAILABLE", "No access token was provided.");
@@ -197,10 +217,14 @@ export function createVertexGeminiClient({
     try {
       payload = await response.json();
     } catch {
+      // A refusal with an unreadable body is still a refusal, and the caller needs its status.
+      if (!response.ok) {
+        throw new VertexGeminiError("VERTEX_GENERATION_FAILED", "The Vertex AI request failed.", { status: response.status });
+      }
       throw new VertexGeminiError("VERTEX_INVALID_RESPONSE", "Vertex AI returned an invalid response.");
     }
     if (!response.ok || payload?.error) {
-      throw new VertexGeminiError("VERTEX_GENERATION_FAILED", "The Vertex AI request failed.");
+      throw new VertexGeminiError("VERTEX_GENERATION_FAILED", "The Vertex AI request failed.", { status: response.status });
     }
     return payload;
   }
@@ -208,20 +232,23 @@ export function createVertexGeminiClient({
   return Object.freeze({
     settingsVersion: settings.version,
 
-    async generateContent({ role, contents, tools, allowedFunctionNames, signal, onUsage, maxOutputTokens } = {}) {
+    async generateContent({ role, contents, tools, allowedFunctionNames, responseSchema, signal, onUsage, maxOutputTokens } = {}) {
       const roleSettings = roleSettingsFor(role);
       const outputLimit = maxOutputTokens === undefined ? roleSettings.maxOutputTokens : maxOutputTokens;
       if (!Array.isArray(contents) || contents.length === 0 ||
           (tools !== undefined && (!Array.isArray(tools) || tools.length === 0)) ||
           !Number.isInteger(outputLimit) || outputLimit < 1 || outputLimit > MAX_OUTPUT_TOKENS_LIMIT ||
-          (onUsage !== undefined && typeof onUsage !== "function")) {
+          (onUsage !== undefined && typeof onUsage !== "function") ||
+          (responseSchema !== undefined && (tools !== undefined || responseSchema === null || typeof responseSchema !== "object" ||
+            Buffer.byteLength(JSON.stringify(responseSchema), "utf8") > 16384))) {
         throw invalidRequest();
       }
       const toolConfig = toolConfigFor(roleSettings, tools, allowedFunctionNames);
       const body = requestBody(roleSettings, {
         contents,
         ...(tools === undefined ? {} : { tools, toolConfig }),
-        generationConfig: generationConfigFor(roleSettings, outputLimit),
+        generationConfig: generationConfigFor(roleSettings, outputLimit,
+          responseSchema === undefined ? {} : { responseMimeType: "application/json", responseSchema }),
       });
       if (Buffer.byteLength(JSON.stringify({ contents, tools, systemInstruction: body.systemInstruction }), "utf8") > MAX_REQUEST_BYTES) {
         throw invalidRequest();
@@ -236,15 +263,26 @@ export function createVertexGeminiClient({
       return payload.candidates[0].content;
     },
 
-    async generateJson({ role, fileUri, mimeType, prompt, responseSchema, signal, onUsage } = {}) {
+    // The file comes from exactly one of `fileUri` (a Cloud Storage object) or `inlineData` (its bytes).
+    async generateJson({ role, fileUri, inlineData, mimeType, prompt, responseSchema, signal, onUsage } = {}) {
       const roleSettings = roleSettingsFor(role);
-      const uriMatch = typeof fileUri === "string"
-        ? fileUri.match(/^gs:\/\/([a-z0-9][a-z0-9._-]*)\/(.+)$/)
-        : undefined;
-      if (!uriMatch || uriMatch[2].split("/").some((part) => part === "" || part === "." || part === "..") ||
-          !/^[A-Za-z0-9._/-]+$/.test(uriMatch[2])) {
-        throw new VertexGeminiError("INVALID_FILE_URI", "Vertex AI file URI is invalid.");
+      if (inlineData !== undefined) {
+        if (fileUri !== undefined || !(inlineData instanceof Uint8Array) || inlineData.byteLength === 0 ||
+            inlineData.byteLength > MAX_INLINE_BYTES) {
+          throw invalidRequest("Vertex AI generation request is invalid.");
+        }
+      } else {
+        const uriMatch = typeof fileUri === "string"
+          ? fileUri.match(/^gs:\/\/([a-z0-9][a-z0-9._-]*)\/(.+)$/)
+          : undefined;
+        if (!uriMatch || uriMatch[2].split("/").some((part) => part === "" || part === "." || part === "..") ||
+            !/^[A-Za-z0-9._/-]+$/.test(uriMatch[2])) {
+          throw new VertexGeminiError("INVALID_FILE_URI", "Vertex AI file URI is invalid.");
+        }
       }
+      const filePart = inlineData === undefined
+        ? { fileData: { fileUri, mimeType } }
+        : { inlineData: { mimeType, data: Buffer.from(inlineData).toString("base64") } };
       if (typeof mimeType !== "string" || !/^[\w.+-]+\/[\w.+-]+$/.test(mimeType) ||
           typeof prompt !== "string" || prompt.length === 0 || prompt.length > 12000 ||
           responseSchema === null || typeof responseSchema !== "object" ||
@@ -257,7 +295,7 @@ export function createVertexGeminiClient({
         contents: [{
           role: "user",
           parts: [
-            { fileData: { fileUri, mimeType } },
+            filePart,
             { text: prompt },
           ],
         }],

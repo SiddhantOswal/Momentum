@@ -90,7 +90,7 @@ function ConditionsCard({ lot, onToast }: { lot: LotState; onToast: ReturnType<t
       })}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
         <Button small variant="secondary" disabled={busy !== ""} onClick={() => fillFrom("weather")}>{busy === "weather" ? "Reading the weather record" : "Use weather record"}</Button>
-        <Button small variant="secondary" disabled={busy !== "" || lot.conditions.shift === ""} onClick={() => fillFrom("plant")}>{busy === "plant" ? "Reading the dataset" : "Use last plant reading"}</Button>
+        <Button small variant="secondary" disabled={busy !== "" || lot.conditions.shift === ""} onClick={() => fillFrom("plant")}>{busy === "plant" ? "Reading the dataset" : "Use last dataset value"}</Button>
       </div>
       {note && <p className="err" role="alert">{note}</p>}
       <div style={{ flex: 1, minHeight: 12 }} />
@@ -135,7 +135,10 @@ function PlanBar({ lot }: { lot: LotState }) {
     setBusy(true); setError(undefined);
     const result = await planLot();
     setBusy(false);
-    if (result.ok || getLot().partial) { location.hash = "#/new-lot/settings"; return; }
+    // The person may have gone elsewhere while this ran, and is not pulled back.
+    if (!location.hash.startsWith("#/new-lot/conditions")) return;
+    const unexplained = !result.ok && (result.body as { blockedAt?: string } | undefined)?.blockedAt === "explainRisk";
+    if (result.ok || (unexplained && getLot().partial)) { location.hash = "#/new-lot/settings"; return; }
     setError(result.message);
   };
   return (

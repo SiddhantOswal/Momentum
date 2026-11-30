@@ -42,12 +42,16 @@ export function useArcConversation() {
   const refreshBudget = useCallback(() => { void geminiCallsLeftToday().then(setCallsLeft); }, []);
 
   // Checked each time the panel opens, never polled (contract section 7).
-  const checkConnection = useCallback(async () => {
+  const checkConnection = useCallback(async (): Promise<Connection> => {
     const read = await getArcSession();
-    setConnection(!read.ok && read.code === "ARC_NOT_ENABLED" ? "not_connected" : "connected");
+    const next: Connection = read.ok ? "connected" : read.code === "ARC_NOT_ENABLED" ? "not_connected" : "unknown";
+    setConnection(next);
     setSession(read.ok ? read.data : null);
     refreshBudget();
+    return next;
   }, [refreshBudget]);
+
+  const isBusy = useCallback(() => busyRef.current, []);
 
   /** Posts one turn and follows it. `id` is new for a new turn, or an existing exchange's own ID to re-post it. */
   const run = useCallback(async (id: string, input: TurnInput, asked: string, existing: boolean) => {
@@ -108,7 +112,7 @@ export function useArcConversation() {
     void (outcome.retry.mode === "same_turn" ? run(exchange.id, input, exchange.asked, true) : send(input, exchange.asked));
   }, [run, send]);
 
-  return { exchanges, connection, session, callsLeft, busy, workingOn, setWorkingOn, send, retry, showPast, checkConnection };
+  return { exchanges, connection, session, callsLeft, busy, workingOn, setWorkingOn, send, retry, showPast, checkConnection, isBusy };
 }
 
 export type ArcConversation = ReturnType<typeof useArcConversation>;

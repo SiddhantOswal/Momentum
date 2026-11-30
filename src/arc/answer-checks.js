@@ -1,6 +1,8 @@
+import { z } from "zod";
 import {
   containsCausalClaim, containsUnverifiedOutcomeClaim, sentenceCount, withoutNegatedCausation,
 } from "../google-cloud/risk-evidence-service.js";
+import { SUMMARY_MAX_TEXT } from "../insights/summary-facts.js";
 import { SPEC_CHIPS } from "./answer-labels.js";
 
 /**
@@ -167,4 +169,63 @@ export function checkWriterText(text, facts) {
   const claimed = SPEC_CHIPS.map((chip) => chip.toLowerCase())
     .filter((chip) => lower.includes(chip) && !labels.some((label) => label.includes(chip)));
   return claimed.length ? "ANSWER_LABEL" : null;
+}
+
+const SummaryReplySchema = z.strictObject({
+  sentences: z.array(z.strictObject({ group: z.string(), text: z.string().min(1) })),
+});
+const MIN_SUMMARY_SENTENCES = 5;
+const MAX_SUMMARY_SENTENCES = 10;
+// The only text Gemini may write around the placeholders (ADR-0017). A sentence is an optional
+// opener, then placeholders joined one to the next, then a full stop, matched character for character.
+export const SUMMARY_OPENERS = Object.freeze(["The page shows", "The page lists", "It shows", "It lists"]);
+export const SUMMARY_JOINERS = Object.freeze([", ", "; ", " and ", ", and ", " alongside "]);
+const PLACEHOLDER = /\{([a-z_]+)\}/g;
+const SLOT = "\\{[a-z_]+\\}";
+const SUMMARY_SENTENCE = new RegExp(
+  `^(?:(?:${SUMMARY_OPENERS.join("|")}) )?${SLOT}(?:(?:${SUMMARY_JOINERS.join("|")})${SLOT})*\\.$`);
+
+function summarySentenceFailure({ group, text }, facts, used) {
+  const outside = text.replace(PLACEHOLDER, " ");
+  if (/\p{N}/u.test(outside)) return "SUMMARY_DIGIT";
+  const placeholders = [...text.matchAll(PLACEHOLDER)];
+  if (!placeholders.length) return "SUMMARY_NO_PLACEHOLDER";
+  if (!text.endsWith(".") || sentenceCount(text) !== 1) return "SUMMARY_ONE_SENTENCE";
+  if (!SUMMARY_SENTENCE.test(text)) return "SUMMARY_WORDING";
+  for (const [, id] of placeholders) {
+    const found = facts.get(id);
+    if (!found) return "SUMMARY_PLACEHOLDER_UNKNOWN";
+    if (found.group !== group) return "SUMMARY_PLACEHOLDER_GROUP";
+    if (used.has(id)) return "SUMMARY_PLACEHOLDER_REPEATED";
+    used.add(id);
+  }
+  return null;
+}
+
+/**
+ * The check for the page summary (ADR-0017). Returns { text } with code-built phrases in place
+ * of the placeholders, or { reason }; refused text is never returned. Every fact must be used,
+ * which also gives every group a sentence.
+ */
+export function checkSummary(raw, factList) {
+  let reply;
+  try {
+    reply = SummaryReplySchema.parse(JSON.parse(raw));
+  } catch {
+    return { reason: "SUMMARY_SHAPE" };
+  }
+  const count = reply.sentences.length;
+  if (count < MIN_SUMMARY_SENTENCES || count > MAX_SUMMARY_SENTENCES) return { reason: "SUMMARY_SENTENCE_COUNT" };
+  const facts = new Map(factList.map((entry) => [entry.id, entry]));
+  const used = new Set();
+  for (const sentence of reply.sentences) {
+    const reason = summarySentenceFailure(sentence, facts, used);
+    if (reason) return { reason };
+  }
+  if (used.size !== facts.size) return { reason: "SUMMARY_FACT_MISSING" };
+  const text = reply.sentences.map((sentence) => sentence.text
+    .replace(PLACEHOLDER, (_whole, id) => facts.get(id).phrase)
+    .replace(/^[a-z]/, (letter) => letter.toUpperCase())).join(" ");
+  if (text.length > SUMMARY_MAX_TEXT) return { reason: "SUMMARY_TOO_LONG" };
+  return sentenceCount(text) === count ? { text } : { reason: "SUMMARY_ONE_SENTENCE" };
 }

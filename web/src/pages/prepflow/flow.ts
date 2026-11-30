@@ -57,6 +57,8 @@ export type FlowSources = {
   trace: TraceEvent[] | null;
   /** Set when a source could not be read, so the page can say which. */
   failure?: string;
+  /** None of the newest listed lots can be read by this session. */
+  othersOnly?: boolean;
 };
 
 const DIM_TONES = Object.fromEntries(DEFECTS.map(({ key }) => [key, "dim"])) as Record<Defect, ChipTone>;
@@ -184,16 +186,20 @@ export function deriveFlow(sources: FlowSources): FlowView {
     };
   }
 
+  // With nothing to read and nothing failed, the steps have not started; "not connected" is for records that are missing.
+  const notStarted = !sources.failure && !sources.lot && !sources.trace && !head;
   return {
     ...base,
     kind: "none",
-    steps: steps(Array(9).fill("nc")),
-    zones: NORMAL_FOOTERS.map((footer) => ({ status: "nc" as const, footer })),
+    steps: steps(Array(9).fill(notStarted ? "idle" : "nc")),
+    zones: NORMAL_FOOTERS.map((footer) => ({ status: notStarted ? "not-reached" as const : "nc" as const, footer })),
     missing: sources.failure ?? (head?.stage === "held"
       ? "This lot is on hold, but its stored job could not be read, so no step can be shown."
       : sources.lot
         ? "This lot has no stored job yet, so no step can be shown."
-        : "No lot has been planned yet. Steps show here once a lot has a stored job."),
+        : sources.othersOnly
+          ? "None of the newest lots is yours. Plan a lot in New Lot to see its steps."
+          : "No lot has been planned yet. Steps show here once a lot has a stored job."),
   };
 }
 

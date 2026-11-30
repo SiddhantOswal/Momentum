@@ -1,17 +1,19 @@
 import { readDailyGeminiCallCapConfig } from "../daily-gemini-call-cap.js";
 import { isDemoPrincipal } from "../hackathon-demo-auth.js";
+import { isSessionPrincipal } from "../user-session-auth.js";
 import { getModelAcceptanceSummary, isModelSetAccepted } from "../model-acceptance.js";
 import { SUPPORTED_CURRENCIES, SUPPORTED_LANGUAGES } from "../schemas.js";
 import { getJobLifecycleAvailability } from "../service-ports.js";
 
 const integrationNames = {
   extractOrder: "PDF order extraction",
-  currentConditions: "stored sensor conditions",
+  currentConditions: "stored condition readings",
   predictRisk: "five-defect risk prediction",
   optimizeRisk: "lever optimization",
   findSimilarRuns: "historical similar-run evidence",
   explainRisk: "evidence-grounded risk explanation",
   findSeenBefore: "historical defect evidence",
+  explainAttribution: "estimate attribution",
   prepareJob: "production job preparation",
   approveJob: "job approval and card generation",
   getJobCard: "approved job-card retrieval",
@@ -21,6 +23,7 @@ const integrationNames = {
   createDraftJobSheet: "draft job-sheet persistence",
   getInsights: "historical production insights",
   getImpactSummary: "live Impact dashboard summary",
+  queryMonthlyHistory: "monthly modeled history",
 };
 
 const productionAdapterKeys = [
@@ -31,6 +34,7 @@ const productionAdapterKeys = [
   "findSimilarRuns",
   "explainRisk",
   "findSeenBefore",
+  "explainAttribution",
   "createDraftJobSheet",
   "getStoredJobSheet",
   "approveJob",
@@ -92,14 +96,16 @@ export function getStatus(_input, {
     mode,
     executionMode,
     backendReachable: true,
-    authorizationMode: hackathonAuth.enabled ? "HACKATHON_DEMO" : "FIREBASE_SUPERVISOR",
+    authorizationMode: env.USTAAD_AUTH_MODE === "FIREBASE_SESSION" ? "FIREBASE_SESSION"
+      : hackathonAuth.enabled ? "HACKATHON_DEMO" : "FIREBASE_SUPERVISOR",
     demoSessionConfigured: hackathonAuth.configured,
     syntheticOnlyModeRequired: executionMode === "live-service",
     syntheticOnlyModeEnabled: env.USTAAD_SYNTHETIC_ONLY === "true",
-    approvedPoFixtureAllowlistEnforced: true,
+    approvedPoFixtureAllowlistEnforced: !servicePorts.orderUpload,
     runtimeAvailability: {
       productionAdaptersConfigured,
       liveModelCallsEnabled,
+      ...(servicePorts.orderUpload ? { orderUploadOpen: true } : {}),
       dailyGeminiCallCap: {
         configured: geminiCapConfig.configured,
         enforced: liveModelCallsEnabled,
@@ -145,6 +151,8 @@ export function getStatus(_input, {
     },
     isRealModelPrediction: false,
     modelAcceptance: modelScores(undefined, { modelAcceptanceConfig }),
+    // How the optimizer may use each model, so screens word a model from the record.
+    modelUse: Object.fromEntries(Object.entries(modelAcceptanceConfig?.targetUse ?? {}).map(([defect, use]) => [defect, use.useClass])),
     ...(servicePorts.modelVersions ? { modelVersions: servicePorts.modelVersions.snapshot() } : {}),
     localCapabilities: [
       "purchase-order field validation",
@@ -166,7 +174,7 @@ export function getStatus(_input, {
   };
 }
 
-const PUBLIC_STATUS_FIELDS = ["ok", "app", "status", "backendReachable", "mode", "executionMode", "authorizationMode", "modelAcceptance"];
+const PUBLIC_STATUS_FIELDS = ["ok", "app", "status", "backendReachable", "mode", "executionMode", "authorizationMode", "modelAcceptance", "modelUse"];
 
 /** What a caller without a session may see: that the service runs, in which mode, and the model scores Home shows before a session exists. */
 export function publicStatus(status) {
@@ -224,9 +232,9 @@ export async function getStatusWithBudget(input, deps) {
     available: false,
   };
   const principal = deps.principal;
-  if (isDemoPrincipal(principal) && typeof usage.peek === "function") {
+  if ((isDemoPrincipal(principal) || isSessionPrincipal(principal)) && typeof usage.peek === "function") {
     const peek = () => usage.peek({ principal, signal: deps.signal });
-    const key = `${principal.sessionId}:${principal.grants.join(",")}`;
+    const key = `${principal.sessionId}:${principal.role}:${principal.grants?.join(",") ?? ""}`;
     const read = deps.budgetViewCache ? deps.budgetViewCache.read(key, peek) : Promise.resolve().then(peek);
     const view = await read.catch(() => ({ ok: false }));
     if (view.ok) geminiBudget = { ...geminiBudget, available: true, callsLeftToday: callsLeftToday(view) };

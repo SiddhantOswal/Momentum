@@ -1,7 +1,8 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Card } from "../components/m";
 import { formatNumber } from "../lib/api";
-import type { ExtractedLine, Extraction } from "./newlot/api";
+import { ensureSession } from "../lib/session";
+import { call, type ExtractedLine, type Extraction, type Status } from "./newlot/api";
 import { changeContext, chooseLine, chooseSample, chooseUpload, editOrderValue, readOrder } from "./newlot/actions";
 import { FieldInput, FieldSelect, IdsBar, NewLotPage, StatusIcon, Toasts, useToasts } from "./newlot/parts";
 import { SAMPLES, updateLot, useLot, type LotState } from "./newlot/store";
@@ -10,7 +11,6 @@ const PAPER_TYPES = [
   { value: "VIRGIN", label: "Virgin" }, { value: "RECYCLED", label: "Recycled" }, { value: "MIXED", label: "Mixed" },
 ];
 const SUPPLIERS = ["SUP-A", "SUP-B", "SUP-C", "SUP-D", "SUP-E"].map((value) => ({ value, label: value }));
-const CHECKS = ["The source line is the one you want", "The quantity matches the order", "The catalog item is the right box"] as const;
 
 const LINE_STATUS: Record<ExtractedLine["status"], string> = {
   MATCHED: "Matched", AMBIGUOUS: "Pick an item", UNKNOWN_CODE: "Not in catalog",
@@ -21,6 +21,11 @@ const titleCase = (word: string) => word.charAt(0) + word.slice(1).toLowerCase()
 
 function selectedLine(lot: LotState) {
   return lot.extraction?.lines.find((line) => line.lineIndex === lot.lineIndex);
+}
+
+/** Whether the code on screen is the one the catalog matched for this line, or one of its matches. */
+function catalogChecked(line: ExtractedLine, code: string) {
+  return code === line.resolvedItemCode || line.candidates.includes(code);
 }
 
 /** Why the order cannot be confirmed yet, in plain words, or undefined when it can. */
@@ -34,11 +39,25 @@ function orderProblem(lot: LotState): string | undefined {
   return undefined;
 }
 
+/** Whether the server reads orders other than the samples. Until it says so, only samples are offered. */
+function useOrderUploadOpen() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let current = true;
+    void ensureSession().then(() => call<Status>("/api/status")).then((status) => {
+      if (current && status.ok) setOpen(status.data.runtimeAvailability?.orderUploadOpen === true);
+    });
+    return () => { current = false; };
+  }, []);
+  return open;
+}
+
 function PurchaseOrderCard({ lot, onToast }: { lot: LotState; onToast: ReturnType<typeof useToasts>["show"] }) {
   const [busy, setBusy] = useState<"" | "sample" | "read">("");
   const [error, setError] = useState<string>();
   const fileInput = useRef<HTMLInputElement>(null);
   const contextReady = Object.values(lot.context).every((value) => value.trim() !== "");
+  const uploadOpen = useOrderUploadOpen();
 
   const pickSample = async (id: (typeof SAMPLES)[number]["id"]) => {
     setBusy("sample"); setError(undefined);
@@ -54,27 +73,31 @@ function PurchaseOrderCard({ lot, onToast }: { lot: LotState; onToast: ReturnTyp
   };
 
   return (
-    <Card span={6} title="Purchase order" meta="PDF or JPEG, up to 10 MiB.">
+    <Card span={6} title="Purchase order" className="purchase-order" meta="PDF or JPEG, up to 10 MiB.">
       <div aria-busy={busy !== ""}>
         <div className="file">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4" /></svg>
           <b>{lot.file?.name ?? "No order chosen"}</b>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 14, flexWrap: "wrap" }} role="group" aria-labelledby="nl-samples">
-          <span className="lb" id="nl-samples" style={{ flexBasis: "100%" }}>Approved samples</span>
-          {SAMPLES.map((sample) => (
-            <button key={sample.id} type="button" className={`chp${lot.file?.sample === sample.id ? " on" : ""}`}
-              aria-pressed={lot.file?.sample === sample.id} disabled={busy !== ""} onClick={() => pickSample(sample.id)}>
-              {sample.label}
-            </button>
-          ))}
+        <div className="sample-picker">
+          <label className="lb" htmlFor="nl-samples">Approved samples</label>
+          <div className="fld">
+            <select id="nl-samples" value={lot.file?.sample ?? ""} disabled={busy !== ""}
+              onChange={(event) => {
+                const sample = SAMPLES.find(({ id }) => id === event.target.value);
+                if (sample) void pickSample(sample.id);
+              }}>
+              <option value="" disabled>Choose an approved sample</option>
+              {SAMPLES.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </div>
           <button type="button" className="chp" disabled={busy !== ""} onClick={() => fileInput.current?.click()}>Upload a file</button>
           <input ref={fileInput} type="file" accept="application/pdf,image/jpeg" hidden
             onChange={(event) => { const file = event.target.files?.[0]; if (file) setError(chooseUpload(file)); event.target.value = ""; }} />
         </div>
         <div className="ctx" role="group" aria-label="Order context, entered by the operator">
           <label>Order ID
-            <FieldInput id="nl-order-id" label="Order ID" value={lot.context.orderId} placeholder="As on the order" required
+            <FieldInput id="nl-order-id" label="Order ID" value={lot.context.orderId} placeholder="TEST- and the PO number" required
               onChange={(value) => changeContext("orderId", value)} />
           </label>
           <label>Paper type
@@ -91,9 +114,12 @@ function PurchaseOrderCard({ lot, onToast }: { lot: LotState; onToast: ReturnTyp
             {busy === "read" ? "Reading the order" : "Read order with Gemini"}
           </Button>
           <span className="lb" style={{ fontSize: 13 }}>
-            {!lot.file ? "Pick a sample or upload an order." : !contextReady ? "Enter the order ID and the loaded paper first." : "Gemini reads the file once; the catalog match runs in code."}
+            {!lot.file ? (uploadOpen ? "Pick a sample or upload an order." : "Pick an approved sample.") : !contextReady ? "Enter the order ID and the loaded paper first." : "Gemini reads the file once; the catalog match runs in code."}
           </span>
         </div>
+        {uploadOpen && <p className="lb" style={{ margin: "10px 0 0", fontSize: 13 }}>
+          Uploaded orders share the daily photo upload limit, are deleted after 30 days and can be recovered for up to 7 more.
+        </p>}
         {error && <p className="err" role="alert">{error}</p>}
       </div>
     </Card>
@@ -119,17 +145,21 @@ function CatalogCard({ lot }: { lot: LotState }) {
       </Card>
     );
   }
-  const matched = line.catalogStatus === "MATCHED" || line.status === "MATCHED";
+  // A typed code is not matched until planning checks it, whatever the line read as.
+  const typed = lot.itemCode.trim() !== "" && !catalogChecked(line, lot.itemCode.trim()) && lot.itemCode.trim() !== line.extractedItemCode;
+  const matched = lot.itemCode.trim() !== "" && !typed && (line.catalogStatus === "MATCHED" || line.status === "MATCHED");
+  const profiled = lot.itemCode.trim() !== "" && !typed && line.orderProfile?.ply !== undefined;
   const checks: [boolean, string][] = [
-    [matched, matched ? "Item code found" : line.catalogStatus === "AMBIGUOUS" ? "Matches more than one catalog item" : "Item code not in the catalog"],
-    [line.orderProfile?.ply !== undefined, line.orderProfile?.ply !== undefined ? "Board and size come from the catalog" : "Board and size not found in the catalog"],
+    [matched, matched ? "Item code found" : typed ? "Typed code, checked when you plan"
+      : line.catalogStatus === "AMBIGUOUS" ? "Matches more than one catalog item" : "Item code not in the catalog"],
+    [profiled, profiled ? "Board and size come from the catalog" : typed ? "Board and size follow the catalog check" : "Board and size not found in the catalog"],
     [line.quantity !== undefined, line.quantity !== undefined ? "Quantity read from the order" : "Quantity missing on the order"],
   ];
   return (
     <section className="cd c6" style={{ display: "flex", flexDirection: "column" }} aria-labelledby="nl-catalog">
       <div className="ct"><h2 className="t" id="nl-catalog">Catalog match</h2></div>
       <div className="n" style={{ fontSize: 36, lineHeight: "42px", fontWeight: 600, letterSpacing: "-.5px", overflowWrap: "anywhere" }}>{lot.itemCode || "No item code"}</div>
-      <div className="lb" style={{ marginTop: 2 }}>{matched ? "In the plant's item catalog." : "Not matched in the plant's item catalog."}</div>
+      <div className="lb" style={{ marginTop: 2 }}>{matched ? "In the plant's item catalog." : typed ? "Not checked against the catalog yet." : "Not matched in the plant's item catalog."}</div>
       {line.candidates.length > 0 && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }} role="group" aria-label="Catalog items this code matches">
           {line.candidates.map((code) => (
@@ -217,7 +247,10 @@ function EditableValue({ field, lot, label }: { field: "itemCode" | "quantity"; 
 function ReadCard({ lot }: { lot: LotState }) {
   const line = selectedLine(lot);
   const document = lot.extraction?.purchaseOrderDocument;
-  const profile = line?.orderProfile;
+  // The line's catalog details describe the code it was read with, not one typed over it.
+  const code = lot.itemCode.trim();
+  const read = line && code !== "" && (code === line.resolvedItemCode || code === line.extractedItemCode);
+  const profile = read ? line.orderProfile : undefined;
   const page = line?.sourcePage ? `Page ${line.sourcePage}, line ${line.lineIndex + 1}` : line ? `Line ${line.lineIndex + 1}` : "No line picked";
   const catalogWhere = lot.itemCode ? `Catalog item ${lot.itemCode}` : "Catalog";
   const board = profile?.ply !== undefined
@@ -230,7 +263,7 @@ function ReadCard({ lot }: { lot: LotState }) {
         <>
           <ReadRow name="PO number" value={document?.poNumber} where="Order header" />
           <ReadRow name="Item code" value={lot.itemCode} where={page} edit={line && <EditableValue field="itemCode" lot={lot} label="Item code" />} />
-          <ReadRow name="Quantity" value={lot.quantity && `${formatNumber(Number(lot.quantity))} boxes`} where={page}
+          <ReadRow name="Quantity" value={/^\d+$/.test(lot.quantity.trim()) ? `${formatNumber(Number(lot.quantity))} boxes` : lot.quantity && `${lot.quantity} (not a whole number)`} where={page}
             edit={line && <EditableValue field="quantity" lot={lot} label="Quantity" />} />
           <ReadRow name="Customer" value={document?.buyer} where="Order header" />
           <ReadRow name="Board" value={board} where={catalogWhere} />
@@ -247,17 +280,14 @@ function ConfirmBar({ lot }: { lot: LotState }) {
   const ready = !problem && lot.checks.every(Boolean);
   return (
     <section className="cd c12 bar" style={{ display: "flex", alignItems: "center", gap: 32, padding: "14px 20px", flexWrap: "wrap" }} aria-label="Confirm the order">
-      {CHECKS.map((text, index) => (
-        <label key={text} className="ck" style={{ whiteSpace: "nowrap" }}>
-          <input type="checkbox" checked={lot.checks[index]} disabled={!!problem}
-            onChange={(event) => updateLot((current) => {
-              const checks = [...current.checks] as LotState["checks"];
-              checks[index] = event.target.checked;
-              return { checks, orderConfirmed: false };
-            })} />
-          {text}
-        </label>
-      ))}
+      <label className="ck">
+        <input type="checkbox" checked={lot.checks.every(Boolean)} disabled={!!problem}
+          onChange={(event) => {
+            const checked = event.target.checked;
+            updateLot({ checks: [checked, checked, checked], orderConfirmed: false });
+          }} />
+        I confirm the source line, quantity, and matching catalog item.
+      </label>
       <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 14 }}>
         {problem && lot.extraction && <span className="sx wn" style={{ whiteSpace: "normal" }}><StatusIcon kind="warn" />{problem}</span>}
         <Button disabled={!ready} onClick={() => { updateLot({ orderConfirmed: true }); location.hash = "#/new-lot/conditions"; }}>Confirm order</Button>

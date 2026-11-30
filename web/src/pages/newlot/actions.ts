@@ -22,6 +22,8 @@ export const REPLACED_MESSAGE = "An input changed after this draft was prepared,
 export const lineCode = (line: ExtractedLine) => line.resolvedItemCode ?? line.extractedItemCode ?? "";
 
 export function chooseLine(line: ExtractedLine) {
+  // Pressing the selected line again keeps the work done on it.
+  if (getLot().lineIndex === line.lineIndex) return;
   updateLot({ ...PLAN_RESULTS, lineIndex: line.lineIndex, itemCode: lineCode(line), quantity: line.quantity === undefined ? "" : String(line.quantity) });
 }
 
@@ -47,13 +49,14 @@ async function fetchSample(id: SampleId): Promise<File | undefined> {
 }
 
 export async function chooseSample(id: SampleId): Promise<string | undefined> {
+  running.clear();
   const file = await fetchSample(id);
-  if (!file) return "The sample order is unavailable. Upload a purchase order instead.";
+  if (!file) return "The sample order is unavailable. Choose another sample.";
   const sample = SAMPLES.find((entry) => entry.id === id)!;
   setOrderFile(file);
   updateLot({
     ...AFTER_ORDER, file: { name: file.name, size: file.size, sample: id },
-    context: "context" in sample ? { ...sample.context } : { orderId: "", paperType: "", paperSupplier: "" },
+    context: { ...sample.context },
   });
   return undefined;
 }
@@ -65,7 +68,14 @@ export function chooseUpload(file: File): string | undefined {
   if (!pdf && !jpeg) return "Choose a PDF or a JPEG image of the order.";
   if (file.size < 1 || file.size > MAX_ORDER_BYTES) return "Choose a file of up to 10 MiB.";
   setOrderFile(file);
-  updateLot({ ...AFTER_ORDER, file: { name: file.name, size: file.size } });
+  // A newly chosen file may share its name and size with one still being read.
+  running.clear();
+  // The order ID and paper belong to the order they were entered for, so a replacing file starts them blank.
+  updateLot((lot) => ({
+    ...AFTER_ORDER, file: { name: file.name, size: file.size },
+    // Choosing the same file again, as later steps ask after a reload, keeps what was entered for it.
+    ...(lot.file && (lot.file.name !== file.name || lot.file.size !== file.size) ? { context: { orderId: "", paperType: "", paperSupplier: "" } } : {}),
+  }));
   return undefined;
 }
 
@@ -84,7 +94,24 @@ function contextFields(lot: LotState) {
 }
 
 /** POST /orders/extract: Gemini reads the order once and the server matches each line to the catalog. */
-export async function readOrder(): Promise<Outcome<Extraction>> {
+export function readOrder(): Promise<Outcome<Extraction>> {
+  return once(`read ${orderKey(getLot())}`, readChosenOrder);
+}
+
+const running = new Map<string, Promise<unknown>>();
+
+/** A page left and reopened while a paid request runs waits for that request instead of sending another. */
+function once<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const current = running.get(key) as Promise<T> | undefined;
+  if (current) return current;
+  const next = work().finally(() => running.delete(key));
+  running.set(key, next);
+  return next;
+}
+
+const orderKey = (lot: LotState) => JSON.stringify([lot.file, lot.context]);
+
+async function readChosenOrder(): Promise<Outcome<Extraction>> {
   const lot = getLot();
   const file = await orderFileFor(lot);
   if (!file) return { ok: false, message: "Choose the order file again. Uploaded files are not kept after a reload." };
@@ -92,6 +119,7 @@ export async function readOrder(): Promise<Outcome<Extraction>> {
   body.append("file", file);
   for (const [field, value] of contextFields(lot)) body.append(field, value.trim());
   const result = await call<Extraction>("/orders/extract", { method: "POST", body });
+  if (orderKey(getLot()) !== orderKey(lot)) return { ok: false, message: "The order changed while it was being read. Read it again." };
   if (!result.ok) return result;
   updateLot({ ...AFTER_ORDER, extraction: result.data });
   if (result.data.lines.length === 1) chooseLine(result.data.lines[0]);
@@ -102,14 +130,14 @@ export async function readOrder(): Promise<Outcome<Extraction>> {
 export async function loadWeather(overwrite = false): Promise<Outcome<Weather>> {
   const result = await call<Weather>("/conditions/weather");
   if (!result.ok) return result;
-  const { ambientRhPct, ambientTempC, observedAt, location } = result.data;
+  const { ambientRhPct, ambientTempC, observedAt, observationId, location } = result.data;
   updateLot((lot) => {
     const conditions = { ...lot.conditions };
     const sources = { ...lot.sources };
     for (const [key, value] of [["ambientRhPct", ambientRhPct], ["ambientTempC", ambientTempC]] as const) {
       if (!overwrite && lot.conditions[key] !== "" && lot.sources[key]?.kind !== "weather") continue;
       conditions[key] = String(value);
-      sources[key] = { kind: "weather", observedAt, location };
+      sources[key] = { kind: "weather", observedAt, observationId, location };
     }
     return { conditions, sources };
   });
@@ -121,12 +149,23 @@ export async function loadPlantReading(shift: string): Promise<Outcome<PlantRead
   const result = await call<PlantReading>(`/conditions/current?shift=${shift === "NIGHT" ? "NIGHT" : "DAY"}`);
   if (!result.ok) return result;
   const { data, sensorSource, provenance } = result.data;
-  const source = { kind: "dataset" as const, simulated: sensorSource === "simulated", recordedAt: provenance?.timestamp ?? data.runDate };
+  const source = {
+    kind: "dataset" as const, simulated: sensorSource === "simulated", recordedAt: provenance?.timestamp ?? data.runDate, readingId: provenance?.readingId,
+  };
   updateLot((lot) => ({
     conditions: { ...lot.conditions, ambientRhPct: String(data.ambientRhPct), ambientTempC: String(data.ambientTempC), paperMoisturePct: String(data.paperMoisturePct) },
     sources: { ...lot.sources, ambientRhPct: source, ambientTempC: source, paperMoisturePct: source },
   }));
   return result;
+}
+
+/** The readings the form's values were filled from. The server checks each before recording it as the source. */
+function sourceClaims(lot: LotState) {
+  return Object.entries(lot.sources).flatMap(([field, source]): [string, string][] => {
+    if (source.kind === "weather" && source.observationId) return [[`${field}ObservationId`, source.observationId]];
+    if (source.kind === "dataset" && source.readingId) return [[`${field}ReadingId`, source.readingId]];
+    return [];
+  });
 }
 
 function planBody(lot: LotState, file: File) {
@@ -143,6 +182,7 @@ function planBody(lot: LotState, file: File) {
   body.append("confirmedSourceLine", "true");
   for (const [field, value] of Object.entries(lot.conditions)) body.append(field, value.trim());
   body.append("conditionsConfirmed", "true");
+  for (const [field, id] of sourceClaims(lot)) body.append(field, id);
   for (const lever of LEVERS) body.append(lever.key, lot.levers[lever.key].trim());
   return body;
 }
@@ -153,16 +193,34 @@ function planBody(lot: LotState, file: File) {
  * The same inputs reuse the idempotency key, so a retry continues the same revision, until the
  * server reports that revision replaced (markStale drops the key).
  */
-export async function planLot(): Promise<Outcome<PlanResult>> {
+export function planLot(): Promise<Outcome<PlanResult>> {
+  return once(`plan ${planInputs(getLot())}`, planChosenLot);
+}
+
+const planInputs = (lot: LotState) => JSON.stringify([lot.file, lot.context, lot.extraction?.reviewFingerprint, lot.lineIndex, lot.itemCode, lot.quantity, lot.conditions, lot.levers, sourceClaims(lot)]);
+
+const orderLine = (lot: LotState) => JSON.stringify([lot.file, lot.context, lot.extraction?.reviewFingerprint, lot.lineIndex]);
+
+async function planChosenLot(): Promise<Outcome<PlanResult>> {
   const lot = getLot();
   if (!lot.extraction || lot.lineIndex === undefined) return { ok: false, message: "Read and confirm the order first." };
   const file = await orderFileFor(lot);
   if (!file) return { ok: false, message: "Choose the order file again on the Order step. Uploaded files are not kept after a reload." };
-  const fingerprint = JSON.stringify([lot.file, lot.context, lot.extraction.reviewFingerprint, lot.lineIndex, lot.itemCode, lot.quantity, lot.conditions, lot.levers, lot.lotId]);
+  const fingerprint = JSON.stringify([lot.file, lot.context, lot.extraction.reviewFingerprint, lot.lineIndex, lot.itemCode, lot.quantity, lot.conditions, lot.levers, lot.lotId, sourceClaims(lot)]);
   const key = lot.idempotency?.fingerprint === fingerprint ? lot.idempotency.key : crypto.randomUUID();
   updateLot({ idempotency: { fingerprint, key } });
   const result = await call<PlanResult>("/jobs", { method: "POST", body: planBody(lot, file), headers: { "Idempotency-Key": key } });
   const inputs = { conditions: { ...lot.conditions }, levers: { ...lot.levers } };
+  // A result for inputs that have since changed does not describe the lot on screen.
+  if (planInputs(getLot()) !== planInputs(lot)) {
+    // The server may have opened a lot for this order. Keeping its ID lets the next plan replace that draft.
+    const lotId = result.ok ? result.data.revision?.lotId : undefined;
+    updateLot((current) => ({
+      ...(lotId && !current.lotId && orderLine(current) === orderLine(lot) ? { lotId } : {}),
+      ...(current.partial ? { partial: undefined, plannedInputs: undefined } : {}),
+    }));
+    return { ok: false, message: "The inputs changed while the lot was being planned. Plan it again." };
+  }
   if (result.ok) {
     const revision = result.data.revision;
     updateLot({
@@ -176,6 +234,10 @@ export async function planLot(): Promise<Outcome<PlanResult>> {
   const outputs = result.body as PlanOutputs | undefined;
   if (outputs?.blockedAt === "explainRisk" && outputs.prediction && outputs.optimization) {
     updateLot({ partial: { outputs, message: result.message }, plan: undefined, plannedInputs: inputs, explanation: undefined, stale: undefined, approved: undefined });
+  } else {
+    // A partial result from other inputs would otherwise be shown as this attempt's.
+    updateLot((current) => current.partial && JSON.stringify(current.plannedInputs) !== JSON.stringify(inputs)
+      ? { partial: undefined, plannedInputs: undefined } : {});
   }
   return result;
 }

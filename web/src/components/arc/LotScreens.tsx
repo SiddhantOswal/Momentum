@@ -1,14 +1,16 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { namesExplanationAuthor, sourceWords } from "../../lib/conditions";
 import { formatMoney, formatNumber } from "../../lib/api";
 import {
   approveJobCard, arcWords, getJobRecord, getLotRecord, getOrderReview, jobCardPdfPath,
   type Defect, type DraftCondition, type JobRecord, type LeverKey, type LotRecord, type OrderReview, type OrderReviewLine,
   type RevisionBlock, type StoredJob,
 } from "../../lib/arc";
+import { modelLimits } from "../../lib/model-limits";
 import { href } from "../../lib/routes";
 import { LEVERS } from "../../lib/session";
 import { Button, ButtonLink, Icon, IdleMark } from "../m";
-import { ArcSteps, Loading, NotConnectedNote, Problem, ReviewCheck, ScreenHead, Tabs, useArcScreen } from "./parts";
+import { ArcSteps, Loading, NotConnectedNote, Problem, ReviewCheck, ScreenHead, Tabs, useArcScreen, useExchangeId } from "./parts";
 
 export type StepProblem = { words: string; onRetry?: () => void; retryAt?: number };
 
@@ -57,13 +59,12 @@ function tradeOffs(job: StoredJob): string[] {
   });
 }
 
-function tradeOffLine(job: StoredJob): string | null {
+export function tradeOffLine(job: StoredJob): string | null {
   const rises = tradeOffs(job);
   if (!rises.length) return null;
   return job.recommended.risk.scrapCost < job.baseline.risk.scrapCost ? `${rises.join(" ")} Total cost still falls.` : rises.join(" ");
 }
 
-const SOURCE_WORDS: Record<string, string> = { "manual-entry": "entered by the operator", "simulated-sensor": "from the simulated sensor" };
 
 // After APPROVAL_IN_PROGRESS the card reads the job once more after this wait.
 const APPROVAL_RECHECK_MS = 3000;
@@ -99,7 +100,6 @@ export function LotSource({ problem }: { problem?: StepProblem }) {
   );
 }
 
-const REVIEW_CHECKS = ["The source line is the one you want", "The quantity matches the order", "The catalog item is the right box"];
 const LINE_STATUS: Record<OrderReviewLine["status"], string> = {
   MATCHED: "Matched", AMBIGUOUS: "Pick an item", UNKNOWN_CODE: "Not in catalog",
   MISSING_ITEM_CODE: "No item code", MISSING_QTY: "No quantity", MALFORMED: "Check this line",
@@ -116,7 +116,7 @@ export function LotReview({ reviewId, problem, closed = false }: { reviewId: str
   const { send, busy } = useArcScreen();
   const [read, setRead] = useState<{ review?: OrderReview; words?: string } | null>(reviewId ? null : { words: arcWords("ORDER_REVIEW_EXPIRED") });
   const [lineIndex, setLineIndex] = useState<number | null>(null);
-  const [checks, setChecks] = useState<boolean[]>(REVIEW_CHECKS.map(() => false));
+  const [confirmed, setConfirmed] = useState<{ reviewId: string; lineIndex: number } | null>(null);
   const name = useId();
   useEffect(() => {
     if (!reviewId) return;
@@ -131,12 +131,13 @@ export function LotReview({ reviewId, problem, closed = false }: { reviewId: str
     return () => controller.abort();
   }, [reviewId]);
 
-  const review = read?.review;
+  const review = read?.review?.reviewId === reviewId ? read?.review : undefined;
   const chosen = review?.lines.find((line) => line.lineIndex === lineIndex && confirmable(line));
-  const ready = Boolean(review && chosen && checks.every(Boolean)) && !closed;
-  const choose = (index: number) => { setLineIndex(index); setChecks(REVIEW_CHECKS.map(() => false)); };
+  const checked = Boolean(confirmed && confirmed.reviewId === reviewId && confirmed.lineIndex === lineIndex);
+  const ready = Boolean(review && chosen && checked) && !closed;
+  const choose = (index: number) => { setLineIndex(index); setConfirmed(null); };
   const confirm = () => {
-    if (!review || !chosen) return;
+    if (busy || !ready || !review || !chosen) return;
     send({ kind: "action", actionId: "confirm_order", params: { reviewId: review.reviewId, lineIndex: chosen.lineIndex } },
       `Confirm line ${chosen.lineIndex + 1}, ${chosen.itemCode}`);
   };
@@ -172,10 +173,10 @@ export function LotReview({ reviewId, problem, closed = false }: { reviewId: str
         )}
       </section>
       <div className="stl">
-        {REVIEW_CHECKS.map((check, index) => (
-          <ReviewCheck key={check} checked={checks[index]} disabled={busy || closed || !chosen}
-            onChange={(on) => setChecks((list) => list.map((value, at) => (at === index ? on : value)))}>{check}</ReviewCheck>
-        ))}
+        <ReviewCheck checked={checked} disabled={busy || closed || !chosen}
+          onChange={(on) => setConfirmed(on && reviewId && chosen ? { reviewId, lineIndex: chosen.lineIndex } : null)}>
+          I confirm the source line, quantity, and matching catalog item.
+        </ReviewCheck>
       </div>
       {problem && <Problem {...problem} />}
       <div className="row">
@@ -183,7 +184,7 @@ export function LotReview({ reviewId, problem, closed = false }: { reviewId: str
         {review && !ready && (
           <span className="lb" style={{ fontSize: 14 }}>
             {closed ? "Arc has moved on from this card. Read the order again to confirm another line."
-              : chosen ? "Tick the three checks to confirm." : "Pick a matched line to confirm."}
+              : chosen ? "Tick the box to confirm." : "Pick a matched line to confirm."}
           </span>
         )}
       </div>
@@ -230,6 +231,10 @@ function valuesFrom(params: Record<string, string | number | boolean> | undefine
   return Object.fromEntries(Object.entries(params).filter(([key]) => key !== "paperMoistureSource").map(([key, value]) => [key, String(value)]));
 }
 
+// What the operator typed on a card but has not confirmed, so closing the panel does not lose it. A card
+// Arc draws later has its own ID, so it starts from the values saved by then.
+const typedDrafts = new Map<string, Partial<Values>>();
+
 /**
  * Arc-Lot-Conditions: the five conditions and seven planned settings the operator confirms.
  * Confirm conditions sends them as one action; the server saves the conditions on the lot with
@@ -241,8 +246,12 @@ export function LotConditions({ lotId, initial, problem }: {
   const { send, busy } = useArcScreen();
   const [tab, setTab] = useState<"conditions" | "settings">("conditions");
   const [lot, setLot] = useState<{ record?: LotRecord; words?: string } | null>(lotId ? null : { words: arcWords("LOT_NOT_FOUND") });
-  const [values, setValues] = useState<Values>(() => ({ ...blankValues(), ...valuesFrom(initial) }));
+  const draftKey = `${useExchangeId()} ${lotId}`;
+  const [values, setValues] = useState<Values>(() => ({ ...blankValues(), ...valuesFrom(initial), ...typedDrafts.get(draftKey) }));
   const form = useId();
+  // The pre-filled moisture stays the example until the operator enters a value, even the same number.
+  const [ownMoisture, setOwnMoisture] = useState(() => initial?.paperMoistureSource === "confirmed" ||
+    typedDrafts.get(draftKey)?.paperMoisturePct !== undefined);
   useEffect(() => {
     if (!lotId) return;
     const controller = new AbortController();
@@ -251,13 +260,22 @@ export function LotConditions({ lotId, initial, problem }: {
       setLot(read.ok ? { record: read.data } : { words: arcWords(read.code) });
       // Values already stored on the lot fill the form unless this card was drawn from a turn's own values.
       if (read.ok && !initial) {
-        setValues((current) => ({ ...current, ...Object.fromEntries(read.data.lot.draftConditions.map(({ field, value }) => [field, String(value)])) }));
+        setValues((current) => ({
+          ...current, ...Object.fromEntries(read.data.lot.draftConditions.map(({ field, value }) => [field, String(value)])),
+          ...typedDrafts.get(draftKey),
+        }));
+        if (read.data.lot.draftConditions.some(({ field, sourceDetail }) => field === "paperMoisturePct" && sourceDetail !== "example")) setOwnMoisture(true);
       }
     });
     return () => controller.abort();
-  }, [lotId, initial]);
+  }, [lotId, initial, draftKey]);
 
-  const set = (field: FieldKey, value: string) => setValues((current) => ({ ...current, [field]: value }));
+  const set = (field: FieldKey, value: string) => {
+    if (field === "paperMoisturePct") setOwnMoisture(true);
+    typedDrafts.set(draftKey, { ...typedDrafts.get(draftKey), [field]: value });
+    setValues((current) => ({ ...current, [field]: value }));
+  };
+  const exampleKept = !ownMoisture && values.paperMoisturePct === EXAMPLE_MOISTURE;
   const conditionsLeft = CONDITION_ROWS.filter(({ field }) => !valid(field, values[field])).length;
   const settingsLeft = LEVERS.filter(({ key }) => !valid(key, values[key])).length;
   const ready = Boolean(lotId && lot?.record) && conditionsLeft === 0 && settingsLeft === 0;
@@ -266,12 +284,13 @@ export function LotConditions({ lotId, initial, problem }: {
     if (!ready || !lotId) return;
     const number = (field: FieldKey) => Number(values[field].trim());
     const moisture = number("paperMoisturePct");
+    typedDrafts.delete(draftKey);
     send({
       kind: "action", actionId: "confirm_conditions",
       params: {
         lotId, runDate: values.runDate.trim(), shift: values.shift.trim(),
         ambientRhPct: number("ambientRhPct"), ambientTempC: number("ambientTempC"), paperMoisturePct: moisture,
-        paperMoistureSource: moisture === Number(EXAMPLE_MOISTURE) ? "example" : "confirmed",
+        paperMoistureSource: exampleKept ? "example" : "confirmed",
         ...Object.fromEntries(LEVERS.map((lever) => [lever.key, "options" in lever ? values[lever.key].trim() : number(lever.key)])),
       },
     }, "Confirm conditions and plan the lot");
@@ -281,6 +300,11 @@ export function LotConditions({ lotId, initial, problem }: {
     const id = `${form}-${key}`;
     const value = values[key];
     const bad = value.trim() !== "" && !valid(key, value);
+    // The pre-filled moisture reads as a default: muted, and selected on entry so one key replaces or erases it.
+    const example = key === "paperMoisturePct" && exampleKept;
+    const selectExample = example ? (event: { currentTarget: HTMLInputElement }) => event.currentTarget.select() : undefined;
+    // Releasing the pointer would otherwise drop the selection on a second click and append the typed digits.
+    const keepSelection = example ? (event: { preventDefault: () => void }) => event.preventDefault() : undefined;
     return (
       <div className={`fld${value.trim() === "" ? " rq" : ""}`}>
         {options
@@ -293,7 +317,8 @@ export function LotConditions({ lotId, initial, problem }: {
           : (
             <input id={id} value={value} disabled={busy} aria-invalid={bad} placeholder={placeholder}
               type={key === "runDate" ? "date" : "text"} inputMode={key === "runDate" ? undefined : "decimal"}
-              onChange={(event) => set(key, event.target.value)} />
+              className={example ? "dflt" : undefined} aria-description={example ? "Example value" : undefined}
+              onFocus={selectExample} onClick={selectExample} onMouseUp={keepSelection} onChange={(event) => set(key, event.target.value)} />
           )}
         {unit && <small>{unit}</small>}
       </div>
@@ -425,7 +450,9 @@ function Compare({ job, onNext }: { job: StoredJob; onNext: () => void }) {
       )}
       <section className="cd">
         <div className="ct2"><h3 className="t" style={{ fontSize: 15 }}>Why these settings</h3></div>
-        <NotConnectedNote>The draft stores an explanation but not who wrote it, so Arc does not show it until the record says whether Gemini wrote it.</NotConnectedNote>
+        {namesExplanationAuthor(job.explanation)
+          ? <p className="lb" style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{job.explanation}</p>
+          : <NotConnectedNote>This draft was stored without saying who wrote its explanation, so Arc does not show it.</NotConnectedNote>}
       </section>
       <div className="row">
         <Button arrow onClick={onNext}>Prepare job-card draft</Button>
@@ -436,8 +463,8 @@ function Compare({ job, onNext }: { job: StoredJob; onNext: () => void }) {
   );
 }
 
-function Approve({ job, revision, onApproved, onReplaced, onRevise, onKeep }: {
-  job: StoredJob; revision?: RevisionBlock; onApproved: (job: StoredJob) => void; onReplaced: () => void; onRevise: () => void; onKeep: () => void;
+function Approve({ job, revision, onApproved, onReplaced, onKeep }: {
+  job: StoredJob; revision?: RevisionBlock; onApproved: (job: StoredJob) => void; onReplaced: () => void; onKeep: () => void;
 }) {
   const [reviewed, setReviewed] = useState(false);
   const [state, setState] = useState<{ pending: string | null; words: string | null }>({ pending: null, words: null });
@@ -446,7 +473,7 @@ function Approve({ job, revision, onApproved, onReplaced, onRevise, onKeep }: {
   const inFlight = useRef(false);
   const fingerprint = revision?.fingerprint ?? null;
   const tradeOff = tradeOffLine(job);
-  const { ambientRhPct, paperMoisturePct, conditionSource } = job.conditions;
+  const { ambientRhPct, paperMoisturePct } = job.conditions;
 
   // Another request holds the approval lease. The card is read once more after a short wait, and
   // shows what the stored record says; it never claims a result it has not read.
@@ -485,15 +512,16 @@ function Approve({ job, revision, onApproved, onReplaced, onRevise, onKeep }: {
         </div>
         <div className="kvr2"><span>Changes</span><ChangeList job={job} /></div>
         {tradeOff && <div className="kvr2"><span>Trade-off</span><div>{tradeOff}</div></div>}
-        <div className="kvr2"><span>Limits</span><div>Crack is low confidence. Delamination and Print gains are within noise.</div></div>
-        <div className="kvr2"><span>Data</span><div>Humidity {formatNumber(ambientRhPct, 1)}% and paper moisture {formatNumber(paperMoisturePct, 1)}%, {SOURCE_WORDS[conditionSource ?? ""] ?? "source not recorded"}.</div></div>
+        <div className="kvr2"><span>Limits</span><div>{modelLimits(job)}</div></div>
+        <div className="kvr2"><span>Data</span><div>Humidity {formatNumber(ambientRhPct, 1)}% ({sourceWords(job.conditions, "ambientRhPct")}) and paper moisture {formatNumber(paperMoisturePct, 1)}% ({sourceWords(job.conditions, "paperMoisturePct")}).</div></div>
       </section>
       <ReviewCheck checked={reviewed} disabled={Boolean(state.pending) || !fingerprint} onChange={setReviewed}>I reviewed the settings and limits on this card.</ReviewCheck>
       {!fingerprint && <Problem words={arcWords("REVISION_NOT_REGISTERED")} />}
       {state.words && <Problem words={state.words} />}
       <div className="row">
         <Button disabled={!reviewed || !fingerprint || Boolean(state.pending)} onClick={approve}>Approve job card</Button>
-        <Button variant="secondary" disabled={Boolean(state.pending)} onClick={onRevise}>Revise</Button>
+        {/* Changes are made on the New Lot pages; the link closes Arc. Not offered while approval runs. */}
+        {!state.pending && <ButtonLink variant="secondary" href={href("new-lot/order")}>Revise in New Lot</ButtonLink>}
         <Button variant="secondary" disabled={Boolean(state.pending)} onClick={onKeep}>Keep draft</Button>
       </div>
       {state.pending
@@ -665,7 +693,7 @@ export function JobFlow({ jobId }: { jobId: string }) {
     card = (
       <Approve job={jobSheet} revision={revision}
         onApproved={(approved) => { setRead({ record: { jobSheet: approved, revision: revision && { ...revision, status: "APPROVED" } } }); setMoved((count) => count + 1); }}
-        onReplaced={() => go("replaced")} onRevise={() => go("compare")} onKeep={() => go("kept")} />
+        onReplaced={() => go("replaced")} onKeep={() => go("kept")} />
     );
   }
   // display: contents keeps the cards as direct items of the exchange's column, as before.

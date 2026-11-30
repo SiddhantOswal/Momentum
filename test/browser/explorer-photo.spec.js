@@ -24,10 +24,14 @@ const JOB = { ok: true, jobSheet: {
   ],
   explanation: 'x', savings: { kg: 1, amount: 1, currency: 'INR' }, status: 'DRAFT',
 } };
-const STATUS = { ok: true, modelAcceptance: { status: 'accepted', requiredR2: { PRINT: 0.6 }, models: [
+const STATUS = { ok: true, modelUse: { PRINT: 'optimizer', CRACK: 'advisory' }, modelAcceptance: { status: 'accepted', requiredR2: { PRINT: 0.6 }, models: [
   { defect: 'PRINT', r2: 0.6404, sampleCount: 219 }, { defect: 'CRACK', r2: 0.1081, sampleCount: 219 },
 ] } };
-const PHOTOS = { ok: true, photos: Array.from({ length: 10 }, (_, i) => ({ id: `photo-${String(i + 1).padStart(2, '0')}`, label: `Approved photo ${i + 1}` })) };
+const PHOTO_IDS = Array.from({ length: 10 }, (_, i) => `photo-${String(i + 1).padStart(2, '0')}`);
+const imagePath = id => `/evidence/approved-photos/${id}/image`;
+const PHOTOS = { ok: true, photos: PHOTO_IDS.map((id, i) => ({ id, label: `Approved photo ${i + 1}`, imageUrl: imagePath(id) })) };
+// A drawn stand-in for each photo, a different width each so a test can tell which one is on screen.
+const standIn = i => ({ status: 200, contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" width="${101 + i}" height="80"><rect width="100%" height="100%" fill="#888"/></svg>` });
 
 // Answers every backend call so this file never reaches the per-IP limit or a real service.
 // `overrides` maps a path to a response (or a function of the route); every request is recorded.
@@ -40,6 +44,7 @@ async function mockBackend(page, overrides = {}) {
     '/api/lots': json(200, { ok: true, mode: 'memory', lots: [OLDER, FLOOR_LOT], events: [] }),
     '/jobs/JOB-TEST-1': json(200, JOB),
     '/evidence/approved-photos': json(200, PHOTOS),
+    ...Object.fromEntries(PHOTO_IDS.map((id, i) => [imagePath(id), standIn(i)])),
     '/conditions/weather': json(200, { ok: true, source: 'google-maps-weather', ambientRhPct: 52, ambientTempC: 22, observedAt: '2026-11-25T04:30:00Z', location: 'Pune' }),
     ...overrides,
   };
@@ -62,11 +67,34 @@ async function open(page, hash, theme = 'dark') {
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 }
 
+// A real JPEG drawn by the browser under test, as the upload control needs one it can decode.
+async function drawnPhoto(page, { width = 64, height = 48 } = {}) {
+  const data = await page.evaluate(([w, h]) => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+    canvas.getContext('2d').fillRect(0, 0, w / 2, h);
+    return canvas.toDataURL('image/jpeg').split(',')[1];
+  }, [width, height]);
+  return { name: 'sheet.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(data, 'base64') };
+}
+
 async function expectNoRetiredCopy(page) {
   const text = await page.locator('main').innerText();
   expect(text).not.toMatch(/synthetic/i);
   expect(text).not.toMatch(/pass level/i);
   expect(text).not.toMatch(/0\.078/);
+}
+
+async function expectEmphasisCard(card) {
+  const expected = await card.evaluate(element => {
+    const sample = document.createElement('span');
+    sample.style.backgroundColor = 'color-mix(in srgb, var(--ac) 9%, var(--cd))';
+    element.append(sample);
+    const background = getComputedStyle(sample).backgroundColor;
+    sample.remove();
+    return background;
+  });
+  await expect(card).toHaveCSS('background-color', expected);
+  await expect(card).toHaveCSS('border-top-color', 'rgba(245, 197, 24, 0.55)');
 }
 
 for (const theme of ['dark', 'light']) {
@@ -92,15 +120,18 @@ for (const theme of ['dark', 'light']) {
     const callouts = page.locator('.pe-call');
     await expect(callouts).toHaveText([/Roll temperature\s*163 → 171 °C/, /Gum application\s*HIGH → MEDIUM/, /Gum viscosity\s*33 → 44 s/]);
     await expect(page.locator('.pe-call.sel')).toHaveCount(2);
-    await expect(page.locator('.pe-floor')).toHaveText(/Floor conditions\s*47% humidity confirmed/);
+    await expect(page.locator('.pe-floor')).toHaveText(/Conditions on this job\s*47% humidity confirmed/);
 
     await expect(page.getByText('Modeled lots', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Historical evidence' })).toBeVisible();
+    await expect(page.getByRole('combobox')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Open Insights' })).toHaveAttribute('href', '#/insights');
-    await expect(page.getByText('0.64 on 219 test lots')).toBeVisible();
-    await expect(page.getByText('Low confidence in humid months')).toBeVisible();
+    await expect(page.getByText('Fit score 0.64 on 219 modeled lots', { exact: true })).toBeVisible();
+    await expect(page.getByText('Low confidence. Fit score 0.11 on 219 modeled lots', { exact: true })).toBeVisible();
+    await expect(page.locator('main')).not.toContainText('humid months');
 
     const kraft = page.locator('.kr');
-    await expect(kraft).toHaveCSS('background-color', 'rgb(215, 195, 154)');
+    await expectEmphasisCard(kraft);
     await expect(page.locator('.m')).toHaveCSS('background-color', theme === 'dark' ? 'rgb(18, 21, 25)' : 'rgb(238, 240, 242)');
     expect((await page.locator('.pe-map').boundingBox()).width).toBe(768);
     await expectNoRetiredCopy(page);
@@ -118,8 +149,10 @@ for (const theme of ['dark', 'light']) {
     const thumbs = page.getByRole('group', { name: 'Approved photos' }).getByRole('button');
     await expect(thumbs).toHaveCount(10);
     await expect(thumbs.first()).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('img', { name: /^Example side view of a corrugated board cross-section, not the selected approved photo$/ })).toBeVisible();
-    await expect(page.getByText('Example image, not the approved photo')).toHaveCount(0);
+    await expect(page.getByRole('img', { name: 'Approved photo 1', exact: true })).toHaveAttribute('src', imagePath('photo-01'));
+    await expect(page.locator('main img[src*="example"]')).toHaveCount(0);
+    await expect(thumbs.locator('img')).toHaveCount(10);
+    await expect.poll(() => thumbs.locator('img').evaluateAll(images => new Set(images.map(image => image.naturalWidth)).size)).toBe(10);
 
     const diagnosis = page.locator('section', { has: page.getByRole('heading', { name: 'Diagnosis' }) });
     await expect(diagnosis.getByText('Not run yet')).toBeVisible();
@@ -133,7 +166,7 @@ for (const theme of ['dark', 'light']) {
     await expect(trust.getByText(/approved photos is not connected yet, so no match count is shown\./)).toBeVisible();
     await expect(trust.getByText('Not connected', { exact: true })).toHaveCount(0);
     await expect(trust).not.toContainText('7 of 10');
-    await expect(trust).toHaveCSS('background-color', 'rgb(215, 195, 154)');
+    await expectEmphasisCard(trust);
     await expect(page.locator('.m')).toHaveCSS('background-color', theme === 'dark' ? 'rgb(18, 21, 25)' : 'rgb(238, 240, 242)');
     await expectNoRetiredCopy(page);
   });
@@ -207,11 +240,50 @@ test('Plant Explorer reports a failed lot read', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveText('The current lot could not be read. The stored job could not be retrieved.');
 });
 
+test('Model watch follows each model\'s recorded use, and says when the scores cannot be read', async ({ page }) => {
+  await mockBackend(page, { '/api/status': json(200, { ok: true, modelUse: { CRACK: 'optimizer', PRINT: 'abstain' }, modelAcceptance: { models: [
+    { defect: 'CRACK', r2: 0.52, sampleCount: 219 }, { defect: 'PRINT', r2: null, sampleCount: 219 },
+  ] } }) });
+  await open(page, '#/explorer');
+  await expect(page.getByText('Fit score 0.52 on 219 modeled lots', { exact: true })).toBeVisible();
+  await expect(page.getByText('No estimate.', { exact: true })).toBeVisible();
+  await expect(page.locator('.pe-watch-card')).not.toContainText('Low confidence');
+  await page.route('**/api/status', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<html></html>' }));
+  await page.reload();
+  await expect(page.getByText('The model scores could not be read.')).toHaveCount(2);
+});
+
 test('Model watch never prints a missing sample count', async ({ page }) => {
   await mockBackend(page, { '/api/status': json(200, { ok: true, modelAcceptance: { models: [{ defect: 'PRINT', r2: 0.6404, sampleCount: null }] } }) });
   await open(page, '#/explorer');
-  await expect(page.getByText('0.64 on the held-out test lots')).toBeVisible();
+  await expect(page.getByText('Fit score 0.64 on modeled lots', { exact: true })).toBeVisible();
   await expect(page.locator('main')).not.toContainText('null');
+});
+
+test('each approved photo is shown as itself when chosen', async ({ page }) => {
+  await mockBackend(page);
+  await open(page, '#/photo');
+  for (const [index, id] of PHOTO_IDS.entries()) {
+    await page.getByRole('button', { name: `Approved photo ${index + 1}`, exact: true }).click();
+    const shown = page.getByRole('img', { name: `Approved photo ${index + 1}`, exact: true });
+    await expect(shown).toHaveAttribute('src', imagePath(id));
+    await expect.poll(() => shown.evaluate(image => image.naturalWidth)).toBe(101 + index);
+  }
+});
+
+test('a photo the server will not serve is not shown, and can be asked for again', async ({ page }) => {
+  let serve = false;
+  await mockBackend(page, { [imagePath('photo-01')]: route => route.fulfill(serve ? standIn(0) : json(503, { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'The photo could not be shown.' } })) });
+  await open(page, '#/photo');
+  await expect(page.getByRole('alert')).toHaveText('This photo could not be shown.');
+  await expect(page.getByRole('img', { name: 'Approved photo 1', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Approved photo 2', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'Approved photo 2', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Approved photo 1', exact: true }).click();
+  serve = true;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('img', { name: 'Approved photo 1', exact: true })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('an approved photo result shows the label from the response and no source chips', async ({ page }) => {
@@ -252,11 +324,11 @@ test('an uploaded photo is labelled as uploaded, never as an approved reference'
     '/evidence/diagnose-photo': route => {
       uploads += 1;
       return route.fulfill(json(200, { ok: true, source: 'vertex-gemini', isRealModelPrediction: true, recognised: true,
-        diagnosis: { label: 'WARP', severity: 'MEDIUM', confidence: 0.8, visibleSigns: ['Sheet edge lifts at one corner'] } }));
+        diagnosis: { label: 'WARP', severity: 'MEDIUM', visibleSigns: ['Sheet edge lifts at one corner'] } }));
     },
   });
   await open(page, '#/photo');
-  await page.locator('input[type=file]').setInputFiles({ name: 'sheet.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]) });
+  await page.locator('input[type=file]').setInputFiles(await drawnPhoto(page));
   await expect(page.getByRole('heading', { name: 'Uploaded photo' })).toBeVisible();
   await expect(page.getByText('Do not upload photos of people.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Approved photo 1', exact: true })).toHaveAttribute('aria-pressed', 'false');
@@ -275,7 +347,7 @@ test('an uploaded photo is labelled as uploaded, never as an approved reference'
 test('the privacy note is on the upload control before any file is chosen', async ({ page }) => {
   await mockBackend(page);
   await open(page, '#/photo');
-  const note = 'Do not upload photos of people. JPEG, PNG or WebP, up to 8 MiB.';
+  const note = 'Do not upload photos of people. JPEG, PNG or WebP, up to 8 MiB. Uploaded photos are stored privately and deleted after 30 days. A deleted copy can be recovered for up to 7 more days.';
   await expect(page.getByText(note)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Other photo' })).toHaveAccessibleDescription(note);
   await expect(page.getByLabel('Choose a photo to upload')).toHaveAttribute('aria-describedby', 'pd-upload-note');
@@ -302,6 +374,43 @@ test('a refused file is stopped in the browser and sends nothing', async ({ page
     await expect(diagnosis.getByText('Not run', { exact: true })).toHaveCount(0);
   }
   expect(calls.filter(call => call.startsWith('POST'))).toEqual([]);
+});
+
+test('the photo sent is a redrawn JPEG without the file\'s metadata, scaled to the longest side allowed', async ({ page }) => {
+  let sent;
+  await mockBackend(page, {
+    '/evidence/diagnose-photo': route => { sent = route.request().postDataBuffer(); return route.fulfill(json(200, { ok: true, source: 'vertex-gemini', recognised: false, message: 'Take a closer photo.' })); },
+  });
+  await open(page, '#/photo');
+  const photo = await drawnPhoto(page, { width: 5000, height: 100 });
+  const note = Buffer.from('Exif\0\0GPS 18.5204N');
+  const exif = Buffer.concat([Buffer.from([0xff, 0xe1, 0, note.length + 2]), note]);
+  await page.locator('input[type=file]').setInputFiles({ ...photo, buffer: Buffer.concat([photo.buffer.subarray(0, 2), exif, photo.buffer.subarray(2)]) });
+  const preview = page.getByRole('img', { name: 'The photo you chose to upload' });
+  await expect.poll(() => preview.evaluate(image => [image.naturalWidth, image.naturalHeight])).toEqual([4096, 82]);
+  await page.getByRole('button', { name: 'Run diagnosis' }).click();
+  await expect(page.locator('.pd-field').first()).toHaveText(/Not recognised as corrugated board/);
+  expect(sent.includes(Buffer.from([0xff, 0xd8, 0xff]))).toBe(true);
+  expect(sent.includes(Buffer.from('GPS 18.5204N'))).toBe(false);
+});
+
+test('a file the browser cannot draw is refused and sends nothing', async ({ page }) => {
+  const calls = await mockBackend(page);
+  await open(page, '#/photo');
+  await page.locator('input[type=file]').setInputFiles({ name: 'sheet.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]) });
+  await expect(page.getByRole('alert')).toHaveText('This photo file could not be read. Choose another JPEG, PNG or WebP photo.');
+  await expect(page.getByRole('heading', { name: 'Approved photo 1 of 10' })).toBeVisible();
+  expect(calls.filter(call => call.startsWith('POST'))).toEqual([]);
+});
+
+test('the daily upload limit is said in words and no result is shown', async ({ page }) => {
+  const message = 'You have reached today\'s photo upload limit. Try again after midnight IST.';
+  await mockBackend(page, { '/evidence/diagnose-photo': json(429, { ok: false, error: { code: 'PHOTO_DAILY_LIMIT_REACHED', message } }) });
+  await open(page, '#/photo');
+  await page.locator('input[type=file]').setInputFiles(await drawnPhoto(page));
+  await page.getByRole('button', { name: 'Run diagnosis' }).click();
+  await expect(page.getByRole('alert')).toHaveText(message);
+  await expect(page.locator('.pd-field').first()).toHaveText(/Likely defect\s*–/);
 });
 
 // Holds a route's answer until the test releases it.
@@ -334,12 +443,12 @@ test('a late approved-photo result stays with its photo', async ({ page }) => {
 });
 
 test('a late upload result never shows under an approved photo', async ({ page }) => {
-  const late = held({ ok: true, source: 'vertex-gemini', recognised: true, diagnosis: { label: 'WARP', severity: 'HIGH', confidence: 0.9, visibleSigns: ['Bowed sheet'] } });
+  const late = held({ ok: true, source: 'vertex-gemini', recognised: true, diagnosis: { label: 'WARP', severity: 'HIGH', visibleSigns: ['Bowed sheet'] } });
   await mockBackend(page, { '/evidence/diagnose-photo': late.handler });
   await open(page, '#/photo');
   const diagnosis = page.locator('section', { has: page.getByRole('heading', { name: 'Diagnosis' }) });
 
-  await page.locator('input[type=file]').setInputFiles({ name: 'sheet.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]) });
+  await page.locator('input[type=file]').setInputFiles(await drawnPhoto(page));
   await expect(page.getByRole('heading', { name: 'Uploaded photo' })).toBeVisible();
   await page.getByRole('button', { name: 'Run diagnosis' }).click();
   await page.getByRole('button', { name: 'Approved photo 2', exact: true }).click();
@@ -426,7 +535,7 @@ test('#/explorer fits a phone screen without sideways scrolling', async ({ page 
 test('#/photo fits a phone screen with a diagnosis and a history result on it', async ({ page }) => {
   await mockBackend(page, {
     '/evidence/diagnose-photo': json(200, { ok: true, source: 'vertex-gemini', recognised: true,
-      diagnosis: { label: 'DELAM', severity: 'MEDIUM', confidence: 0.7, visibleSigns: ['Liner separating from the flute along the long edge of the sheet'] } }),
+      diagnosis: { label: 'DELAM', severity: 'MEDIUM', visibleSigns: ['Liner separating from the flute along the long edge of the sheet'] } }),
     '/evidence/seen-before': json(200, { ok: true, source: 'bigquery', defect: 'DELAM', caseCount: 1234, avgRateWhenMain: 12.75, costWhenMain: 1234567, goodRuns: null, badRuns: null, notes: [] }),
   });
   await page.setViewportSize({ width: 375, height: 800 });
@@ -434,7 +543,7 @@ test('#/photo fits a phone screen with a diagnosis and a history result on it', 
   await expect(page.getByRole('heading', { name: 'Approved photo 1 of 10' })).toBeVisible();
   expect(await sidewaysOverflow(page)).toEqual([]);
 
-  await page.locator('input[type=file]').setInputFiles({ name: 'sheet.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]) });
+  await page.locator('input[type=file]').setInputFiles(await drawnPhoto(page));
   await page.getByRole('button', { name: 'Run diagnosis' }).click();
   await expect(page.locator('.pd-field').first()).toHaveText(/Delamination/);
   await page.getByRole('button', { name: 'Search history' }).click();
