@@ -29,6 +29,9 @@ export function accountJobIdentity(principal, identity) {
 
 const fail = (status, code, message) => ({ ok: false, status, error: { code, message } });
 
+
+// The Admin SDK's codes for a check that could not be made.
+const PROVIDER_FAULTS = new Set(["auth/internal-error", "app/network-error", "app/network-timeout"]);
 export function createUserSessionAuth({ auth, projectId, now = () => Date.now() } = {}) {
   const ready = !!auth && typeof auth.verifyIdToken === "function" && typeof auth.createSessionCookie === "function" &&
     typeof auth.verifySessionCookie === "function" && typeof projectId === "string";
@@ -73,7 +76,9 @@ export function createUserSessionAuth({ auth, projectId, now = () => Date.now() 
         if (Number.isSafeInteger(decoded?.exp) && decoded.exp > now() / 1000) {
           return principalFrom(decoded, decoded.exp);
         }
-      } catch {
+      } catch (error) {
+        // Not reaching the identity provider says nothing about the session, so nobody is signed out for it.
+        if (PROVIDER_FAULTS.has(error?.code)) return fail(503, "IDENTITY_PROVIDER_UNAVAILABLE", "Sign-in could not be checked. Try again.");
         return fail(401, "INVALID_AUTHENTICATION", "Your session has ended. Sign in again.");
       }
       return fail(401, "INVALID_AUTHENTICATION", "Your session has ended. Sign in again.");

@@ -298,7 +298,7 @@ function stepRetry(errorCode: string, retrySafe: boolean, retryAfterSeconds?: nu
 // A CONFLICT from a step is the plan's idempotency check, not the turn route's reused-turn conflict.
 // A safety block is worded for what Gemini was reading (02 J11); the default is about a typed message.
 const BLOCKED_BY_STEP: Record<string, string> = {
-  read_order: "Gemini blocked this order, so it was not read. Nothing was stored.",
+  read_order: "Gemini blocked this order, so it was not read.",
   diagnose_approved_photo: "Gemini blocked this photo, so it was not checked. Try another photo.",
 };
 const stepWords = (code: string, retryAfterSeconds?: number, tool?: string) =>

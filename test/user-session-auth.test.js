@@ -61,3 +61,16 @@ test("an unconfigured auth refuses clearly", async () => {
   assert.equal(auth.configured, false);
   assert.equal((await auth.authenticate("good")).error.code, "AUTHENTICATION_NOT_CONFIGURED");
 });
+
+test("a session check that cannot reach the identity provider does not end the session", async () => {
+  const failing = (code) => createUserSessionAuth({ projectId: "prepagent-hack", now: () => NOW,
+    auth: { ...fakeAuth(claims()), verifySessionCookie: async () => { throw Object.assign(new Error("x"), { code }); } } });
+  for (const code of ["auth/internal-error", "app/network-error", "app/network-timeout"]) {
+    const result = await failing(code).authenticate("good");
+    assert.deepEqual([result.status, result.error.code], [503, "IDENTITY_PROVIDER_UNAVAILABLE"], code);
+  }
+  for (const code of ["auth/session-cookie-expired", "auth/session-cookie-revoked", "auth/user-disabled", undefined]) {
+    const result = await failing(code).authenticate("good");
+    assert.deepEqual([result.status, result.error.code], [401, "INVALID_AUTHENTICATION"], String(code));
+  }
+});

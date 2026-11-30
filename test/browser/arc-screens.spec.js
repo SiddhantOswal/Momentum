@@ -967,11 +967,7 @@ test('the keyboard path from Prepare to Approve keeps focus in the panel', async
   await page.keyboard.press('Enter');
   await expect(panel.getByRole('heading', { name: 'Approve the job card' })).toBeFocused();
 
-  await panel.getByRole('button', { name: 'Revise' }).focus();
-  await page.keyboard.press('Enter');
-  await expect(panel.getByRole('heading', { name: 'Compare the two plans' })).toBeFocused();
-  await panel.getByRole('button', { name: 'Prepare job-card draft' }).focus();
-  await page.keyboard.press('Enter');
+  await expect(panel.getByRole('link', { name: 'Revise in New Lot' })).toHaveAttribute('href', '#/new-lot/order');
   await panel.getByRole('button', { name: 'Keep draft' }).focus();
   await page.keyboard.press('Enter');
   const kept = panel.getByRole('status').filter({ hasText: 'Draft kept.' });
@@ -1142,4 +1138,16 @@ test('a later conditions card shows the newer saved value, not one typed on an e
   lot = { ...LOT, draftConditions: LOT.draftConditions.map((entry) => (entry.field === 'ambientRhPct' ? { ...entry, value: 62 } : entry)) };
   await type(panel, 'Humidity is 62 percent');
   await expect(panel.getByRole('region', { name: 'Conditions' }).last().getByLabel('Humidity')).toHaveValue('62');
+});
+
+test('Revise in New Lot opens the New Lot pages, closes Arc and approves nothing', async ({ page }) => {
+  await mockTurns(page, [planToJob]);
+  const approvals = await mockJob(page);
+  const panel = await openArc(page, { hash: '#/home' });
+  await type(panel, 'Plan the lot');
+  await panel.getByRole('button', { name: 'Prepare job-card draft' }).click();
+  await panel.getByRole('link', { name: 'Revise in New Lot' }).click();
+  await expect(page).toHaveURL(/#\/new-lot\/order$/);
+  await expect(panel).toBeHidden();
+  expect(approvals).toHaveLength(0);
 });

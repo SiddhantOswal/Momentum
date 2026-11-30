@@ -463,8 +463,8 @@ function Compare({ job, onNext }: { job: StoredJob; onNext: () => void }) {
   );
 }
 
-function Approve({ job, revision, onApproved, onReplaced, onRevise, onKeep }: {
-  job: StoredJob; revision?: RevisionBlock; onApproved: (job: StoredJob) => void; onReplaced: () => void; onRevise: () => void; onKeep: () => void;
+function Approve({ job, revision, onApproved, onReplaced, onKeep }: {
+  job: StoredJob; revision?: RevisionBlock; onApproved: (job: StoredJob) => void; onReplaced: () => void; onKeep: () => void;
 }) {
   const [reviewed, setReviewed] = useState(false);
   const [state, setState] = useState<{ pending: string | null; words: string | null }>({ pending: null, words: null });
@@ -520,7 +520,8 @@ function Approve({ job, revision, onApproved, onReplaced, onRevise, onKeep }: {
       {state.words && <Problem words={state.words} />}
       <div className="row">
         <Button disabled={!reviewed || !fingerprint || Boolean(state.pending)} onClick={approve}>Approve job card</Button>
-        <Button variant="secondary" disabled={Boolean(state.pending)} onClick={onRevise}>Revise</Button>
+        {/* Changes are made on the New Lot pages; the link closes Arc. Not offered while approval runs. */}
+        {!state.pending && <ButtonLink variant="secondary" href={href("new-lot/order")}>Revise in New Lot</ButtonLink>}
         <Button variant="secondary" disabled={Boolean(state.pending)} onClick={onKeep}>Keep draft</Button>
       </div>
       {state.pending
@@ -692,7 +693,7 @@ export function JobFlow({ jobId }: { jobId: string }) {
     card = (
       <Approve job={jobSheet} revision={revision}
         onApproved={(approved) => { setRead({ record: { jobSheet: approved, revision: revision && { ...revision, status: "APPROVED" } } }); setMoved((count) => count + 1); }}
-        onReplaced={() => go("replaced")} onRevise={() => go("compare")} onKeep={() => go("kept")} />
+        onReplaced={() => go("replaced")} onKeep={() => go("kept")} />
     );
   }
   // display: contents keeps the cards as direct items of the exchange's column, as before.
