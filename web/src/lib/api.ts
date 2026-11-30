@@ -51,13 +51,6 @@ export const DEFECTS: { key: Defect; label: string; short: string }[] = [
   { key: "CRACK", label: "Crease cracking", short: "Crack" },
 ];
 
-export type ImpactSummary = {
-  kpis: { lotsScored: number; lotsChanged: number; netSavingMonth: number; kgSavedMonth: number; scrapPctBefore: number; scrapPctAfter: number; scrapCostBefore: number; scrapCostAfter: number; currency: string };
-  monthly: { month: string; lots: number; scrapCost: number; scrapKg: number; avgScrapPct: number }[];
-  seasonal: { season: string; warp: number; delam: number; strength: number; print: number; crack: number }[];
-  topItems: { itemGroup?: string; lots: number; scrapPct: number; scrapCost: number; mainDefect: string }[];
-};
-
 export type Conditions = {
   data: { runDate: string; shift?: string; ambientRhPct: number; ambientTempC: number; paperMoisturePct: number };
   sensorSource: string;

@@ -1,9 +1,10 @@
 import { PageHeader } from "../components/m";
 import { useLive } from "../lib/live";
 import { useResource } from "../lib/useApp";
-import { lowConfidence, newest, type StatusResponse } from "./home/data";
+import { lowConfidence, type StatusResponse } from "./home/data";
 import { Attribution } from "./insights/Attribution";
-import { ImpactCompare, ImpactTiles, SettingsCard, type ImpactResponse } from "./insights/Impact";
+import { LotCompare } from "./insights/LotCompare";
+import { LotTiles } from "./insights/LotTiles";
 import { ModelFit } from "./insights/ModelFit";
 import { ApprovedJobCard } from "./insights/ApprovedJobCard";
 import { Capacity } from "./insights/Capacity";
@@ -13,7 +14,9 @@ import { DeliveryTimeline } from "./insights/DeliveryTimeline";
 import { LowConfidenceNotice } from "./insights/LowConfidenceNotice";
 import { MeasuredSavings } from "./insights/MeasuredSavings";
 import { PhotoScore } from "./insights/PhotoScore";
+import { useLatestLot } from "./insights/page";
 import { ProductionPlanning } from "./insights/ProductionPlanning";
+import { SettingsCard } from "./insights/SettingsCard";
 import { SoftwareChecks } from "./insights/SoftwareChecks";
 import { Throughput } from "./insights/Throughput";
 import "./insights/insights.css";
@@ -24,11 +27,11 @@ function openArc() {
   document.querySelector<HTMLButtonElement>('button[aria-controls="arc-panel"][aria-expanded="false"]')?.click();
 }
 
-/** Insights (Insights.png). Figures come from /impact/summary, /api/status, /api/lots and, on
- * request, /risk/explanation; elements with no stored record show the not-connected state. */
+/** Insights (Insights.png). Figures come from /insights/page, the latest plan's job record,
+ * /api/status, /api/lots and, on request, /risk/explanation; elements with no stored record show the not-connected state. */
 export function Insights() {
   const { view } = useLive();
-  const impact = useResource<ImpactResponse>("/impact/summary");
+  const latest = useLatestLot(view.lots);
   const status = useResource<StatusResponse>("/api/status");
   const flagged = lowConfidence(view.lots);
 
@@ -42,9 +45,9 @@ export function Insights() {
       } />
       <LowConfidenceNotice defects={flagged} />
       <div className="g">
-        <ImpactTiles impact={impact.result} />
-        <ImpactCompare impact={impact.result} />
-        <SettingsCard lot={newest(view.lots)} />
+        <LotTiles lot={latest} />
+        <LotCompare lot={latest} />
+        <SettingsCard lot={latest} />
         <ModelFit status={status.result} lowConfidence={flagged} />
         <Attribution lots={view.lots} />
         <section className="cd c4" aria-labelledby="in-read-attr" style={{ display: "flex", flexDirection: "column" }}>

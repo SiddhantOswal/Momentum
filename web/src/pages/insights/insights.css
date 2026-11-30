@@ -6,6 +6,13 @@
 .m .in-kpi .n small { font-size: 18px; color: var(--mu); font-weight: 500; margin-left: 5px; }
 .m .in-kpi .lb { font-size: 13.5px; margin: 2px 0 12px; }
 
+.m .in-state p { margin: 8px 0 12px; }
+.m .in-kpi .in-state p { min-height: 46px; }
+.m .in-trade { margin: 10px 0 0; font-size: 14px; }
+.m .in-trade p { margin: 0 0 8px; }
+.m .in-trade.warn { display: flex; align-items: flex-start; gap: 8px; font-weight: 600; line-height: 1.4; }
+.m .in-trade.warn svg { width: 16px; height: 16px; flex: none; margin-top: 2px; fill: none; stroke: var(--wn); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
 .m .in-cmp { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; row-gap: 20px; }
 .m .in-track { height: 34px; border-radius: 6px; background: var(--bg); position: relative; }
 .m .in-track > div { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; display: flex; align-items: center; justify-content: flex-end; padding-right: 12px; min-width: fit-content; }
