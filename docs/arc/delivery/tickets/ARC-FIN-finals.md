@@ -185,6 +185,10 @@ Behaviour to know:
 - A visible sign in plain words, with no digit, link, path, address or markup, is shown even if text in the photo caused it. Number words are not filtered.
 - Animated WebP and sides over 8192 pixels are refused. The 8192 value is a proposal; ADR-0018 gives none.
 
+Independent test of the combined branch at `0f96ac8` (30 November 2026): merge with fixes. `npm test` 1492 tests, 1490 pass, 2 skipped; evals 231 of 231; browser 243. Its one required fix, a test for the approved-photo hash check, is committed. Security review at `d781127`: conditional go; the many-parts upload fault is fixed in `0f96ac8`.
+
+Open before upload is switched on: lifecycle rule applied and read back; owner values for the daily limit and retention; live injection run; upload from a real phone. Open before release: per-account limits (ACC-02); review of stored operator notes before history evidence is on; inspection of the ten photos. Recorded, not fixed: concurrent uploads can get 503 while slots remain (seen on the test double only); bytes inside kept JPEG segments are not decoded; a storage outage uses a daily slot.
+
 ### ARC-FIN-INS-01 Plan index and due date (P0)
 - Goal: know each account's latest planned lots.
 - Acceptance criteria: `account_plans/{sessionId}` written inside the `makeCurrent` transaction, at most 20 entries with lot, job, `plannedAt`, quantity, baseline and recommended settings, scrap and cost, saving, changes and due date; status read from `lot_revisions`; due date captured at planning; stored schemas stay readable by R1; both routes write the same entry (F2.5, F2.6, F3.8). TTL for the new collection recorded.
