@@ -30,7 +30,7 @@ export const modelCall = (name, args = {}) => ({ name, args });
 export const privateText = "Private customer text from the document.";
 export const privatePrompt = "Internal system instruction used by the adapter.";
 
-export function fixture({ account, registerRoutes, router, writer, preRoute, readToolEffect, services = {}, commandDeps = {}, budgetLimits = {}, ip = ipKey, ...ports } = {}) {
+export function fixture({ account, registerRoutes, router, writer, summarizer, preRoute, readToolEffect, services = {}, commandDeps = {}, budgetLimits = {}, ip = ipKey, ...ports } = {}) {
   const fake = createFakeFirestore();
   let time = Date.now();
   const now = () => time;
@@ -65,7 +65,7 @@ export function fixture({ account, registerRoutes, router, writer, preRoute, rea
   const deps = { hackathonAuth: auth, executionMode: "live-service", isSameOrigin: () => true, sessionAudience: () => AUDIENCE, servicePorts: services, modelAcceptanceConfig, ...commandDeps };
   const create = (overrides = {}) => createArcTurnRunner({
     sessionStore, taskRunStore, eventStore, deps, now, geminiCap, attemptStore: store,
-    router, writer, preRoute, readToolEffect, ...ports, ...overrides,
+    router, writer, summarizer, preRoute, readToolEffect, ...ports, ...overrides,
   });
   function request(path, requestOptions, runner = create()) {
     const app = new Hono();
