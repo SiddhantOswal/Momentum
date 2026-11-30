@@ -29,7 +29,7 @@ Gemini extracts and explains. Validated application tools and BigQuery perform c
 | **Arc** | The same preparation in a few messages, through the same backend commands; approval stays a person's tick and button |
 | **Defect history and similar lots** | BigQuery queries over modeled production history |
 | **Photo Diagnosis** | Gemini classification of ten approved photos; selecting a photo does not itself make a provider call |
-| **Insights** | Model fit and modeled, held-out simulation estimates; no annualized or measured-savings claims |
+| **Insights** | Model fit and modeled estimates for the account's latest planned lot; no annualized or measured-savings claims |
 
 In this code, every verified Google account, on any domain, has the same features. Lots, job cards and Arc conversations are private to the account; the modeled history and the item catalog are shared. Defect history, similar lots, photo diagnosis, Arc data answers, stored condition readings and the impact summary each depend on a setting on the deployed revision. The revision serving on 29 November 2026 has them switched off and accepts gmail.com and google.com accounts only.
 

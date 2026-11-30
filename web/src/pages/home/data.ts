@@ -1,6 +1,7 @@
-// Response shapes and display helpers shared by Home and Insights. Types mirror the server
+// Response shapes, status reading and display helpers shared by Home and Insights. Types mirror the server
 // schemas in src/schemas.js and src/model-acceptance.js; only the fields these pages read.
-import { DEFECTS, type Defect, type Result } from "../../lib/api";
+import { useEffect, useState } from "react";
+import { DEFECTS, ensureSession, getJson, type Defect, type Result } from "../../lib/api";
 import type { LiveLot } from "../../lib/live";
 
 export type ModelScore = { defect: Defect; r2: number | null; sampleCount: number | null };
@@ -9,7 +10,22 @@ export type ModelScore = { defect: Defect; r2: number | null; sampleCount: numbe
  * (`requiredR2`, `prototypeThresholdsMet`) are retired and never drawn (spec AC2.3). */
 export type StatusResponse = {
   modelAcceptance?: { status: string; split: string | null; models: ModelScore[] };
+  /** How each model may be used. Left out of the status a caller without a session gets. */
+  modelUse?: Partial<Record<Defect, "optimizer" | "advisory" | "abstain">>;
 };
+
+/** GET /api/status, asked once a session exists, because without one it leaves out `modelUse`. */
+export function useModelStatus() {
+  const [result, setResult] = useState<Result<StatusResponse>>();
+  useEffect(() => {
+    const controller = new AbortController();
+    void ensureSession().then(() => getJson<StatusResponse>("/api/status", controller.signal)).then((answer) => {
+      if (!controller.signal.aborted) setResult(answer);
+    });
+    return () => controller.abort();
+  }, []);
+  return result;
+}
 
 type Levers = Record<string, number | string>;
 type TargetUse = Partial<Record<Defect, { useClass: "optimizer" | "advisory" | "abstain"; reason: string }>>;
@@ -86,9 +102,20 @@ export function commonSampleCount(models: ModelScore[]) {
   return counts.size === 1 && typeof only === "number" ? only : undefined;
 }
 
-/** Defects the server marks low confidence on any stored lot (advisory use class, ARC-ML-03). */
-export function lowConfidence(lots: LiveLot[]) {
-  return new Set(lots.flatMap((lot) => lot.lowConfidence ?? []));
+/**
+ * The models the status response marks low confidence (advisory use class, ARC-ML-03).
+ * Undefined when the response says nothing about model use, which is not the same as none.
+ */
+export function lowConfidence(status: Result<StatusResponse> | undefined) {
+  const use = status?.ok ? status.data.modelUse : undefined;
+  if (!use || Object.keys(use).length === 0) return undefined;
+  return new Set(DEFECT_ORDER.filter((defect) => use[defect] === "advisory"));
+}
+
+/** The models the planner leaves out: an abstain target is not shown as a number and not used (ARC-ML-03). */
+export function abstaining(status: Result<StatusResponse> | undefined) {
+  const use = status?.ok ? status.data.modelUse : undefined;
+  return DEFECT_ORDER.filter((defect) => use?.[defect] === "abstain");
 }
 
 /** The newest lot that matches, by its update time. The server already sorts newest first. */

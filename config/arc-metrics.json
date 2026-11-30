@@ -23,9 +23,9 @@
       ],
       "unit": "R2 (unitless) and percentage points",
       "provenance": "model_estimate",
-      "label": "Modeled, tested on {sampleCount} lots",
+      "label": "Modeled, scored on {sampleCount} lots",
       "labelFallback": "Modeled, holdout evaluation not available",
-      "basis": "Holdout R2 on modeled lots, one out-of-time month. Not measured on plant data.",
+      "basis": "R2 on one modeled month not used in training; that month informed the model choice. Not measured on plant data.",
       "source": { "kind": "config", "ref": "config/model-acceptance.json" },
       "insufficient": {
         "when": "no_rows",

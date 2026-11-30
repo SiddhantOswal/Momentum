@@ -8,7 +8,7 @@
     "PRINT": 0.6,
     "CRACK": 0.3
   },
-  "requiredR2Note": "Reference thresholds from the October internal random split. They are not the acceptance test for this set: these models were trained without an internal split and are judged on a clean out-of-time month instead.",
+  "requiredR2Note": "Reference thresholds from the October internal random split. They are not the acceptance test for this set: these models were trained without an internal split and are judged on one modeled month not used in training instead; that month informed the choice.",
   "evaluationId": "D4-2026-11-20-OM",
   "evaluatedAt": "2026-11-20T09:10:00Z",
   "splitId": "holdout-2026-09: prepagent.lots run_date 2026-09-01..2026-09-30, non-TEST rows",

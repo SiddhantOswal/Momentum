@@ -53,7 +53,7 @@ test("without a verified session the status says only that the service runs, its
   for (const caller of [{}, { sessionVerified: false }, { principal: { sessionId: "a".repeat(32), grants: [] } }]) {
     const status = await getStatusWithBudget({}, { ...context, ...caller });
     assert.deepEqual(Object.keys(status).sort(),
-      ["app", "authorizationMode", "backendReachable", "executionMode", "mode", "modelAcceptance", "ok", "status"]);
+      ["app", "authorizationMode", "backendReachable", "executionMode", "mode", "modelAcceptance", "modelUse", "ok", "status"]);
     assert.deepEqual(status.modelAcceptance, getStatus({}, context).modelAcceptance);
     assert.ok(status.modelAcceptance.models.every((model) => typeof model.r2 === "number"));
     const { modelAcceptance: _scores, ...rest } = status;
