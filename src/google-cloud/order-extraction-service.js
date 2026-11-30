@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
+import { sanitizePhoto } from "../photo-sanitize.js";
 import { isApprovedSyntheticPurchaseOrder } from "../synthetic-po-allowlist.js";
 import { safeReasonCode } from "./model-call-failure.js";
 import {
@@ -99,10 +100,12 @@ function unavailable(stage, reasonCode = "INTEGRATION_ERROR") {
   };
 }
 
-// Uploads sit under uploads/, which the bucket deletes after 30 days.
-function uploadObjectName({ accountId, dayWindow }, extension) {
+// Uploads sit under uploads/, which the bucket deletes after 30 days. The name depends only on the
+// account, the day and the content, so a refused or repeated upload writes no further object.
+function uploadObjectName({ accountId, dayWindow }, bytes, extension) {
   const day = `${dayWindow.slice(0, 4)}-${dayWindow.slice(4, 6)}-${dayWindow.slice(6)}`;
-  return `uploads/${accountId}/${day}/${randomUUID()}${extension}`;
+  const id = createHash("sha256").update(bytes).digest("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/, "$1-$2-$3-$4-$5");
+  return `uploads/${accountId}/${day}/${id}${extension}`;
 }
 
 function safeErrorType(error) {
@@ -127,7 +130,7 @@ function safeValidationIssues(error) {
   }));
 }
 
-export function createPdfOrderExtractionService({ storage, gemini, itemCatalog, allowTestOrderNamespace = false } = {}) {
+export function createPdfOrderExtractionService({ storage, gemini, itemCatalog, bucket, allowTestOrderNamespace = false } = {}) {
   if (!storage || typeof storage.upload !== "function" || typeof storage.delete !== "function" ||
       typeof storage.createObjectName !== "function" ||
       !gemini || typeof gemini.generateJson !== "function" ||
@@ -172,7 +175,8 @@ export function createPdfOrderExtractionService({ storage, gemini, itemCatalog, 
     let objectName;
     let uploaded;
     const discardUpload = async () => {
-      if (!objectName || !uploaded) return undefined;
+      // An account's own upload is kept until the bucket deletes it: removing it would let the next try store it again.
+      if (upload !== undefined || !objectName || !uploaded) return undefined;
       try {
         await storage.delete({
           name: objectName,
@@ -196,15 +200,33 @@ export function createPdfOrderExtractionService({ storage, gemini, itemCatalog, 
         };
       }
       const extension = mimeType === "application/pdf" ? ".pdf" : ".jpg";
+      let document = bytes;
+      // A photographed order is rebuilt without its location, camera details and comments before it leaves.
+      if (upload !== undefined && mimeType === "image/jpeg") {
+        const clean = sanitizePhoto(bytes);
+        if (!clean.ok) {
+          return {
+            ok: false,
+            status: 400,
+            error: { code: "VALIDATION_ERROR", message: "This photo could not be read safely. Take it again, or upload a PDF." },
+          };
+        }
+        document = clean.bytes;
+      }
       objectName = upload === undefined
         ? storage.createObjectName("orders", extension)
-        : uploadObjectName(upload, extension);
-      uploaded = await storage.upload({
-        name: objectName,
-        contentType: mimeType,
-        bytes,
-        signal,
-      });
+        : uploadObjectName(upload, document, extension);
+      try {
+        uploaded = await storage.upload({
+          name: objectName,
+          contentType: mimeType,
+          bytes: document,
+          signal,
+        });
+      } catch (error) {
+        if (upload === undefined || error?.code !== "CLOUD_STORAGE_OBJECT_EXISTS") throw error;
+        uploaded = { gcsUri: `gs://${bucket}/${objectName}` };
+      }
       if (typeof uploaded?.gcsUri !== "string" || uploaded.gcsUri.length === 0) {
         throw new CloudStorageError("CLOUD_STORAGE_INVALID_UPLOAD", "Cloud Storage returned an invalid upload result.");
       }

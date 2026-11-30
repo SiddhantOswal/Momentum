@@ -24,3 +24,7 @@ Not covered: the deployed app, its daily limit and durable review store, plannin
 ## Response time runs, 30 November 2026
 
 Same script style and test account: 20 order reads of the made-up order and 20 photo diagnoses of two approved photos, to measure response times. Cost: 40 Gemini calls, catalog queries, and up to 22 more small objects under the same `uploads/` test prefix. Rollback: none needed.
+
+## Upload repair check, 1 December 2026
+
+Four order reads of the made-up order under the same test account, after the storage and metadata repairs, including a copy turned a quarter turn. Cost: four Gemini calls and up to three small objects under the test prefix. Rollback: none needed.

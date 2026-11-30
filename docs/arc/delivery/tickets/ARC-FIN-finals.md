@@ -867,3 +867,7 @@ Owner statements of 1 December, relayed by the QA-hardening session: all ten app
 - Done: `config/account-limits.json` 300 an hour and 2,000 a day. All four limit settings parse as configured.
 - NOT RUN: applying any setting, a load check on preview, cost per call measured again. Open: presenter accounts; Vertex quota request; spend already used before 1 December.
 
+
+### ARC-FIN-ORD-02 Upload security findings S1 and S5 (P0)
+
+1 December 2026. S1: an uploaded order is named from its content and kept, so a refused or repeated upload writes no further object. S5: an uploaded order JPEG is rebuilt without its metadata before it is stored or sent. Checked live with Vertex AI and Cloud Storage from a developer machine: four reads, one of a turned copy twice, all read correctly, with one object per file. A turned camera photo without a turned pixel grid was not tried from a real phone. PDF metadata is kept. After review by the release session, the release may set `USTAAD_ENABLE_ORDER_UPLOAD=true`.
