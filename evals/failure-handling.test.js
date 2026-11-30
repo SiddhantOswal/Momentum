@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { arcModelSettings } from "../src/arc-model-settings.js";
 import { readDailyGeminiCallCapConfig, withDailyGeminiCallCap } from "../src/daily-gemini-call-cap.js";
 import { VERTEX_FAULTS, vertexFunctionCallResponse } from "../src/mock-agents.js";
 import { runRecordedRole } from "../test/fixtures/gemini-recorded-roles.js";
@@ -143,3 +144,25 @@ test("FH-router-reserved_share a public turn makes no Gemini call once only the 
   assert.ok(!body.includes(refusal));
   assert.equal(arc.approvals.length, 0);
 });
+
+// A transport that never answers, so only the role's own time-out can end the call (F7.3).
+const hurried = { ...arcModelSettings, roles: Object.fromEntries(Object.entries(arcModelSettings.roles)
+  .map(([role, settings]) => [role, { ...settings, timeoutMs: 20 }])) };
+
+for (const [path, role] of [["extraction", "extraction"], ["explanation", "explanation"], ["photo", "photoDiagnosis"]]) {
+  test(`FH-${path}-no_answer ${expected.paths[path].rule}`, { timeout: 5000 }, async () => {
+    let sent = 0;
+    const { client } = recordingVertexClient(() => assert.fail("unused"), {
+      settings: hurried,
+      fetchImpl: (_url, { signal }) => new Promise((_resolve, reject) => {
+        sent += 1;
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      }),
+    });
+    const result = await runRecordedRole(role, client);
+    assert.equal(sent, 1, "a timed-out request is not sent again");
+    assert.equal(result.ok, expected.paths[path].ok);
+    if (path === "explanation") assert.equal(result.source, expected.paths.explanation.source);
+    if (path === "extraction") assert.match(result.error.message, /\(VERTEX_UNAVAILABLE\)/);
+  });
+}

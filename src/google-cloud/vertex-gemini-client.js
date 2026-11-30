@@ -157,6 +157,11 @@ export function createVertexGeminiClient({
     return settings.roles[role];
   }
 
+  // Settings passed in by a caller skip the file schema, and a missing limit would abort at once.
+  if (Object.values(settings.roles).some((role) => !Number.isInteger(role?.timeoutMs) || role.timeoutMs < 1)) {
+    throw new TypeError("Every model role needs a request time-out.");
+  }
+
   // A constructor model or location overrides the role's configured value, so the
   // GEMINI_MODEL and VERTEX_LOCATION environment overrides keep working.
   function endpointFor(roleSettings) {
@@ -177,7 +182,21 @@ export function createVertexGeminiClient({
     };
   }
 
+  // A time-out carries no HTTP status, so it is never retried: the request may still be running and billed.
   async function post(roleSettings, body, signal) {
+    const deadline = new AbortController();
+    const timer = setTimeout(() => deadline.abort(), roleSettings.timeoutMs);
+    try {
+      return await send(roleSettings, body, signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal);
+    } catch (error) {
+      if (!deadline.signal.aborted || signal?.aborted) throw error;
+      throw new VertexGeminiError("VERTEX_UNAVAILABLE", "Vertex AI did not answer in time.");
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function send(roleSettings, body, signal) {
     const accessToken = await provideToken({ signal });
     if (typeof accessToken !== "string" || accessToken.length === 0) {
       throw new VertexGeminiError("CLOUD_IDENTITY_UNAVAILABLE", "No access token was provided.");
