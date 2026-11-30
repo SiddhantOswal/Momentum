@@ -2,8 +2,9 @@
 
 Status: Accepted in `finals-plan.md` (30 November 2026). Open points at the end.
 Date: 2026-11-30
+Amended: 2026-11-30, ARC-FIN-INS-10, on the owner's decision: replaced drafts take no place among the 20 entries.
 Author role: solutions architect
-Related: ADR-0002, ADR-0003, ADR-0013. Ticket INS-01.
+Related: ADR-0002, ADR-0003, ADR-0013. Tickets INS-01, INS-10.
 
 ## Context
 
@@ -14,7 +15,7 @@ Related: ADR-0002, ADR-0003, ADR-0013. Ticket INS-01.
 
 ## Decision
 
-One document per account, `account_plans/{ownerSessionId}`, written in the same `makeCurrent` commit. Schema in `src/state-schemas.js`:
+One document per account, `account_plans/{ownerSessionId}`, written in the same commit as the revision change it reflects. Schema in `src/state-schemas.js`:
 
 ```js
 export const PlanRiskSchema = z.object({
@@ -62,8 +63,29 @@ Write rules:
 1. `makeCurrent({ lotId, jobId, revisionFingerprint, plan, signal })`. `plan` is the entry without `lotId`, `jobId`, `revisionNumber` and `plannedAt`; the store fills those from the revision. It is optional in the store signature and always passed by `finishRevision`.
 2. The owner is `head.doc.ownerSessionId`. The index document is read inside the transaction before any write.
 3. The new entry replaces any entry with the same `jobId`, entries are sorted by `plannedAt` descending (ties by `jobId`), and the first 20 are kept. Sorting matters because an older registered revision can finish after a newer one.
+   The revision that `makeCurrent` supersedes is removed before the limit is applied.
 4. `expiresAt` is 180 days after the write, matching revision retention (`firestore-lot-store.js:39`).
 5. The idempotent early return (`:291-293`) and the superseded-by-edit return (`:297-305`) write no entry. Because entry and CURRENT status commit together, a replay never needs a backfill.
+6. Every commit that moves a listed revision to `SUPERSEDED` removes its entry (see below). A listed revision is one that reached `CURRENT`; `PENDING` and `FAILED` revisions are never listed.
+
+### Removing replaced drafts (INS-10)
+
+| Store operation | Transition | Index cost |
+|---|---|---|
+| `makeCurrent` | the previous `CURRENT` revision of the lot | none beyond the read and write the new entry already needs; without `plan`, one read and one write |
+| `saveConditions` | `CURRENT`, on a changed condition | one read, and one write if listed |
+| `finishApproval`, not approved, newer plan on the lot | `APPROVING` | one read, and one write if listed |
+| `makeCurrent`, edited while planning | `PENDING` | none; never listed |
+
+`APPROVING` and `APPROVED` revisions stay listed when their lot is planned again. An operation that supersedes nothing does not touch the index, and no operation reads a revision per entry.
+
+One entry is one revision, not one lot. A lot approved and then planned again has two entries (approved and draft), which is intended, and each further approved revision of it holds another place.
+
+Trade-off: the rule is kept by each writer, so a new path that supersedes a revision must remove the entry too. In return the reader and each plan stay free of a read per entry. A condition edit that supersedes a draft and a failed approval being released now depend on the index document: they contend with that account's plans, and fail with it if it cannot be read. A failed release leaves the revision `APPROVING`; if the lot has a newer plan, no later step moves it on, and it stays listed as approving.
+
+Rejected: filtering at plan time by reading every listed revision (up to 20 reads per plan); a larger limit (replaced drafts would still fill it); removing entries after the superseding commit (the two could disagree).
+
+Entries superseded before this change are not backfilled. The schema is unchanged, so those documents read as before; the reader hides the entry and it keeps its place until newer plans push it out. Entries whose revision has expired also keep their place until then.
 
 Values come from the stored JobSheet in the command result: `scrapPct` = `risk.totalScrapPct ?? null`, `savings.amount` = `jobSheet.savings.inr`, `savings.currency` = the risk currency, which is how the draft write fills the stored row (`src/job-draft-persistence.js:25-26`). A test must show these equal `GET /jobs/:id`.
 
@@ -75,7 +97,7 @@ Due date capture, in `planLot`, before `submitJob`:
 - Arc passes `reviewId` through the same command (`src/arc/tools/plan-lot.js:48-58`), so both routes behave the same.
 - `loadReview` needs the durable review store (`src/purchase-order-review.js`, `loadReview`); with it off every entry reads `review_unavailable`. The live flag value is UNVERIFIED.
 
-Read rules: status is never stored in the index. The reader loads `lot_revisions/{jobId}` for each entry and shows `CURRENT` as `draft`, `APPROVING` as `approving`, `APPROVED` as `approved` (with `approvedAt`). `SUPERSEDED`, `FAILED`, `PENDING` and missing revisions are left out. If the newest draft is superseded by a condition edit, the cards move to the next visible plan until the lot is planned again.
+Read rules: status is never stored in the index. The reader loads `lot_revisions/{jobId}` for each entry and shows `CURRENT` as `draft`, `APPROVING` as `approving`, `APPROVED` as `approved` (with `approvedAt`). `SUPERSEDED`, `FAILED`, `PENDING` and missing revisions are left out; the reader still checks, for the older entries described above. If the newest draft is superseded by a condition edit, the cards move to the next visible plan until the lot is planned again.
 
 ## Plan points that do not fit the code
 
@@ -91,9 +113,9 @@ Read rules: status is never stored in the index. The reader loads `lot_revisions
 
 ## Consequences
 
-- Failure modes: an index read or write failure fails the whole transaction, so the plan returns 503 and the revision stays PENDING; retrying with the same idempotency key finishes it. A stored index that fails its schema blocks planning for that account until the document is deleted (it holds only derived data). This is the price of one commit.
+- Failure modes: an index read or write failure fails the whole transaction (for the other operations that touch it, see INS-10 above), so the plan returns 503 and the revision stays PENDING; retrying with the same idempotency key finishes it. A stored index that fails its schema blocks planning for that account until the document is deleted (it holds only derived data). This is the price of one commit.
 - Retries: the existing transaction retry, at most 3 rounds (`firestore-lot-store.js:156-181`). All plans of one account share the document, so parallel plans by one account contend.
-- Quotas and cost per day: one extra Firestore read and write per plan, one extra read of the review per plan; at 10 plans per session per day this is at most 20 extra reads and 10 writes per account. Rupee price UNVERIFIED.
+- Quotas and cost per day: one extra Firestore read and write per plan, one more of each per superseding edit or released approval, one extra read of the review per plan; at 10 plans per session per day this is at most 20 extra reads and 10 writes per account. Rupee price UNVERIFIED.
 - Cloud change: TTL policy on `account_plans`.
 - Lots planned before release, or on R1 after a rollback, are not indexed. Shown as the empty state.
 - Rollback: an older revision ignores the collection. Nothing else changes.
