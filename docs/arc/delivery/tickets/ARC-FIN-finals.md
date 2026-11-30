@@ -317,6 +317,17 @@ Results (independent QA NOT RUN)
 | `4f27f23` | `npm run eval:offline` | 215 pass, 0 fail | Backend engineer (builder) |
 | | Live Firestore, `npm run build` in `web/`, `npm run test:ui` | NOT RUN | |
 
+Repair round 1, after QA of `c7e9334` (conditional pass). QA of the repair NOT RUN.
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `0583af0` | `npm test` | 1454 tests: 1452 pass, 0 fail, 2 skip | Backend engineer (builder) |
+| `0583af0` | `npm run eval:offline` | 215 pass, 0 fail | Backend engineer (builder) |
+| Before `0583af0` | 9 single source changes on the release path, its log line, the unlisted-job check and the snapshot abort handling, and 4 repeated from the first round | Each made a test fail | Backend engineer (builder) |
+
+- A failed approval with a newer plan now releases the revision first and unlists it in a second transaction. If the second step fails, the entry stays, hidden by the reader, and `momentum_plan_index_not_updated` is logged. A condition edit that supersedes a draft still fails closed.
+- One earlier `npm test` run on this work also failed "concurrent guarded requests share one re-check of an unverified result" (`test/model-version-binding.test.js`, 2 s time limit). It passed in three isolated runs and in the later full runs; the file is unchanged.
+
 - This replaces the known limits about superseded drafts recorded under INS-01 and INS-08. An approved or newer draft can still leave the index after 20 later entries that were not replaced.
 - Open: entries superseded before this change are not removed. Whether any deployed revision has written the collection is UNVERIFIED.
 - Open: contention on the index document now includes superseding condition edits and released approvals; not measured, live behaviour UNVERIFIED.
