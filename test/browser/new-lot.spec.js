@@ -552,11 +552,11 @@ test('a code typed over the read one is not shown as found in the catalog', asyn
   await expect(catalog).toContainText('Typed code, checked when you plan');
   await expect(catalog).not.toContainText(/Item code found|In the plant's item catalog\.|come from the catalog/);
   await expect(catalog).toContainText('Not checked against the catalog yet.');
+  await expect(page.locator('.rd').filter({ hasText: 'Board' })).toContainText('Not found');
   await page.getByRole('textbox', { name: 'Item code' }).fill('   ');
   await expect(catalog).not.toContainText(/Item code found|come from the catalog/);
   await page.getByRole('textbox', { name: 'Item code' }).fill(' PKBX0041 ');
   await expect(page.locator('.rd').filter({ hasText: 'Board' })).not.toContainText('Not found');
-  await expect(page.locator('.rd').filter({ hasText: 'Board' })).toContainText('Not found');
 });
 
 test('letters in the quantity are named as such and cannot be confirmed', async ({ page }) => {
