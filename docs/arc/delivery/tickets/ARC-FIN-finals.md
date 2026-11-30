@@ -121,6 +121,8 @@ Owner values of 30 November 2026: 60 database-backed requests an hour and 500 a 
 
 Stored operator notes, read on 30 November 2026 from `prepagent.feedback` (read-only query, 100 MB cap): 114 rows, 11 distinct notes, no email address or ten-digit number found by pattern. Ten are the note texts of the modeled history; one row holds a repeated "AUDIT TEST" string written during the 29 November audit. Corrected the same day: that row has no lot ID, and both history queries show a note only through a lot (`sql/similar_runs.sql` requires `lot_id`; `sql/seen_before.sql` joins on it), so no account sees it. The row is left in place and no data was changed.
 
+Batch 1 testing, 30 November 2026, on `12483fc`: `npm test` at `2a87685` 1530 tests, 1526 pass, 2 fail (both from the missing release file entry, fixed in `12483fc`), 2 skipped; evals 231 of 231; web build ok; browser 246; security review conditional go; independent test merge with fixes. Its required fixes (Arc names the wait; tests for the Arc wiring and the quantity check) are committed and affected tests pass; full suites NOT RUN after them. A normal demo run measured with mocked routes uses about 2 to 4 counted requests. Accepted as limits unless the owner says otherwise: stored job reads are not counted; invalid requests use allowance.
+
 ### ARC-FIN-PHO-01 Ten approved photos (P0)
 - Goal: show and classify each approved photo on the product path.
 - Acceptance criteria: F5.1 to F5.5. Update the provenance sentence in the photo list and the consent reference to the 30 November confirmation.

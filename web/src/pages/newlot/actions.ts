@@ -68,7 +68,8 @@ export function chooseUpload(file: File): string | undefined {
   // The order ID and paper belong to the order they were entered for, so a replacing file starts them blank.
   updateLot((lot) => ({
     ...AFTER_ORDER, file: { name: file.name, size: file.size },
-    ...(lot.file ? { context: { orderId: "", paperType: "", paperSupplier: "" } } : {}),
+    // Choosing the same file again, as later steps ask after a reload, keeps what was entered for it.
+    ...(lot.file && (lot.file.name !== file.name || lot.file.size !== file.size) ? { context: { orderId: "", paperType: "", paperSupplier: "" } } : {}),
   }));
   return undefined;
 }

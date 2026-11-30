@@ -1,6 +1,6 @@
 # Cloud change: delete uploads after 30 days
 
-Date: 30 November 2026. Reason: the founders' retention of 30 days for uploaded photos and orders (ARC-FIN-PHO-02).
+Date: 30 November 2026. Reason: the founders' retention of 30 days for uploads (ARC-FIN-PHO-02). This rule covers photo uploads; order files under `orders/` are kept until order upload is built.
 
 ## State before (read with `gcloud storage buckets describe gs://prepagent-hack-data`)
 

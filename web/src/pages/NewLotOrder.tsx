@@ -129,8 +129,8 @@ function CatalogCard({ lot }: { lot: LotState }) {
   }
   // A typed code is not matched until planning checks it, whatever the line read as.
   const typed = lot.itemCode.trim() !== "" && !catalogChecked(line, lot.itemCode.trim()) && lot.itemCode.trim() !== line.extractedItemCode;
-  const matched = !typed && (line.catalogStatus === "MATCHED" || line.status === "MATCHED");
-  const profiled = !typed && line.orderProfile?.ply !== undefined;
+  const matched = lot.itemCode.trim() !== "" && !typed && (line.catalogStatus === "MATCHED" || line.status === "MATCHED");
+  const profiled = lot.itemCode.trim() !== "" && !typed && line.orderProfile?.ply !== undefined;
   const checks: [boolean, string][] = [
     [matched, matched ? "Item code found" : typed ? "Typed code, checked when you plan"
       : line.catalogStatus === "AMBIGUOUS" ? "Matches more than one catalog item" : "Item code not in the catalog"],
@@ -230,7 +230,8 @@ function ReadCard({ lot }: { lot: LotState }) {
   const line = selectedLine(lot);
   const document = lot.extraction?.purchaseOrderDocument;
   // The line's catalog details describe the code it was read with, not one typed over it.
-  const read = line && (lot.itemCode === line.resolvedItemCode || lot.itemCode === line.extractedItemCode);
+  const code = lot.itemCode.trim();
+  const read = line && code !== "" && (code === line.resolvedItemCode || code === line.extractedItemCode);
   const profile = read ? line.orderProfile : undefined;
   const page = line?.sourcePage ? `Page ${line.sourcePage}, line ${line.lineIndex + 1}` : line ? `Line ${line.lineIndex + 1}` : "No line picked";
   const catalogWhere = lot.itemCode ? `Catalog item ${lot.itemCode}` : "Catalog";

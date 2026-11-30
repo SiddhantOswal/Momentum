@@ -103,7 +103,8 @@ function eventView(run, event) {
   if (type === "step.waiting_for_user") return { ...step, waitingFor };
   if (type === "step.failed" || type === "step.blocked") return {
     ...step, errorCode, retrySafe: retrySafe(errorCode),
-    ...(errorCode === "BUDGET_RATE_LIMITED" && Number.isSafeInteger(retryAfterSeconds) ? { retryAfterSeconds } : {}),
+    ...(["BUDGET_RATE_LIMITED", "ACCOUNT_QUERY_LIMIT"].includes(errorCode) && Number.isSafeInteger(retryAfterSeconds)
+      ? { retryAfterSeconds } : {}),
   };
   return step;
 }

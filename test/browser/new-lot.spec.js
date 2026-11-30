@@ -551,6 +551,11 @@ test('a code typed over the read one is not shown as found in the catalog', asyn
   await page.getByRole('textbox', { name: 'Item code' }).fill('XXXX');
   await expect(catalog).toContainText('Typed code, checked when you plan');
   await expect(catalog).not.toContainText(/Item code found|In the plant's item catalog\.|come from the catalog/);
+  await expect(catalog).toContainText('Not checked against the catalog yet.');
+  await page.getByRole('textbox', { name: 'Item code' }).fill('   ');
+  await expect(catalog).not.toContainText(/Item code found|come from the catalog/);
+  await page.getByRole('textbox', { name: 'Item code' }).fill(' PKBX0041 ');
+  await expect(page.locator('.rd').filter({ hasText: 'Board' })).not.toContainText('Not found');
   await expect(page.locator('.rd').filter({ hasText: 'Board' })).toContainText('Not found');
 });
 
@@ -561,7 +566,18 @@ test('letters in the quantity are named as such and cannot be confirmed', async 
   await page.getByRole('textbox', { name: 'Quantity' }).fill('abc');
   await expect(page.locator('main')).toContainText('abc (not a whole number)');
   await expect(page.locator('main')).not.toContainText('NaN');
-  await expect(page.getByRole('button', { name: 'Confirm order' })).toBeDisabled();
+  await expect(page.getByLabel('I confirm the source line, quantity, and matching catalog item.')).toBeDisabled();
+});
+
+test('the first file keeps typed context, and choosing the same file again keeps it too', async ({ page }) => {
+  await mockBackend(page);
+  await openStep(page, '#/new-lot/order');
+  await page.getByLabel('Order ID').fill('TEST-MINE-1');
+  const file = { name: 'mine.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 mine') };
+  for (let i = 0; i < 2; i += 1) {
+    await page.locator('input[type="file"]').setInputFiles(file);
+    await expect(page.getByLabel('Order ID')).toHaveValue('TEST-MINE-1');
+  }
 });
 
 test('a file that replaces a sample starts with a blank order ID and paper', async ({ page }) => {
@@ -571,6 +587,8 @@ test('a file that replaces a sample starts with a blank order ID and paper', asy
   await expect(page.getByLabel('Order ID')).toHaveValue('TEST-CLA/PO/2026/1047');
   await page.locator('input[type="file"]').setInputFiles({ name: 'other.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 other') });
   await expect(page.getByLabel('Order ID')).toHaveValue('');
+  await expect(page.getByLabel('Paper type')).toHaveValue('');
+  await expect(page.getByLabel('Paper supplier')).toHaveValue('');
 });
 
 test('a saved review survives a reload, so the order does not need to be read again', async ({ page }) => {

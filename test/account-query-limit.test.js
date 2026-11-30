@@ -1,8 +1,8 @@
 // One signed-in account cannot run database queries without limit, and never limits another.
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { createAccountQueryLimit } from "../src/account-query-limit.js";
+import { createAccountQueryLimit, QUERY_ROUTES, QUERY_TOOLS } from "../src/account-query-limit.js";
 import { createToolRegistry } from "../src/arc/tools/index.js";
 import { createUserSessionAuth } from "../src/user-session-auth.js";
 import { startIndexServer, stopAllStarted } from "./helpers/server.js";
@@ -83,6 +83,33 @@ test("over HTTP the 61st data request of an hour is refused for that account onl
   assert.ok(Number(refused.headers.get("retry-after")) > 0);
   assert.equal((await read("other")).status, 200);
   assert.equal((await read("heavy", "/api/lots")).status, 200, "pages that run no query stay available");
+  for (const route of QUERY_ROUTES) {
+    const response = await fetch(`http://127.0.0.1:${port}${route}`, {
+      method: route === "/conditions/current" ? "GET" : "POST",
+      headers: { Origin: ORIGIN, Cookie: "__Host-momentum-session=heavy", "Content-Type": "application/json" },
+      ...(route === "/conditions/current" ? {} : { body: "{}" }),
+    });
+    assert.equal(response.status, 429, route);
+  }
+});
+
+test("a presenter account named in the settings is not counted by the running server", async (t) => {
+  t.after(stopAllStarted);
+  const { port } = await startIndexServer({
+    PATH: process.env.PATH, K_SERVICE: "momentum", PROJECT_ID, USTAAD_AUTH_MODE: "FIREBASE_SESSION",
+    USTAAD_PUBLIC_ORIGIN: ORIGIN, USTAAD_SYNTHETIC_ONLY: "true", USTAAD_PITCH_RESERVE_ACCOUNTS: "vip@university.edu.sg",
+  }, { entry: "test/fixtures/google-server.mjs" });
+  for (let i = 0; i < 62; i += 1) {
+    const response = await fetch(`http://127.0.0.1:${port}/conditions/current?shift=DAY`, {
+      headers: { Origin: ORIGIN, Cookie: "__Host-momentum-session=vip" },
+    });
+    assert.equal(response.status, 200, `request ${i + 1}`);
+  }
+});
+
+test("Arc receives the same limit as the routes", () => {
+  const server = readFileSync(new URL("../index.mjs", import.meta.url), "utf8");
+  assert.match(server, /const commandDeps = Object\.freeze\(\{\s*accountQueryLimit,/);
 });
 
 test("an Arc data tool stops at the same account limit, and other tools do not", async () => {
@@ -95,5 +122,6 @@ test("an Arc data tool stops at the same account limit, and other tools do not",
   });
   const refused = await registry.execute("search_defect_history", { defect: "WARP", ambientRhPct: 60 });
   assert.equal(refused.error.code, "ACCOUNT_QUERY_LIMIT");
+  assert.deepEqual([...QUERY_TOOLS], ["query_metric", "search_defect_history"]);
   assert.notEqual((await registry.execute("list_samples", {})).error?.code, "ACCOUNT_QUERY_LIMIT");
 });

@@ -358,5 +358,7 @@ test("a demo session cannot attach a photo event to another session's lot", asyn
   assert.deepEqual([refused.status, calls.length], [404, 0]);
   const own = await diagnoseUploadedPhoto({ fields: { file, lotId: `LOT-HACK-${principal.sessionId}-${"1".repeat(12)}` } }, deps);
   assert.equal(own.ok, true);
+  const job = await diagnoseUploadedPhoto({ fields: { file, lotId: `JOB-HACK-${principal.sessionId}-${"2".repeat(40)}` } }, deps);
+  assert.equal(job.ok, true);
 });
 

@@ -12,6 +12,12 @@ export const QUERY_ROUTES = new Set([
 ]);
 export const QUERY_TOOLS = new Set(["query_metric", "search_defect_history"]);
 
+function waitWords(seconds) {
+  const minutes = Math.ceil(seconds / 60);
+  if (minutes < 120) return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  return `${Math.ceil(minutes / 60)} hours`;
+}
+
 /**
  * Counts database-backed requests per account in this instance's memory. `take` records one
  * request and returns nothing, or returns the refusal with the seconds until the next is allowed.
@@ -43,7 +49,7 @@ export function createAccountQueryLimit({
           ok: false, status: 429,
           error: {
             code: "ACCOUNT_QUERY_LIMIT",
-            message: `This account has reached its limit of data requests. Try again in ${Math.ceil(retryAfterSeconds / 60)} minutes.`,
+            message: `This account has reached its limit of data requests. Try again in ${waitWords(retryAfterSeconds)}.`,
             retryAfterSeconds,
           },
         };

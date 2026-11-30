@@ -379,7 +379,6 @@ const WORDS: Record<string, string> = {
   ORDER_LINE_NOT_CONFIRMABLE: "This line is not matched to one catalog item with a quantity, so Arc cannot confirm it. Read the order again or use New Lot.",
   ORDER_SAMPLE_REQUIRED: "Arc reads the approved sample orders only. Choose PO1 to PO5.",
   PLAN_DAILY_LIMIT_REACHED: "This session has planned as many lots as it can today. Planning opens again at midnight IST (02:30 in Singapore).",
-  ACCOUNT_QUERY_LIMIT: "This account has reached its limit of data requests for now. Try again later.",
   PLAN_CONFLICT: "These values clash with an earlier plan for the same step. Press Confirm conditions again.",
   REVISION_CONFLICT: "The lot changed while this draft was being prepared. Plan the lot again.",
   DEMO_SCOPE_REQUIRED: "This lot belongs to another session, so Arc cannot use it here.",
@@ -398,6 +397,12 @@ const WORDS: Record<string, string> = {
 };
 
 /** Plain words for an Arc error code. `retryAfterSeconds` comes from the server, never from model text. */
+function waitWords(seconds: number) {
+  const minutes = Math.ceil(seconds / 60);
+  if (minutes < 120) return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  return `${Math.ceil(minutes / 60)} hours`;
+}
+
 export function arcWords(code: string, retryAfterSeconds?: number): string {
   if (code === "BUDGET_RATE_LIMITED") {
     return retryAfterSeconds
@@ -408,6 +413,11 @@ export function arcWords(code: string, retryAfterSeconds?: number): string {
     return retryAfterSeconds
       ? `Too many requests from this network. Try again in ${retryAfterSeconds} s.`
       : "Too many requests from this network. Try again in a minute.";
+  }
+  if (code === "ACCOUNT_QUERY_LIMIT") {
+    return retryAfterSeconds
+      ? `This account has reached its limit of data requests. Try again in ${waitWords(retryAfterSeconds)}.`
+      : "This account has reached its limit of data requests for now. Try again later.";
   }
   return WORDS[code] ?? "Arc could not complete the request. Try again.";
 }
