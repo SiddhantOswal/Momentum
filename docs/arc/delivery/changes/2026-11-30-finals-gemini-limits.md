@@ -11,13 +11,13 @@ From `data/finals-cloud-inventory.md` (read 30 November): day 300, session 40, a
 ## Proposed GEMINI_BUDGET_LIMITS, 3 to 5 December
 
 ```json
-{"pool":"live","dayLimit":300,"sessionDayLimit":40,"ipDayLimit":120,"minuteLimit":20,"sessionMinuteLimit":6,"dayCostCapInr":800,"demoSessionMint":{"perIpPerHour":30},"pitchClaim":{"attemptsPerIpPerHour":5},"lotPlans":{"perSessionPerDay":10},"photoUploads":{"perSessionPerDay":5},"reserve":{"units":80,"windowStart":"2026-12-04T02:30:00+08:00","windowEnd":"2026-12-05T02:29:59+08:00","grant":"pitch_reserve","sessionDayLimit":120,"costShareInr":230}}
+{"pool":"live","dayLimit":300,"sessionDayLimit":40,"ipDayLimit":120,"minuteLimit":20,"sessionMinuteLimit":6,"dayCostCapInr":800,"demoSessionMint":{"perIpPerHour":30},"pitchClaim":{"attemptsPerIpPerHour":5},"lotPlans":{"perSessionPerDay":10},"photoUploads":{"perSessionPerDay":5},"reserve":{"units":80,"windowStart":"2026-12-04T02:30:00+08:00","windowEnd":"2026-12-05T02:29:59+08:00","grant":"pitch_reserve","sessionDayLimit":120,"costShareInr":280}}
 ```
 
 | Change | Value | Basis |
 |---|---|---|
 | `dayCostCapInr` | 600 to 800 | Owner decision, 30 November |
-| `reserve.costShareInr` | 230 | Proposal; arithmetic below |
+| `reserve.costShareInr` | 280 | Proposal for the owner; arithmetic below |
 | `reserve` window | 4 December 02:30 to 5 December 02:29:59 SGT | Proposal; see "Day reset" |
 | `photoUploads.perSessionPerDay` | 5 | Proposal (F-Q4). Unset, upload stays off |
 
@@ -25,20 +25,25 @@ From `data/finals-cloud-inventory.md` (read 30 November): day 300, session 40, a
 
 Recorded cost: 4 attempts, 9.14 INR, 2.29 INR an attempt (two PO1 runs, `2026-11-26-v3-production-deploy.md`). It is a small sample and includes no page summary or photo call. F7.1 requires cost per call to be measured again, with both, before this change is applied: NOT RUN.
 
+Calls in flight when a cap is reached. Spend is recorded after each response, and every role times out within 40 seconds (`config/arc-models.json`), so unrecorded calls come from at most two minute windows: `minuteLimit` admitted at the end of one and `minuteLimit` at the start of the next, 2 x 20 = 40 public calls (`test/gemini-cost-cap-overshoot.test.js`).
+
+The share must cover that public overrun and the 80 reserved attempts: (40 + 80) x 2.29 = 274.80 INR. `costShareInr` must be at least 274.80. Proposed for the owner: 280.
+
 | Item | Calculation | INR |
 |---|---|---|
 | Public attempts | (300 - 80) x 2.29 | 503.80 |
 | Reserved attempts | 80 x 2.29 | 183.20 |
 | All 300 attempts | 300 x 2.29 | 687.00 |
-| Public part of the cap | 800 - 230 | 570.00 |
-| Public calls in flight when it is reached, at most `minuteLimit` | 20 x 2.29 | 45.80 |
-| Share left after that overrun | 230 - 45.80 | 184.20 |
+| Public part of the cap | 800 - 280 | 520.00 |
+| Public calls in flight when it is reached | 40 x 2.29 | 91.60 |
+| Share left after that overrun | 280 - 91.60 | 188.40 |
 
-- At 2.29 INR, 570 INR pays for 248 public attempts, above the 220 the attempt limit allows.
-- The share covers the 80 reserved attempts after a full public overrun with 1.00 INR to spare. Above 2.30 INR an attempt it no longer does (230 / 100). Recompute the share from the new measurement.
-- Spend is recorded after each response, so presenter sessions in the window can pass the 800 INR cap by up to 6 calls each.
+- At 2.29 INR, 520 INR pays for 227 public attempts, above the 220 the attempt limit allows.
+- The share covers the 80 reserved attempts after a full public overrun with 5.20 INR to spare. Above 2.33 INR an attempt it no longer does (280 / 120). Recompute the share from the new measurement.
+- Explanation at its maximum output costs more than the average used here: 8,192 output tokens x 9.90 USD per million (`config/gemini-prices.json`) at 0.01034 USD per INR (`src/fx-fallback.json`, 9 October) is 7.84 INR before input tokens. At that cost 40 calls in flight are 313.74 INR, 80 reserved attempts 627.47 INR and both 941.21 INR, above the whole 800 INR cap. No share below the cap covers that case; 280 rests on the 2.29 INR average.
+- Presenter sessions in the window can pass the 800 INR cap by up to 2 x 6 = 12 calls each.
 - The cost counter is one total. Presenter spend before the public part is used up also reduces what the public has left.
-- Like the 80 attempts, the share is held on every IST day while `reserve` is configured. On 3 and 5 December the public part is 570 INR, 30 below today's cap, and nobody can spend the share.
+- Like the 80 attempts, the share is held on every IST day while `reserve` is configured. On 3 and 5 December the public part is 520 INR, 80 below today's cap, and nobody can spend the share.
 - Spend ceiling over the three days: 3 x 800 = 2,400 INR, against 1,800 INR at 600, before the overrun above. Both are caps, not forecasts.
 
 ## Presenter behaviour
