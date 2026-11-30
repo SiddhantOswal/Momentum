@@ -177,7 +177,7 @@ for (const open of [false, true]) {
     await status;
     const card = page.locator('.purchase-order');
     await expect(card).toContainText(open ? 'Pick a sample or upload an order.' : 'Pick an approved sample.');
-    await expect(card.getByText('Uploaded orders share the daily photo upload limit and are deleted after 30 days.')).toHaveCount(open ? 1 : 0);
+    await expect(card.getByText('Uploaded orders share the daily photo upload limit, are deleted after 30 days and can be recovered for up to 7 more.')).toHaveCount(open ? 1 : 0);
   });
 }
 

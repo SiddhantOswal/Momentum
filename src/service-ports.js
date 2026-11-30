@@ -701,7 +701,7 @@ export function createConfiguredServicePorts({
   if (env.USTAAD_ENABLE_DEFECT_DIAGNOSIS === "true" && admitUpload) {
     adapters.diagnoseDefectPhoto = createDefectDiagnosisService({ storage, gemini, bucket, model, admit: admitUpload }).diagnose;
   }
-  const extractOrder = createPdfOrderExtractionService({ storage, gemini, itemCatalog,
+  const extractOrder = createPdfOrderExtractionService({ storage, gemini, itemCatalog, bucket,
     allowTestOrderNamespace: env.USTAAD_SYNTHETIC_ONLY === "true" &&
       (env.USTAAD_AUTHORIZATION_MODE === "HACKATHON_DEMO" || firebaseSession) });
   // Off: reviews stay in this instance's memory. On: they live in po_reviews and fail closed.

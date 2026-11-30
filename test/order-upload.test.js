@@ -6,6 +6,7 @@ import { readOrder } from "../src/commands/read-order.js";
 import { createPdfOrderExtractionService } from "../src/google-cloud/order-extraction-service.js";
 import { createPurchaseOrderReviewService } from "../src/purchase-order-review.js";
 import { createConfiguredServicePorts, createServicePorts } from "../src/service-ports.js";
+import { exifSegment, jpeg } from "./fixtures/photos.js";
 
 const ACCOUNT = "a".repeat(32);
 const sample = await readFile(new URL("./fixtures/synthetic_POs/PO1_ClientA_single_B1047.pdf", import.meta.url));
@@ -155,4 +156,50 @@ test("the upload gate opens only with its switch, Google sign-in, test-order res
     delete env[key];
     assert.equal(open(env), false, key);
   }
+});
+
+test("the same upload sent again, or refused, keeps one stored object", async () => {
+  const stored = new Set();
+  const removed = [];
+  const extract = createPdfOrderExtractionService({
+    bucket: "test-bucket",
+    storage: {
+      createObjectName: () => assert.fail("An upload is named from its content."),
+      upload: async ({ name }) => {
+        if (stored.has(name)) throw Object.assign(new Error("exists"), { code: "CLOUD_STORAGE_OBJECT_EXISTS" });
+        stored.add(name);
+        return { gcsUri: `gs://test-bucket/${name}` };
+      },
+      delete: async (input) => { removed.push(input); },
+    },
+    gemini: { generateJson: async ({ fileUri }) => { assert.match(fileUri, /^gs:\/\/test-bucket\/uploads\//); return recorded; } },
+    itemCatalog: { resolveOrderLine: async () => ({ status: "UNKNOWN_CODE", candidates: [] }) },
+    allowTestOrderNamespace: true,
+  });
+  const send = (orderId) => extract({
+    file: pdf(ownOrder), operatorFields: { orderId }, upload: { accountId: ACCOUNT, dayWindow: "20261201" },
+  });
+  const results = [await send("TEST-OTHER/1"), await send("TEST-OTHER/1"), await send("TEST-OWN/7"), await send("TEST-OWN/7")];
+  assert.deepEqual(results.map(({ ok }) => ok), [false, false, true, true]);
+  assert.equal(stored.size, 1);
+  assert.deepEqual(removed, []);
+});
+
+test("an uploaded order photo is stored and read without its metadata", async () => {
+  const photo = jpeg({ extra: [exifSegment()] });
+  const sent = [];
+  const extract = createPdfOrderExtractionService({
+    bucket: "test-bucket",
+    storage: { createObjectName: () => "orders/x.jpg", upload: async ({ name, bytes }) => { sent.push(Buffer.from(bytes)); return { gcsUri: `gs://test-bucket/${name}` }; }, delete: async () => {} },
+    gemini: { generateJson: async () => recorded },
+    itemCatalog: { resolveOrderLine: async () => ({ status: "UNKNOWN_CODE", candidates: [] }) },
+    allowTestOrderNamespace: true,
+  });
+  assert.ok(Buffer.from(photo).includes("Exif"), "the fixture carries metadata");
+  const result = await extract({
+    file: new File([photo], "order.jpg", { type: "image/jpeg" }), upload: { accountId: ACCOUNT, dayWindow: "20261201" },
+  });
+  assert.equal(result.ok, true, JSON.stringify(result.error));
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].includes("Exif"), false);
 });
