@@ -148,7 +148,7 @@ Repair round 1, after independent QA of `82cc1d2` (merge with fixes). QA of the 
 
 Known limits, behaviour unchanged:
 
-- Superseded drafts count toward the 20 entries. On the fake store, one approved lot followed by 20 plans of a second lot dropped the approved lot from the index; after the last draft was superseded by a condition edit, `latestPlan` returned `no_plan` although the approved revision still exists.
+- Changed by INS-10. Superseded drafts count toward the 20 entries. On the fake store, one approved lot followed by 20 plans of a second lot dropped the approved lot from the index; after the last draft was superseded by a condition edit, `latestPlan` returned `no_plan` although the approved revision still exists.
 - Concurrent plans by one account contend on the index document. On the fake store, 2 or 3 at once all committed; with 4, 5 and 6 at once, 1, 2 and 3 were refused with `SERVICE_UNAVAILABLE`. Live Firestore behaviour is UNVERIFIED.
 - The index schema is strict. If a later release adds a field and is rolled back, the older release fails to read the documents already written with it, and planning is blocked for those accounts until the documents are deleted.
 - Open: the live value of `USTAAD_ENABLE_DURABLE_PO_REVIEWS` was not read. With it off every entry reads `review_unavailable`.
@@ -277,7 +277,7 @@ Results (backend only, branch `arc/ARC-FIN-INS-08-planning`; the ticket is not c
 
 Known limits:
 
-- Superseded drafts count toward the 20 index entries. On the fake store, one approved lot with a later draft, followed by 20 plans of a second lot, left `planning` with one row (the newest draft); the approved lot and the first lot's draft had dropped out. `planning` can therefore show far fewer than 20 rows while older actionable plans exist. By the INS-01 result, if the remaining draft is then superseded, `delivery` and `planning` read `no_plan`.
+- Changed by INS-10. Superseded drafts count toward the 20 index entries. On the fake store, one approved lot with a later draft, followed by 20 plans of a second lot, left `planning` with one row (the newest draft); the approved lot and the first lot's draft had dropped out. `planning` can therefore show far fewer than 20 rows while older actionable plans exist. By the INS-01 result, if the remaining draft is then superseded, `delivery` and `planning` read `no_plan`.
 
 Open:
 
@@ -297,6 +297,40 @@ Results (NOT RUN)
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
 | | NOT RUN | | |
+
+### ARC-FIN-INS-10 Replaced drafts leave the plan index (P0)
+- Goal: re-planning or editing one lot never pushes another lot's actionable plan off the 20 entries (owner decision, 30 November 2026).
+- Acceptance criteria: every commit that supersedes a listed revision removes its entry in the same transaction; approved and approving revisions stay; an approved lot survives 20 and more re-plans of another lot; a superseded draft frees its place on re-plan and on condition edit; no read per entry on a plan; existing index documents stay readable; approved and later draft of one lot remain two entries.
+- Files: `src/google-cloud/firestore-lot-store.js`, `docs/arc/delivery/adr/ADR-0015-latest-lot-index.md`
+- Depends on: INS-01, INS-08.
+- Owner role: Backend engineer (lane C).
+- Test plan: New cases in `test/account-plan-index.test.js` and `test/insights-page-http.test.js`.
+- Rollback: Move traffic to the prior revision. The document schema is unchanged.
+
+Results (independent QA NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| Before `4f27f23` | `node --test test/account-plan-index.test.js` with the store change removed | 13 pass, 7 fail | Backend engineer (builder) |
+| `4f27f23` | 11 single source changes: entry kept on edit, on re-plan and on failed approval; approving or approved removed on re-plan; index not read or not written without a new entry; unlisting every failed approval; removal after the limit; read outside the transaction; read with nothing superseded; reader showing superseded revisions | Each made a test fail | Backend engineer (builder) |
+| `4f27f23` | `npm test` | 1444 tests: 1442 pass, 0 fail, 2 skip | Backend engineer (builder) |
+| `4f27f23` | `npm run eval:offline` | 215 pass, 0 fail | Backend engineer (builder) |
+| | Live Firestore, `npm run build` in `web/`, `npm run test:ui` | NOT RUN | |
+
+Repair round 1, after QA of `c7e9334` (conditional pass). QA of the repair NOT RUN.
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `0583af0` | `npm test` | 1454 tests: 1452 pass, 0 fail, 2 skip | Backend engineer (builder) |
+| `0583af0` | `npm run eval:offline` | 215 pass, 0 fail | Backend engineer (builder) |
+| Before `0583af0` | 9 single source changes on the release path, its log line, the unlisted-job check and the snapshot abort handling, and 4 repeated from the first round | Each made a test fail | Backend engineer (builder) |
+
+- A failed approval with a newer plan now releases the revision first and unlists it in a second transaction. If the second step fails, the entry stays, hidden by the reader, and `momentum_plan_index_not_updated` is logged. A condition edit that supersedes a draft still fails closed.
+- One earlier `npm test` run on this work also failed "concurrent guarded requests share one re-check of an unverified result" (`test/model-version-binding.test.js`, 2 s time limit). It passed in three isolated runs and in the later full runs; the file is unchanged.
+
+- This replaces the known limits about superseded drafts recorded under INS-01 and INS-08. An approved or newer draft can still leave the index after 20 later entries that were not replaced.
+- Open: entries superseded before this change are not removed. Whether any deployed revision has written the collection is UNVERIFIED.
+- Open: contention on the index document now includes superseding condition edits and released approvals; not measured, live behaviour UNVERIFIED.
 
 ### ARC-FIN-SUM-01 Ask Insights (P0)
 - Goal: a checked 5 to 10 sentence summary through Arc.
