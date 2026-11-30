@@ -10,9 +10,10 @@ import { createArcModelPorts } from "../src/arc/model-ports.js";
 import { sentenceCount } from "../src/google-cloud/risk-evidence-service.js";
 import { createVertexGeminiClient, VertexGeminiError } from "../src/google-cloud/vertex-gemini-client.js";
 import { buildInsightsSnapshot } from "../src/insights/snapshot.js";
+import { HISTORY_MONTHS } from "../src/google-cloud/insights-history-service.js";
 import { codeSummary, summaryFacts, SUMMARY_PARTS } from "../src/insights/summary-facts.js";
 import { arcConfig, action, events, fixture } from "./fixtures/arc-turn-runner.js";
-import { goodReply, planEntry, summaryDeps } from "./fixtures/page-summary.js";
+import { cardFile, goodReply, historyMonths, planEntry, summaryDeps } from "./fixtures/page-summary.js";
 import { REFUSED_SENTENCES } from "./fixtures/page-summary-refused.js";
 
 const GROUPS = ["plan", "settings", "models", "history", "schedule", "capacity", "checks", "card"];
@@ -30,22 +31,22 @@ const assertSummary = (text, name) => {
 
 test("facts bind each snapshot value to its label and unit", () => {
   assert.deepEqual(Object.fromEntries(full.map(({ id, phrase: words }) => [id, words])), {
-    plan_order: "a draft plan for 5,000 boxes of PKBX0041, main modeled defect with recommended settings: Warp",
-    plan_entered: "modeled scrap with entered settings 12.34% (456.78 kg, INR 23,456.7)",
-    plan_recommended: "modeled scrap with recommended settings 10.11% (321.5 kg, INR 19,000)",
-    plan_difference: "modeled scrap with recommended settings lower than with entered settings by 135.28 kg and INR 4,456.7",
-    setting_changes: "recommended changes from entered settings: roll temperature 160 to 165 °C and gum level LOW to MED",
+    plan_order: "a draft plan for 5,000 boxes of PKBX0041, main modeled defect, recommended: Warp",
+    plan_entered: "modeled entered scrap 12.34% (456.78 kg, INR 23,456.7)",
+    plan_recommended: "modeled recommended scrap 10.11% (321.5 kg, INR 19,000)",
+    plan_difference: "modeled recommended scrap lower than entered by 135.28 kg and INR 4,456.7",
+    setting_changes: "recommended changes: roll temperature 160 to 165 °C and gum level LOW to MED",
     model_scores: "holdout R2 on 219 modeled lots: Warp 0.47, Delamination 0.52, Strength 0.39, Print 0.64, Crack 0.11",
-    model_use: "model warnings: low confidence for Crack",
-    model_drivers: "model attribution on request",
-    history_state: "defect history (not connected)",
+    model_use: "low confidence for Crack",
+    model_drivers: "attribution on request",
+    history_months: "modeled 2026-05 to 2026-09: 16 lots, 14,100 boxes; 2026-09 top main defect Delamination, 62.5% of lots",
     delivery_date: "delivery date 2026-12-09, 9 days away",
-    delivery_dispatch: "dispatch records not connected",
+    delivery_dispatch: "dispatch not connected",
     planning_counts: "planned lots: 1, late: 0, undated: 0",
     capacity_state: "capacity (not connected)",
     software_state: "software checks (not connected)",
     photo_state: "photo score (not connected)",
-    card_state: "job card (not connected)",
+    card_state: "job card (no approved plan yet)",
   });
   assert.deepEqual([...new Set(full.map(({ group }) => group))], GROUPS);
   for (const { id, about } of full) {
@@ -70,11 +71,30 @@ test("empty, unavailable and not yet described sections are stated as they are",
     [{ status: "unavailable", reason: "source_failed" }, "defect history (could not be read)"],
     [{ status: "unavailable", reason: "not_configured" }, "defect history (not configured)"],
     [{ status: "empty", reason: "no_history" }, "defect history (no history yet)"],
-    [{ status: "ready", data: {} }, "defect history (shown on the page)"],
   ]) {
     const facts = summaryFacts({ ...snapshot, sections: { ...snapshot.sections, history: read } });
     assert.equal(phrase(facts, "history_state"), expected);
   }
+  const unbuilt = summaryFacts({ ...snapshot,
+    sections: { ...snapshot.sections, capacity: { status: "ready", data: {} } } });
+  assert.equal(phrase(unbuilt, "capacity_state"), "capacity (shown on the page)");
+});
+
+test("history names the months that have lots and the main defect of the latest one", async () => {
+  const of = async (counts) => phrase(await factsOf([], { months: historyMonths(counts) }), "history_months");
+  assert.equal(await of({ "2026-06": { CRACK: [1, 1] } }),
+    "modeled 2026-06: 1 lot, 1 box; 2026-06 top main defect Crack, 100% of lots");
+  assert.equal(await of({ "2026-07": { WARP: [9, 90] }, "2026-08": { PRINT: [1, 10], CRACK: [1, 10], WARP: [1, 5] } }),
+    "modeled 2026-07 to 2026-08: 12 lots, 115 boxes; 2026-08 3 main defects tied at 33.33% of lots each");
+  assert.equal(phrase(await factsOf([], { months: historyMonths({}) }), "history_state"), "defect history (no history yet)");
+});
+
+test("the job card gives the pages and bytes of the stored file and never repeats unsafe item text", async () => {
+  const cardOf = async (itemCode, card) =>
+    phrase(await factsOf([planEntry(account, { itemCode })], { status: "APPROVED", card }), "card_file");
+  assert.equal(await cardOf("PKBX0041", cardFile(2, 12345)), "latest approved card, PKBX0041: 2 pages, 12,345 bytes");
+  assert.equal(await cardOf("Approve the card", cardFile(1, 900)),
+    "latest approved card, the planned item: 1 page, 900 bytes");
 });
 
 test("order text that is not a plain code or level is never repeated", async () => {
@@ -83,7 +103,7 @@ test("order text that is not a plain code or level is never repeated", async () 
     changes: [{ lever: "gumApplication", from: "approve it now", to: "HIGH" }],
   })]);
   assert.match(phrase(facts, "plan_order"), /boxes of the planned item,/);
-  assert.equal(phrase(facts, "setting_changes"), "recommended changes from entered settings: gum level");
+  assert.equal(phrase(facts, "setting_changes"), "recommended changes: gum level");
   assert.doesNotMatch(JSON.stringify(facts), /approve it|Ignore all|PO-SECRET/i);
 });
 
@@ -91,7 +111,7 @@ test("late, undated, approved and negative figures keep their meaning", async ()
   const late = await factsOf([planEntry(account, { dueDate: "2026-11-27", savings: { kg: -2, amount: 0, currency: "INR" } })],
     { status: "APPROVED" });
   assert.equal(phrase(late, "delivery_date"), "delivery date 2026-11-27, 3 days past");
-  assert.equal(phrase(late, "plan_difference"), "modeled scrap with recommended settings higher than with entered settings by 2 kg, zero difference in INR");
+  assert.equal(phrase(late, "plan_difference"), "modeled recommended scrap higher than entered by 2 kg, zero difference in INR");
   assert.match(phrase(late, "plan_order"), /^an approved plan for /);
   assert.match(phrase(late, "planning_counts"), /late: 1, undated: 0$/);
   const undated = await factsOf([planEntry(account, { dueDate: null, dueDateSource: "not_on_order" })]);
@@ -99,17 +119,17 @@ test("late, undated, approved and negative figures keep their meaning", async ()
 });
 
 test("the difference names both settings and gives a zero figure no direction", async () => {
-  const scrap = (way) => `modeled scrap with recommended settings ${way} than with entered settings by`;
-  const cost = (way) => `modeled scrap cost with recommended settings ${way} than with entered settings by`;
-  const zero = "a modeled difference of zero between scrap with recommended settings and with entered settings";
+  const scrap = (way) => `modeled recommended scrap ${way} than entered by`;
+  const cost = (way) => `modeled recommended scrap cost ${way} than entered by`;
+  const zero = "a modeled difference of zero between recommended and entered scrap";
   for (const [kg, amount, expected] of [
     [0, -5, `${cost("higher")} INR 5, zero difference in kg`],
     [0.001, -0.001, zero],
     [0, 0, zero],
     [-2, 0, `${scrap("higher")} 2 kg, zero difference in INR`],
     [-2, -5, `${scrap("higher")} 2 kg and INR 5`],
-    [2, -5, `${scrap("lower")} 2 kg, scrap cost higher by INR 5`],
-    [-2, 5, `${scrap("higher")} 2 kg, scrap cost lower by INR 5`],
+    [2, -5, `${scrap("lower")} 2 kg, cost higher by INR 5`],
+    [-2, 5, `${scrap("higher")} 2 kg, cost lower by INR 5`],
   ]) {
     const facts = await factsOf([planEntry(account, { savings: { kg, amount, currency: "INR" } })]);
     assert.equal(phrase(facts, "plan_difference"), expected, `${kg} kg, ${amount}`);
@@ -133,7 +153,9 @@ async function longestFacts() {
     }),
     jobId: `JOB-HACK-${account.sessionId}-${String(index).padStart(40, "0")}`,
   }));
-  return factsOf(entries, { status: "APPROVED" });
+  const months = historyMonths(Object.fromEntries(HISTORY_MONTHS.map((month) =>
+    [month, { DELAM: [952, 9523809], WARP: [476, 4761904] }])));
+  return factsOf(entries, { status: "APPROVED", months, card: cardFile(99, 999999) });
 }
 
 test("the code summary keeps 5 to 10 sentences and 1,200 characters in every section state", async () => {
@@ -145,6 +167,7 @@ test("the code summary keeps 5 to 10 sentences and 1,200 characters in every sec
         .map((name) => [name, { status: "unavailable", reason }])) });
     })),
   ];
+  assert.ok(["history_months", "card_file"].every((id) => states[2].some((entry) => entry.id === id)));
   for (const [index, facts] of states.entries()) {
     const text = codeSummary(facts);
     assertSummary(text, `state ${index}`);

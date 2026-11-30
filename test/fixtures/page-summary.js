@@ -1,5 +1,7 @@
 import modelAcceptanceConfig from "../../config/model-acceptance.json" with { type: "json" };
 import { planFields } from "./account-plan.js";
+import { HISTORY_MONTHS } from "../../src/google-cloud/insights-history-service.js";
+import { DefectSchema } from "../../src/schemas.js";
 
 // One account plan as the lot store returns it, with figures no other fixture value repeats.
 export const planEntry = (principal, overrides = {}) => ({
@@ -24,9 +26,36 @@ function settings(scrapPct, scrapKg, scrapCost) {
   };
 }
 
+/** Seven months as the history service returns them, from lot and box counts per defect. */
+export function historyMonths(counts = {
+  "2026-05": { WARP: [6, 6000], DELAM: [2, 1500] },
+  "2026-09": { WARP: [3, 2500], DELAM: [5, 4100] },
+}) {
+  return HISTORY_MONTHS.map((month) => {
+    const groups = DefectSchema.options.map((defect) => [defect, counts[month]?.[defect] ?? [0, 0]]);
+    const [lots, boxes] = [0, 1].map((at) => groups.reduce((sum, [, group]) => sum + group[at], 0));
+    return {
+      month, lots, boxes,
+      mainDefect: Object.fromEntries(groups.map(([defect, [count]]) =>
+        [defect, { lots: count, sharePct: lots ? (count / lots) * 100 : null }])),
+    };
+  });
+}
+
+/** The least of a PDF the page counter reads, padded to the given size. */
+export function cardFile(pages, size) {
+  const text = `<< /Type /Pages /Count ${pages} >>\n${"<< /Type /Page >>\n".repeat(pages)}`;
+  return Buffer.from(text.padEnd(size, " "), "latin1");
+}
+
 /** The snapshot's sources over fixed records, in the shape the turn runner's deps carry them. */
-export function summaryDeps(entries, { status = "CURRENT" } = {}) {
+export function summaryDeps(entries, { status = "CURRENT", months = historyMonths(), card = cardFile(2, 12345) } = {}) {
   return {
+    servicePorts: {
+      availability: { queryMonthlyHistory: true, getJobCard: true },
+      queryMonthlyHistory: async () => ({ ok: true, months }),
+      getJobCard: async () => ({ ok: true, bytes: card }),
+    },
     modelAcceptanceConfig,
     now: () => Date.parse("2026-11-30T06:30:00Z"),
     log: () => {},
@@ -35,7 +64,8 @@ export function summaryDeps(entries, { status = "CURRENT" } = {}) {
       store: {
         getAccountPlans: async () => entries,
         getRevision: async ({ jobId }) => ({
-          status, lotId: entries.find((entry) => entry.jobId === jobId).lotId, approvedAt: null,
+          status, lotId: entries.find((entry) => entry.jobId === jobId).lotId,
+          approvedAt: status === "APPROVED" ? "2026-11-29T05:00:00.000Z" : null,
         }),
       },
     },

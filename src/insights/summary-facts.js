@@ -49,6 +49,7 @@ const LEVERS = Object.freeze({
 
 // An item code comes from an order. Anything but a plain code is left out of the sentence.
 const ITEM_CODE = /^[A-Za-z0-9][A-Za-z0-9-]{0,23}$/;
+const itemName = (code) => (ITEM_CODE.test(code) ? code : "the planned item");
 
 const number = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
 const shown = (value) => number.format(value);
@@ -61,29 +62,28 @@ const fact = (id, about, phrase) => ({ id, about, phrase });
 function difference({ kg, amount, currency }) {
   const [weight, money] = [kg, amount].map((value) => ({ size: shown(Math.abs(value)), way: value > 0 ? "lower" : "higher" }));
   const moved = ({ size }) => size !== shown(0);
-  const compared = (subject, way) => `modeled ${subject} with recommended settings ${way} than with entered settings by`;
+  const compared = (subject, way) => `modeled recommended ${subject} ${way} than entered by`;
   if (moved(weight) && moved(money)) {
-    const joined = weight.way === money.way ? " and " : `, scrap cost ${money.way} by `;
+    const joined = weight.way === money.way ? " and " : `, cost ${money.way} by `;
     return `${compared("scrap", weight.way)} ${weight.size} kg${joined}${currency} ${money.size}`;
   }
   if (moved(weight)) return `${compared("scrap", weight.way)} ${weight.size} kg, zero difference in ${currency}`;
   if (moved(money)) return `${compared("scrap cost", money.way)} ${currency} ${money.size}, zero difference in kg`;
-  return "a modeled difference of zero between scrap with recommended settings and with entered settings";
+  return "a modeled difference of zero between recommended and entered scrap";
 }
 
 function planFacts({ status, quantity, itemCode, baseline, recommended, savings }) {
-  const item = ITEM_CODE.test(itemCode) ? itemCode : "the planned item";
   const risk = ({ scrapPct, scrapKg, scrapCost, currency }) => {
     const amounts = `${shown(scrapKg)} kg, ${currency} ${shown(scrapCost)}`;
     return scrapPct === null ? amounts : `${shown(scrapPct)}% (${amounts})`;
   };
   return [
     fact("plan_order", "the newest plan: its status, quantity, item and main modeled defect",
-      `${PLAN_NAMES[status]} for ${counted(quantity, "box", "boxes")} of ${item}, main modeled defect with recommended settings: ${DEFECT_NAMES[recommended.risk.primaryDefect]}`),
+      `${PLAN_NAMES[status]} for ${counted(quantity, "box", "boxes")} of ${itemName(itemCode)}, main modeled defect, recommended: ${DEFECT_NAMES[recommended.risk.primaryDefect]}`),
     fact("plan_entered", "modeled scrap of the newest plan with the entered settings",
-      `modeled scrap with entered settings ${risk(baseline.risk)}`),
+      `modeled entered scrap ${risk(baseline.risk)}`),
     fact("plan_recommended", "modeled scrap of the newest plan with the recommended settings",
-      `modeled scrap with recommended settings ${risk(recommended.risk)}`),
+      `modeled recommended scrap ${risk(recommended.risk)}`),
     fact("plan_difference", "the modeled scrap difference between the two sets of settings", difference(savings)),
   ];
 }
@@ -97,7 +97,7 @@ function settingFacts({ changes }) {
     return valid(from) && valid(to) ? `${name} ${written(from)} to ${written(to)}${unit}` : name;
   });
   return [fact("setting_changes", "the setting changes the newest plan recommends",
-    parts.length ? `recommended changes from entered settings: ${listed(parts)}`
+    parts.length ? `recommended changes: ${listed(parts)}`
       : "an empty list of recommended setting changes")];
 }
 
@@ -116,8 +116,8 @@ function modelFacts({ rows }) {
       scored.length ? `holdout R2${lots}: ${scored.map((row) => `${DEFECT_NAMES[row.defect]} ${row.r2.toFixed(2)}`).join(", ")}`
         : "an empty list of model scores"),
     fact("model_use", "which models carry a warning about their use",
-      uses.length ? `model warnings: ${listed(uses)}` : "all models in use by the optimizer"),
-    fact("model_drivers", "where the drivers behind an estimate are shown", "model attribution on request"),
+      uses.length ? listed(uses) : "all models in use by the optimizer"),
+    fact("model_drivers", "where the drivers behind an estimate are shown", "attribution on request"),
   ];
 }
 
@@ -135,7 +135,7 @@ function deliveryFacts({ dueDate, dueDateSource, daysRemaining }) {
   }
   return [
     fact("delivery_date", "the delivery date of the newest plan and its timing", phrase),
-    fact("delivery_dispatch", "the state of dispatch records", "dispatch records not connected"),
+    fact("delivery_dispatch", "the state of dispatch records", "dispatch not connected"),
   ];
 }
 
@@ -146,18 +146,39 @@ function planningFacts({ rows }) {
     `planned lots: ${shown(rows.length)}, late: ${shown(late)}, undated: ${shown(undated)}`)];
 }
 
+// The latest month that has lots. Tied defects are counted, not listed, to keep the phrase short.
+function historyFacts({ months }) {
+  const filled = months.filter((month) => month.lots > 0);
+  const latest = filled.at(-1);
+  const total = (field) => filled.reduce((sum, month) => sum + month[field], 0);
+  const range = filled.length > 1 ? `${filled[0].month} to ${latest.month}` : latest.month;
+  const groups = Object.entries(latest.mainDefect);
+  const most = Math.max(...groups.map(([, group]) => group.lots));
+  const top = groups.filter(([, group]) => group.lots === most);
+  const share = `${shown(top[0][1].sharePct)}%`;
+  const main = top.length === 1 ? `top main defect ${DEFECT_NAMES[top[0][0]]}, ${share} of lots`
+    : `${top.length} main defects tied at ${share} of lots each`;
+  return [fact("history_months", "the modeled lot history and the latest main defect",
+    `modeled ${range}: ${counted(total("lots"), "lot")}, ${counted(total("boxes"), "box", "boxes")}; ${latest.month} ${main}`)];
+}
+
+function jobCardFacts({ itemCode, pages, bytes }) {
+  return [fact("card_file", "the size of the latest approved job card",
+    `latest approved card, ${itemName(itemCode)}: ${counted(pages, "page")}, ${counted(bytes, "byte")}`)];
+}
+
 // To cover a section once the snapshot serves its data, give its entry a `ready` builder.
 export const SUMMARY_PARTS = Object.freeze([
   { section: "latestPlan", group: "plan", id: "plan", noun: "latest plan", ready: planFacts },
   { section: "latestPlan", group: "settings", id: "setting", noun: "recommended settings", ready: settingFacts },
   { section: "models", group: "models", id: "model", noun: "model fit", ready: modelFacts },
-  { section: "history", group: "history", id: "history", noun: "defect history" },
+  { section: "history", group: "history", id: "history", noun: "defect history", ready: historyFacts },
   { section: "delivery", group: "schedule", id: "delivery", noun: "delivery", ready: deliveryFacts },
   { section: "planning", group: "schedule", id: "planning", noun: "planning list", ready: planningFacts },
   { section: "capacity", group: "capacity", id: "capacity", noun: "capacity" },
   { section: "softwareChecks", group: "checks", id: "software", noun: "software checks" },
   { section: "photoAccuracy", group: "checks", id: "photo", noun: "photo score" },
-  { section: "jobCard", group: "card", id: "card", noun: "job card" },
+  { section: "jobCard", group: "card", id: "card", noun: "job card", ready: jobCardFacts },
 ]);
 
 /** The facts for one snapshot. Every part yields at least one, whatever state its section is in. */

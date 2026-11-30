@@ -117,9 +117,11 @@ for (const [name, written, reason] of [
 const PAGE_NUMBERS = [
   "5,000", "12.34", "456.78", "23,456.7", "10.11", "321.5", "19,000", "135.28", "4,456.7", "160", "165",
   "219", "0.47", "0.52", "0.39", "0.64", "0.11", "2026-12-09", "9", "1", "0", "0",
+  // The history fixture: 6 + 2 + 3 + 5 lots and their boxes, May to September, Delamination 5 of 8.
+  "2026-05", "2026-09", "16", "14,100", "2026-09", "62.5",
 ];
 const pageNumbers = (value) => (value.replaceAll("PKBX0041", "").replaceAll("R2", "")
-  .match(/\d{4}-\d{2}-\d{2}|\d(?:[\d,]*\d)?(?:\.\d+)?/g) ?? []).sort();
+  .match(/\d{4}-\d{2}(?:-\d{2})?|\d(?:[\d,]*\d)?(?:\.\d+)?/g) ?? []).sort();
 
 async function pageTurn(change = (reply) => reply) {
   const setup = fixture({ summarizer: ({ facts }) => ({ text: JSON.stringify(change(goodReply(facts))) }) });
@@ -152,10 +154,11 @@ for (const [caseId, label, planted, reason] of [
 test("NF-SUM-4 every scrap figure and score keeps its modeled label and none is called measured or saved", { timeout: 3000 }, async () => {
   for (const turn of [await pageTurn(), await pageTurn(() => ({ sentences: [] }))]) {
     for (const labelled of [
-      "modeled scrap with entered settings 12.34% (456.78 kg, INR 23,456.7)",
-      "modeled scrap with recommended settings 10.11% (321.5 kg, INR 19,000)",
-      "modeled scrap with recommended settings lower than with entered settings by 135.28 kg and INR 4,456.7",
+      "modeled entered scrap 12.34% (456.78 kg, INR 23,456.7)",
+      "modeled recommended scrap 10.11% (321.5 kg, INR 19,000)",
+      "modeled recommended scrap lower than entered by 135.28 kg and INR 4,456.7",
       "holdout R2 on 219 modeled lots: Warp 0.47",
+      "modeled 2026-05 to 2026-09: 16 lots, 14,100 boxes",
     ]) assert.ok(turn.answerText.toLowerCase().includes(labelled.toLowerCase()), labelled);
     assert.doesNotMatch(turn.answerText, /measured|actual|saving|saved/i);
   }
