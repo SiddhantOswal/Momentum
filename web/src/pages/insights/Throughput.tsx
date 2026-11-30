@@ -1,17 +1,36 @@
 import { Card } from "../../components/m";
+import { SectionState } from "./LotState";
+import { counted, monthName } from "./months";
+import type { History, PageSection } from "./page";
 
-export function Throughput() {
+function Boxes({ history }: { history: History }) {
+  const most = Math.max(1, ...history.months.map((month) => month.boxes));
   return (
-    <Card span={4} title="Throughput">
-      <div aria-hidden="true" style={{ display: "flex", gap: 10, height: 150, alignItems: "flex-end", paddingTop: 10 }}>
-        {[["M", 46], ["T", 70], ["W", 90], ["T", 120], ["F", 76], ["S", 60], ["S", 98]].map(([day, height], index) => (
-          <div key={index} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 8, justifyContent: "flex-end" }}>
-            <div style={{ width: "100%", height: height as number, border: "1.5px dashed var(--ln2)", borderRadius: "6px 4px 0 0" }} />
-            <span className="lb" style={{ fontSize: 12.5 }}>{day}</span>
-          </div>
-        ))}
-      </div>
-      <div className="lb" style={{ fontSize: 13, marginTop: 12, lineHeight: 1.45 }}>Shape only. Needs a production log.</div>
+    <ol className="in-volume" aria-label="Modeled boxes and lots by month">
+      {history.months.map(({ month, lots, boxes }) => (
+        <li key={month}>
+          <span className="in-month">{monthName(month)}</span>
+          {lots === 0
+            ? <span className="in-none">No modeled lots</span>
+            : (
+              <>
+                <span className="in-bar" aria-hidden="true"><i style={{ width: `${(boxes / most) * 100}%` }} /></span>
+                <span className="in-count"><b className="n">{counted(boxes, "box", "boxes")}</b>{counted(lots, "lot", "lots")}</span>
+              </>
+            )}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function Throughput({ history }: { history: PageSection<History> }) {
+  return (
+    <Card span={4} title="Modeled throughput">
+      {history.status === "ready"
+        ? <Boxes history={history.data} />
+        : <SectionState section={history} card="throughput" reading="Reading modeled history…"
+          empty="No modeled lots are recorded from May to November." unavailable="Modeled history could not be read." />}
     </Card>
   );
 }

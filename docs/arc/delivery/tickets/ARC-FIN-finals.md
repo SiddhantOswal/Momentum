@@ -333,6 +333,17 @@ Results (backend only, branch `arc/ARC-FIN-INS-04-attribution-history`; the tick
 | | Live query against the deployed models; time per request | NOT RUN | |
 | | Web change (`web/src/pages/insights/Attribution.tsx`) | NOT RUN | |
 
+Web results (branch `arc/ARC-FIN-INS-02-lot-cards`; independent QA NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `38e0cb1` | `npm run build` in `web/`; `PLAYWRIGHT_PORT=4399 PLAYWRIGHT_CHANNEL=chrome npx playwright test test/browser/home-insights.spec.js` on the same source before the commit | Build passed; 63 pass, 0 fail | Frontend engineer (builder), 30 November 2026 |
+| `38e0cb1` | The same spec against `web/src/pages` of `c36f6d2` | 22 fail, 41 pass | Frontend engineer (builder), 30 November 2026 |
+| `38e0cb1` | Screenshots, ready state, light 1440 px and dark 375 px, stubbed responses; not committed | Taken and looked at by the builder | Frontend engineer (builder), 30 November 2026 |
+| | Full browser and unit suites (owner instruction); live backend; empty and unavailable states by eye; real phone | NOT RUN | |
+
+- Web: the card reads `GET /insights/attribution` for the latest plan on load. The lot selector and the button are removed, and the page no longer calls `POST /risk/explanation`. A 409 shows the server sentence without Retry. The three tests of the old button were replaced because F3.4 changed the requirement.
+
 - Flag: `USTAAD_ENABLE_RISK_PREDICTION=true` with `PROJECT_ID`; no Gemini setting is needed. `USTAAD_ENFORCE_MODEL_VERSIONS=true` also guards this route.
 - `GET /insights/attribution?jobId=` answers `{ ok, jobId, source, settings, rows }` as in ADR-0016. Refusals: 400 (other or missing parameter), 401, 404 (not the caller's job, or no such job), 409 `CONFLICT` (stored savings not in INR), 503.
 - The cache holds 100 jobs per instance, keyed by job and accepted model versions. A cached job reads neither the job record nor the models.
@@ -355,6 +366,17 @@ Results (backend only, branch `arc/ARC-FIN-INS-04-attribution-history`; the tick
 | `9a70320` | `test/container-build-context.test.js`, `test/release-snapshot-tool.test.js` | Pass: `sql/` is copied into the image and not ignored; the snapshot includes `sql/insights/monthly_history.sql` | Backend engineer (builder), 30 November 2026 |
 | | Reconciliation: `bq query --use_legacy_sql=false --location=asia-south1 --maximum_bytes_billed=52428800 < sql/insights/monthly_history.sql` | NOT RUN (no cloud calls in this work); job ID not recorded. Which months hold rows, including October and November, is UNVERIFIED | |
 | | Web change | NOT RUN | |
+
+Web results (branch `arc/ARC-FIN-INS-02-lot-cards`; independent QA NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `38e0cb1` | `npm run build` in `web/`; `PLAYWRIGHT_PORT=4399 PLAYWRIGHT_CHANNEL=chrome npx playwright test test/browser/home-insights.spec.js` on the same source before the commit | Build passed; 63 pass, 0 fail | Frontend engineer (builder), 30 November 2026 |
+| `38e0cb1` | The same spec against `web/src/pages` of `c36f6d2` | 22 fail, 41 pass | Frontend engineer (builder), 30 November 2026 |
+| `38e0cb1` | Screenshots, ready state, light 1440 px and dark 375 px, stubbed responses; not committed | Taken and looked at by the builder | Frontend engineer (builder), 30 November 2026 |
+| | Full browser and unit suites (owner instruction); live backend; empty and unavailable states by eye; real phone | NOT RUN | |
+
+- Web: the cards are titled "Modeled defect intelligence" and "Modeled throughput". Throughput shows boxes and lots by month. Months without lots read "No modeled lots".
 
 - New flag `USTAAD_ENABLE_INSIGHTS_HISTORY=true` with `PROJECT_ID`. Off, the section is `unavailable` / `not_configured`. It is separate from `USTAAD_ENABLE_HISTORICAL_EVIDENCE` because this query returns counts only, no operator notes. `.env.example` does not list it yet.
 - Byte cap 50 MiB; result cached 10 minutes per instance; a failure is not cached.
@@ -393,6 +415,17 @@ Results (backend only, branch `arc/ARC-FIN-INS-04-attribution-history`; the tick
 | | A card downloaded from Cloud Storage compared with the section (F3.15) | NOT RUN | |
 | | Web change | NOT RUN | |
 
+Web results (branch `arc/ARC-FIN-INS-02-lot-cards`; independent QA NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `38e0cb1` | `npm run build` in `web/`; `PLAYWRIGHT_PORT=4399 PLAYWRIGHT_CHANNEL=chrome npx playwright test test/browser/home-insights.spec.js` on the same source before the commit | Build passed; 63 pass, 0 fail | Frontend engineer (builder), 30 November 2026 |
+| `38e0cb1` | The same spec against `web/src/pages` of `c36f6d2` | 22 fail, 41 pass | Frontend engineer (builder), 30 November 2026 |
+| `38e0cb1` | Screenshots, ready state, light 1440 px and dark 375 px, stubbed responses; not committed | Taken and looked at by the builder | Frontend engineer (builder), 30 November 2026 |
+| | Full browser and unit suites (owner instruction); live backend; empty and unavailable states by eye; real phone | NOT RUN | |
+
+- Web: pages, bytes, lot and approval date. `not_configured` reads "Job card storage is not connected."
+
 - Uses the existing job-card port: `USTAAD_ENABLE_JOB_STORAGE=true`, `USTAAD_ENABLE_BIGQUERY_WRITES=true`, `PROJECT_ID` and a bucket.
 - `sections.jobCard`: `ready` with `{ jobId, lotId, itemCode, approvedAt, bytes, pages }`; `empty` / `no_approved_plan`; `unavailable` / `not_configured` or `source_failed` (download refused or failed, or pages not countable).
 - Figures cached for 200 jobs per instance.
@@ -416,6 +449,17 @@ Results (backend only, branch `arc/ARC-FIN-INS-08-planning`; the ticket is not c
 | `359754a` | `npm test` | 1433 tests: 1431 pass, 0 fail, 2 skip | Backend engineer (builder) |
 | `359754a` | `npm run eval:offline` | 215 pass, 0 fail; suites reported NOT BUILT are unchanged | Backend engineer (builder) |
 | | Web cards, `web/src/pages/Planning.tsx` check, hand check, `npm run build` in `web/`, `npm run test:ui`, live Firestore | NOT RUN | |
+
+Web results (branch `arc/ARC-FIN-INS-02-lot-cards`; independent QA NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `38e0cb1` | `npm run build` in `web/`; `PLAYWRIGHT_PORT=4399 PLAYWRIGHT_CHANNEL=chrome npx playwright test test/browser/home-insights.spec.js` on the same source before the commit | Build passed; 63 pass, 0 fail | Frontend engineer (builder), 30 November 2026 |
+| `38e0cb1` | The same spec against `web/src/pages` of `c36f6d2` | 22 fail, 41 pass | Frontend engineer (builder), 30 November 2026 |
+| `38e0cb1` | Screenshots, ready state, light 1440 px and dark 375 px, stubbed responses; not committed | Taken and looked at by the builder | Frontend engineer (builder), 30 November 2026 |
+| | Full browser and unit suites (owner instruction); live backend; empty and unavailable states by eye; real phone | NOT RUN | |
+
+- Web: connected cards sit above "Not connected yet", which holds only Capacity; its heading text "Sketches only. They need plant data." is unchanged and needs a copy decision. Production planning is 8 columns wide (design 4) to fit the rows (design gap G21). The existing link to Planning is kept; `web/src/pages/Planning.tsx` is unchanged.
 
 - Planning lists the visible entries of the index (ADR-0015 read rules, ADR-0016 section rules): `draft`, `approving` and `approved`. Superseded, failed, pending and missing revisions are left out.
 - The late state follows the due date alone, so an approved lot past its due date is late. Nothing records dispatch.

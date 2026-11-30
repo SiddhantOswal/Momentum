@@ -11,23 +11,39 @@ export type LatestPlan = {
   changes: { lever: string; from: number | string; to: number | string }[];
   savings: { kg: number; amount: number; currency: string };
 };
-type PageResponse = {
-  generatedAt: string;
-  sections: { latestPlan: { status: "ready"; data: LatestPlan } | { status: "empty" | "unavailable" } };
-};
+export type PlanStatus = "draft" | "approving" | "approved";
 
-export type LatestLot =
+export type History = {
+  months: { month: string; lots: number; boxes: number; mainDefect: Record<Defect, { lots: number; sharePct: number | null }> }[];
+};
+export type JobCardFigures = { itemCode: string; approvedAt: string; bytes: number; pages: number };
+type DueState = { dueDate: string | null; daysRemaining: number | null; late: boolean | null };
+export type Delivery = DueState & { itemCode: string; plannedAt: string; status: PlanStatus; approvedAt: string | null };
+export type Planning = { rows: (DueState & { jobId: string; itemCode: string; quantity: number; plannedAt: string; status: PlanStatus })[] };
+
+type Section<T> = { status: "ready"; data: T } | { status: "empty" } | { status: "unavailable"; reason?: string };
+type Sections = {
+  latestPlan: Section<LatestPlan>; history: Section<History>; jobCard: Section<JobCardFigures>;
+  delivery: Section<Delivery>; planning: Section<Planning>;
+};
+type PageResponse = { generatedAt: string; sections: Sections };
+
+/** One section of the page as a card shows it. */
+export type PageSection<T> =
   | { status: "reading" }
   | { status: "empty" }
-  | { status: "unavailable"; retry: () => void }
-  | { status: "ready"; plan: LatestPlan };
+  | { status: "unavailable"; reason?: string; retry: () => void }
+  | { status: "ready"; data: T };
+
+export type LatestLot = PageSection<LatestPlan>;
+export type InsightsPage = { [Name in keyof Sections]: Sections[Name] extends Section<infer T> ? PageSection<T> : never };
 
 /**
- * The latest planned lot, read again when the live view reports a lot newer than the last
+ * GET /insights/page, read again when the live view reports a lot newer than the last
  * response. An answer is used only by the request that asked for it, so no earlier figure
  * stays on screen while the next one loads.
  */
-export function useLatestLot(lots: LiveLot[]): LatestLot {
+export function useInsightsPage(lots: LiveLot[]): InsightsPage {
   const [request, setRequest] = useState(0);
   const [answer, setAnswer] = useState<{ request: number; result: Result<PageResponse> }>();
   useEffect(() => {
@@ -47,12 +63,37 @@ export function useLatestLot(lots: LiveLot[]): LatestLot {
     if (readAt !== undefined && lastUpdate > readAt) readAgain();
   }, [lastUpdate]);
 
-  if (!result) return { status: "reading" };
-  const section = result.ok ? result.data.sections?.latestPlan : undefined;
-  if (section?.status === "ready") return { status: "ready", plan: section.data };
-  if (section?.status === "empty") return { status: "empty" };
-  return { status: "unavailable", retry: readAgain };
+  function read<T>(pick: (sections: Sections) => Section<T> | undefined): PageSection<T> {
+    if (!result) return { status: "reading" };
+    const section = result.ok && result.data.sections ? pick(result.data.sections) : undefined;
+    if (section?.status === "ready" || section?.status === "empty") return section;
+    return { status: "unavailable", reason: section?.reason, retry: readAgain };
+  }
+
+  return {
+    latestPlan: read((s) => s.latestPlan),
+    history: read((s) => s.history),
+    jobCard: read((s) => s.jobCard),
+    delivery: read((s) => s.delivery),
+    planning: read((s) => s.planning),
+  };
 }
 
 export const money = (value: number, currency: string) => formatMoney(value, currency).replace(/^-/, "−");
 export const kilograms = (value: number) => `${formatNumber(value, 1)} kg`;
+
+/** "25 Sep 2026": day first, with the month spelled as on the charts. */
+const dateIn = (timeZone: string) => {
+  const format = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric", timeZone });
+  return (date: Date) => {
+    const part = Object.fromEntries(format.formatToParts(date).map(({ type, value }) => [type, value]));
+    return `${part.day} ${part.month} ${part.year}`;
+  };
+};
+const calendarDate = dateIn("UTC");
+const plantDate = dateIn("Asia/Kolkata");
+
+/** A YYYY-MM-DD due date, which names a day and not an instant. */
+export const dueDay = (date: string) => calendarDate(new Date(date));
+/** The day an instant fell on at the plant, the same day the server counts late lots by. */
+export const plantDay = (instant: string) => plantDate(new Date(instant));
