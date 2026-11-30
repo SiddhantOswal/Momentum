@@ -697,3 +697,20 @@ Results (NOT RUN)
 - Test plan: command and service tests with a fake store and a recorded model reply; an injection case in `evals/po-injection.test.js`; browser tests for both gate states; after deployment, one real PDF and one phone photo of an order read live (needs the release owner).
 
 Status 30 November 2026: built, gate closed. Affected unit tests, `npm run eval:offline` (238 pass) and four browser files (185 pass) were run; full suites NOT RUN until the batch milestone. Live read of an uploaded PDF and a phone photo NOT RUN (needs a deployment). To open the gate the release sets `USTAAD_ENABLE_ORDER_UPLOAD=true`.
+
+### ARC-FIN-PHO-03 Approved photo results (P1)
+
+Inspection, 30 November 2026: the ten photos were downloaded at their pinned generations; size and SHA-256 matched the registry for all ten; no EXIF data in the first 64 KB; no people seen at reduced size. Third-party brands are readable on the boxes in photos 1, 2, 7, 8 and 9, and other firms' goods appear behind the boxes in photos 3, 5, 6, 8 and 10. Photo 2 has a handwritten number and photo 8 a web address. Small print was not read at full size. The owner accepted showing them as they are; Om's confirmation that no customer confidentiality agreement covers them is open.
+
+Label check, 30 November 2026: the classification service was run from a developer machine against Vertex AI (`gemini-3.5-flash`), three times over the ten photos for each variant. These runs are not on the deployed product path and are not the release record.
+
+| Variant | Matched, of 30 | Result |
+|---|---|---|
+| Current prompt `photo/v1` and settings | 21 | Photos 1, 4 to 7, 9 and 10 matched in every run; 2, 3 and 8 matched in none |
+| Draft prompt with fuller definitions of each defect | 7 | Rejected |
+| Current prompt, thinking level HIGH | 20 | Rejected |
+
+No prompt or setting was changed. Ten matches of ten (QA-06) is BLOCKED: the owner reported that the domain expert confirmed the labels of photos 2 (crack), 3 (crushed) and 8 (print). The model reads photo 8 as delamination and photo 3 as no defect. Next step: the domain expert describes what shows each defect in those three photos, or the product keeps 7 of 10.
+
+Release record: `tools/record-photo-accuracy.mjs` writes `config/photo-accuracy.json` from the deployed revision (ADR-0019). Tool tests pass; the live run is NOT RUN.
+

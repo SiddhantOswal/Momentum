@@ -64,6 +64,6 @@ Momentum is designed as a supervised industrial intelligence platform, combining
 
 - **Controlled execution and traceability:** Production inputs, recommendations and approval decisions follow a structured review workflow. Approved job records and PDF cards are stored in BigQuery and Cloud Storage; purchase-order reviews, lot revisions and run traces are kept in Firestore.
 
-- **Evidence-based visual assessment:** Historical photo evaluation matched 7 of 10 approved reference images, establishing an initial demonstration baseline rather than a claim of production-grade inspection accuracy. Learning from completed production lots is planned beyond V1.
+- **Evidence-based visual assessment:** In three runs on 30 November 2026, Gemini gave the expected label for 7 of the 10 approved reference photos each time. Ten photos are too few to call this accuracy, and it is not a claim of production-grade inspection. Learning from completed production lots is planned beyond V1.
 
 **Our approach:** Prioritize explainability, human accountability and measurable validation as Momentum evolves toward broader industrial deployment.
