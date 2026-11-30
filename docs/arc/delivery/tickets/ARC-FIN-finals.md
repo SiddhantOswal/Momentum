@@ -523,6 +523,28 @@ Repair round 1, after QA of `c7e9334` (conditional pass). QA of the repair NOT R
 - Open: entries superseded before this change are not removed. Whether any deployed revision has written the collection is UNVERIFIED.
 - Open: contention on the index document now includes superseding condition edits and released approvals; not measured, live behaviour UNVERIFIED.
 
+### ARC-FIN-INS-11 Insights QA repairs (P0)
+- Goal: repair QA findings M1 to M4, L1 to L3 and L5 on the Insights page.
+- Acceptance criteria: F2.7 and F2.8; a lot list change during or after a read, and a return to the tab, read the page again; Retry keeps focus on its card; closing Arc or a failed session read sends no summary.
+- Files: `web/src/pages/insights/`, `web/src/pages/Insights.tsx`, `web/src/lib/live.ts`, `web/src/components/Frame.tsx`, `web/src/components/arc/useArcConversation.ts`
+- Depends on: INS-02, INS-08, SUM-01.
+- Owner role: Frontend engineer.
+- Test plan: `test/browser/home-insights.spec.js`, `test/browser/ask-insights.spec.js`.
+- Rollback: Revert `659b231` and `7b4b108`.
+
+Results (branch `arc/ARC-FIN-WEB-fixes`; independent QA NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `659b231` | `npm run build` in `web/`; `PLAYWRIGHT_PORT=4399 PLAYWRIGHT_CHANNEL=chrome npx playwright test test/browser/home-insights.spec.js test/browser/ask-insights.spec.js` on the same source before the commits | Build passed; 91 passed | Frontend engineer (builder), 30 November 2026 |
+| `2c0304a` source | The new and changed cases against `web/src` of `2c0304a`, in several filtered runs because a time limit cut the first | All 20 failed | Frontend engineer (builder), 30 November 2026 |
+| | Full browser and unit suites; live backend; two real accounts in two tabs; real phone; screenshots | NOT RUN | |
+
+- Design differences: Capacity drops the "Production schedule: No feed" row, because the Production planning card lists planned lots by due date, and the heading reads "A sketch only. It needs plant data." The attribution note names bar direction, not a colour.
+- A replaced case: "a second press while the connection is being read starts nothing" assumed a press survived closing Arc. A close now drops it, and the next press sends the one turn.
+- Known limit: with two windows visible side by side, a sign-in in one is noticed by the other only when its lot list changes or it is hidden and shown again.
+- Open: after a failed session read, Arc opens and sends nothing, with no message of its own; the copy needs a design decision.
+
 ### ARC-FIN-SUM-01 Ask Insights (P0)
 - Goal: a checked 5 to 10 sentence summary through Arc.
 - Acceptance criteria: F4.1 to F4.10.
