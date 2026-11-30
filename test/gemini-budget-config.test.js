@@ -44,6 +44,14 @@ test("a valid live config applies the F2 rupee cap of 600 a day unless it sets i
   assert.equal(readGeminiBudgetConfig(flagOn({ ...LIVE_LIMITS, dayCostCapInr: 450 })).limits.dayCostCapInr, 450);
 });
 
+test("the reserved rupee share is optional and must sit below the day cap", () => {
+  assert.equal(readGeminiBudgetConfig(flagOn(LIVE_LIMITS)).limits.reserve.costShareInr, undefined);
+  const config = readGeminiBudgetConfig(flagOn({ ...LIVE_LIMITS, dayCostCapInr: 800,
+    reserve: { ...LIVE_LIMITS.reserve, costShareInr: 230 } }));
+  assert.equal(config.configured, true);
+  assert.equal(config.limits.reserve.costShareInr, 230);
+});
+
 test("the eval pool defaults to the F2 rupee cap of 200 a day and is refused on Cloud Run", () => {
   const local = readGeminiBudgetConfig(flagOn(EVAL_LIMITS));
   assert.equal(local.configured, true);
@@ -64,6 +72,10 @@ test("invalid budget config is reported without echoing its content and blocks t
       windowStart: "2026-12-05T00:00:00+08:00", windowEnd: "2026-12-04T00:00:00+08:00" } }],
     ["reserve window without offset", { ...LIVE_LIMITS, reserve: { ...LIVE_LIMITS.reserve, windowStart: "2026-12-04T00:00:00" } }],
     ["reserve in the eval pool", { ...EVAL_LIMITS, reserve: LIVE_LIMITS.reserve }],
+    ["reserved rupee share equal to the day cap", { ...LIVE_LIMITS, dayCostCapInr: 800,
+      reserve: { ...LIVE_LIMITS.reserve, costShareInr: 800 } }],
+    ["reserved rupee share above the default cap", { ...LIVE_LIMITS, reserve: { ...LIVE_LIMITS.reserve, costShareInr: 601 } }],
+    ["zero reserved rupee share", { ...LIVE_LIMITS, reserve: { ...LIVE_LIMITS.reserve, costShareInr: 0 } }],
     ["negative rupee cap", { ...LIVE_LIMITS, dayCostCapInr: -1 }],
     ["rupee cap above the 10,000 set aside", { ...LIVE_LIMITS, dayCostCapInr: 10001 }],
     ["array", [LIVE_LIMITS]],

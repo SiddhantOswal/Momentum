@@ -121,3 +121,25 @@ for (const [path, run] of Object.entries(paths)) {
     test(`FH-${path}-${fault} ${expected.paths[path].rule}`, () => run(fault));
   }
 }
+
+test("FH-router-reserved_share a public turn makes no Gemini call once only the reserved rupee share is left", async () => {
+  const arc = arcTurns({
+    router: [vertexFunctionCallResponse([{ name: "get_status" }])],
+    budgetLimits: {
+      dayCostCapInr: 1,
+      // Almost the whole cap is reserved, so the first turn's recorded cost uses up the public part.
+      reserve: { units: 1, windowStart: "2026-01-01T00:00:00+08:00", windowEnd: "2027-12-31T23:59:59+08:00",
+        grant: "pitch_reserve", sessionDayLimit: 5, costShareInr: 0.999999 },
+    },
+  });
+  await arc.post(text("How reliable is the warp model?"));
+  const before = { requests: arc.vertexRequests.length, reservations: arc.reservations.length };
+  assert.equal(before.requests, 1);
+  const { frames, body } = await arc.post(text("Which defect costs the most?"));
+  assert.equal(arc.vertexRequests.length, before.requests);
+  assert.equal(arc.reservations.length, before.reservations);
+  assert.equal(frames.at(-1).type, expected.paths.router.cap_reached.event);
+  assert.ok(!frames.some(({ type }) => type.startsWith("step.")), "no tool runs");
+  assert.ok(!body.includes(refusal));
+  assert.equal(arc.approvals.length, 0);
+});
