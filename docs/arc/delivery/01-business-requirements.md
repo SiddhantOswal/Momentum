@@ -195,7 +195,7 @@ Awards: F-O1, F-O4, F-O6 and F-O10 serve overall and UI/UX; F-O5 and F-O9 serve 
 | F-C3 | Gemini on Vertex AI only. Every number comes from code or SQL; Gemini supplies none | CLAUDE.md section 4; working protocol |
 | F-C4 | No synthetic generator and no invented plant data | Decision log |
 | F-C5 | Final approval stays human. Lots, jobs, uploads and conversations stay private to their account | Decision log |
-| F-C6 | Uploaded photos are deleted after 7 days. The bucket also has a 7 day soft delete (inventory), so a deleted object stays recoverable beyond the 7 days unless that setting is changed or the statement to users says so | Plan section 2; inventory. Open: F-Q3 |
+| F-C6 | Uploads are deleted after 30 days (founders, 30 November 2026; earlier 7). The bucket also has a 7 day soft delete (inventory), so a deleted object stays recoverable beyond the 7 days unless that setting is changed or the statement to users says so | Plan section 2; inventory. Open: F-Q3 |
 | F-C7 | Gemini day cost cap ₹800 for 3 to 5 December, applied only after a fresh cost measurement. The serving revision has ₹600, 300 attempts a day and a reserve of 80 | Decision log; inventory |
 | F-C8 | The real-orders refusal and the sample-order allowlist stay for every user | Plan section 2 |
 | F-C9 | No tags or caption badges on screen. Provenance stays in the data, API, PDF and docs; card titles and sentences may say "modeled" | CLAUDE.md section 4; ARC-M6-23 |
@@ -223,6 +223,6 @@ Risks are those in `finals-plan.md` section 11. Two more come from comparing rec
 |---|---|---|---|
 | F-Q1 | Can someone who knows the line confirm that one printed sheet is one box blank? | Printing hours (INS-09) | Ask Om; show no hours until answered |
 | F-Q2 | Which two or three presenter Google accounts? Supplied at deployment, never committed | GEM-01 | Supply them before the 2 December preview rehearsal |
-| F-Q3 | Should upload objects be removed for good at 7 days, given the 7 day soft delete? | Upload wording and retention record (PHO-02) | Keep soft delete for the bucket and record that removal completes after it; changing it affects job cards too |
+| F-Q3 | Answered 30 November 2026: 30 days, soft delete kept. Earlier question: should upload objects be removed for good at 7 days, given the 7 day soft delete? | Upload wording and retention record (PHO-02) | Keep soft delete for the bucket and record that removal completes after it; changing it affects job cards too |
 | F-Q4 | What daily upload limit per account, per-account request limits and rupee share for the reserve? The plan names each and gives no value | PHO-02, ACC-02, GEM-01 | Engineers propose values from measured cost and observed use; owner confirms before they are set |
 

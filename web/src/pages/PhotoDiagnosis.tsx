@@ -123,7 +123,7 @@ export function PhotoDiagnosis() {
               onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
           </div>
           <p className="lb pd-msg" id="pd-upload-note">
-            Do not upload photos of people. JPEG, PNG or WebP, up to 8 MiB. Uploaded photos are stored privately and deleted after 7 days. A deleted copy can be recovered for up to 7 more days.
+            Do not upload photos of people. JPEG, PNG or WebP, up to 8 MiB. Uploaded photos are stored privately and deleted after 30 days. A deleted copy can be recovered for up to 7 more days.
           </p>
           {refusal && <p className="pd-msg bad" role="alert">{refusal}</p>}
           {failure && !outcome && <p className="pd-msg bad" role="alert">{failure}</p>}

@@ -48,7 +48,7 @@ Outcome: every Insights card shows real, traceable figures; Ask Insights gives a
 | **Nothing is cut without the owner's decision.** At each checkpoint, report status and ask | 30 Nov |
 | No tags or caption badges on screen (existing decision, 27 Nov) | Existing |
 
-Defaults, stated so they can be changed: uploaded photos are deleted after 7 days; month totals from the held-out impact run leave Insights (the route stays); the real-orders refusal and sample-order allowlist stay, because they bind every user and are not sign-in limits.
+Defaults, stated so they can be changed: uploaded photos are deleted after 30 days (changed by the founders on 30 November); month totals from the held-out impact run leave Insights (the route stays); the real-orders refusal and sample-order allowlist stay, because they bind every user and are not sign-in limits.
 
 ## 3. Open questions that block one ticket each
 

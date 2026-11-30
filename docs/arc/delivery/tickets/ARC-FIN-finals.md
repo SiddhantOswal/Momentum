@@ -177,7 +177,7 @@ Commits `945074a`, `e5b2a2e`.
 Before upload is switched on:
 
 - The owner confirms the daily limit (F-Q4). Proposed: `"photoUploads": {"perSessionPerDay": 5}` in `GEMINI_BUDGET_LIMITS`. Unset, upload is off; it also needs `USTAAD_GEMINI_BUDGET_POLICY=budget-v2`.
-- The lifecycle rule is applied first. The page already says uploads are deleted after 7 days and can be recovered for up to 7 more (F-Q3, owner to confirm the wording). Lifecycle timing is UNVERIFIED, and older `defects/` objects are not covered.
+- The lifecycle rule is applied first. The page says uploads are deleted after 30 days and can be recovered for up to 7 more (founders, 30 November 2026). Lifecycle timing is UNVERIFIED, and older `defects/` objects are not covered.
 
 Behaviour to know:
 

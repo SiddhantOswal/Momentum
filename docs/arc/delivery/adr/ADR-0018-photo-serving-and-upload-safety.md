@@ -42,7 +42,7 @@ Order: authenticate; same origin; size at most 8 MiB; type from the first bytes;
 - Admission: a transaction counter, new scope `photo_session_day`, keyed by account and the hash of the sanitized bytes so a retry of the same photo is not counted again (the pattern of `admitPlan`). Refusal is 429 `PHOTO_DAILY_LIMIT_REACHED` with `retryAfterSeconds`; counter unavailable is 503.
 - Response: `{ ok, source, isRealModelPrediction, recognised, diagnosis?: { label, severity, visibleSigns }, message?, photo: { contentType }, model, diagnosedAt, note?, ambientRhPct?, pastCases?, generation }`. No URI.
 - `visibleSigns`: drop any entry with a digit, URL, storage path, email address, markup or control character; show none rather than an edited sentence.
-- Retention: lifecycle rule deleting `uploads/` objects at age 7 days, merged with the existing bucket configuration.
+- Retention: lifecycle rule deleting `uploads/` objects at age 30 days (`config/upload-lifecycle.json`, `changes/2026-11-30-upload-retention.md`). Amended 30 November 2026; earlier text said 7 days.
 
 ## Plan points that do not fit the code
 
