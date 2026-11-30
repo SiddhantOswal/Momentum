@@ -147,8 +147,8 @@ for (const name of Object.keys(builders)) {
   }
 }
 
-test("MC-client-allow-list the router's allowedFunctionNames equal the registry's state table plus the three replies", async () => {
-  const replies = ["reply_out_of_scope", "ask_clarification", "explain_cannot_approve"];
+test("MC-client-allow-list the router's allowedFunctionNames equal the registry's state table plus the four replies", async () => {
+  const replies = ["reply_out_of_scope", "reply_not_recorded", "ask_clarification", "explain_cannot_approve"];
   const arc = arcTurns({
     router: [vertexFunctionCallResponse([{ name: "list_samples" }]), vertexFunctionCallResponse([{ name: "get_status" }])], commandDeps: { runWriteEffect: async (_claim, run) => run() } });
   for (const message of ["Show the sample orders", "How reliable is the warp model?"]) {

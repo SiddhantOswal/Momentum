@@ -142,7 +142,8 @@ function sentenceFor(facts) {
         `${time ? `, read at ${time} UTC` : ""}. ${facts.label}. ${facts.note}`;
     }
     case "search_defect_history":
-      return `${DEFECT_NAMES[facts.defect]} was the main problem in ${facts.caseCount} modeled lots at similar humidity. ${facts.label}. ${facts.note}`;
+      return `${DEFECT_NAMES[facts.defect]} was the main problem in ${facts.caseCount} modeled lots at similar humidity` +
+        `${finite(facts.avgRateWhenMain) ? `, at an average rate of ${facts.avgRateWhenMain}% of the lot` : ""}. ${facts.label}. ${facts.note}`;
     case "get_lot":
       return facts.currentRevision > 0
         ? `The lot is at the ${facts.stage.replaceAll("_", " ")} stage, on revision ${facts.currentRevision}.`
@@ -153,6 +154,9 @@ function sentenceFor(facts) {
 }
 
 const RETRIEVAL = Object.freeze({
+  list_samples: "Choose one of the sample orders, PO1 to PO5.",
+  list_approved_photos: "Choose one of the approved photos to check.",
+  list_next_actions: "These are the stages of this session's lots.",
   get_job: "Here is the job card from this session.",
   get_job_card: "Here is the job card from this session.",
 });

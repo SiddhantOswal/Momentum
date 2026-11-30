@@ -50,7 +50,7 @@
       "thinkingLevel": "MINIMAL",
       "includeThoughts": false,
       "functionCallingMode": "ANY",
-      "prompt": "router/v1"
+      "prompt": "router/v2"
     },
     "writer": {
       "model": "gemini-3.5-flash",

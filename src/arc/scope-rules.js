@@ -19,6 +19,7 @@ const ScopeConfigSchema = z.object({
   replies: z.object({
     explain_cannot_approve: TEXT,
     reply_out_of_scope: TEXT,
+    reply_not_recorded: z.record(z.string().regex(/^[a-z_]{1,32}$/), TEXT),
     ask_clarification: z.record(z.string().regex(/^[a-z_]{1,32}$/), TEXT).refine((fields) => Object.hasOwn(fields, "request")),
   }).strict(),
   suggestions: z.record(ActionIdSchema, TEXT.max(60)),
@@ -81,6 +82,7 @@ export function createScopeRules({ config = scopeConfig, log = () => {} } = {}) 
     suggestionIds: z.array(z.enum(Object.keys(parsed.suggestions))).max(3).optional(),
   }).strict().optional();
   const clarificationArgs = z.object({ field: fieldSchema }).strict();
+  const notRecordedArgs = z.object({ subject: z.enum(Object.keys(parsed.replies.reply_not_recorded)) }).strict();
 
   const refusal = () => ({ intent: "reply_out_of_scope", text: parsed.replies.reply_out_of_scope, suggestions: defaultSuggestions });
 
@@ -121,6 +123,10 @@ export function createScopeRules({ config = scopeConfig, log = () => {} } = {}) 
           return noReplyArgs.safeParse(reply.args).success ? parsed.replies.explain_cannot_approve : undefined;
         case "reply_out_of_scope":
           return outOfScopeArgs.safeParse(reply.args).success ? parsed.replies.reply_out_of_scope : undefined;
+        case "reply_not_recorded": {
+          const args = notRecordedArgs.safeParse(reply.args);
+          return args.success ? parsed.replies.reply_not_recorded[args.data.subject] : undefined;
+        }
         case "ask_clarification": {
           const args = clarificationArgs.safeParse(reply.args);
           return args.success ? parsed.replies.ask_clarification[args.data.field] : undefined;
@@ -130,7 +136,8 @@ export function createScopeRules({ config = scopeConfig, log = () => {} } = {}) 
       }
     },
     suggestions: (ids = parsed.defaultSuggestionIds) => suggestionList(ids.filter((id) => Object.hasOwn(parsed.suggestions, id))),
-    replyFunctions: Object.freeze(["reply_out_of_scope", "ask_clarification", "explain_cannot_approve"]),
+    replyFunctions: Object.freeze(["reply_out_of_scope", "reply_not_recorded", "ask_clarification", "explain_cannot_approve"]),
+    notRecordedSubjects: Object.freeze(Object.keys(parsed.replies.reply_not_recorded)),
     clarificationFields: Object.freeze(Object.keys(parsed.replies.ask_clarification)),
     suggestionIds: Object.freeze(Object.keys(parsed.suggestions)),
   };

@@ -714,3 +714,14 @@ No prompt or setting was changed. Ten matches of ten (QA-06) is BLOCKED: the own
 
 Release record: `tools/record-photo-accuracy.mjs` writes `config/photo-accuracy.json` from the deployed revision (ADR-0019). Tool tests pass; the live run is NOT RUN.
 
+
+### ARC-FIN-QA07 Arc answers (P0)
+
+Part 1, 30 November 2026 (ledger V3, V8):
+- Router prompt `router/v2` says what each function answers, so questions about the plant's data are no longer refused as off topic.
+- A new reply, `reply_not_recorded`, says what is missing for measured savings, forecasts and plant sensor readings (`config/arc-scope.json`, `arc-scope-v2`). The text is fixed in the config and holds no figure.
+- List steps say what to do next instead of "Arc finished the requested steps."; a defect history answer states the average rate.
+
+Live routing check, 30 November 2026, from a developer machine with the router role, 21 questions three times each: 63 calls, 57 returned a function and all 57 were the expected one; 6 failed. A follow-up on four of those questions showed Vertex 429 (resource exhausted). The check ran without the app's retry. "What savings does the model estimate?" went to the not-recorded reply (measured savings or forecast). Not covered: the deployed Arc turn, response times against spec 3.5.
+
+Open: AR-20, AR-34, AR-41, AR-46.
