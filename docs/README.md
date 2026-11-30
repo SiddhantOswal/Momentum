@@ -55,7 +55,7 @@ Both decisions are limited to supervised demonstration: every recommendation nee
 
 ## Product boundaries
 
-- Conditions are typed by the operator or filled from a public weather record or a stored simulated reading, and each value's source is stored. No physical sensor is connected.
+- Conditions are typed by the operator or filled from a public weather record or, without Google sign-in, a stored simulated reading; the Arc moisture field starts at an example value. Each value's source is stored. No physical sensor is connected.
 - Historical correlations are descriptive, not causal recommendations.
 - Ten approved photos were previously classified; seven labels matched and three did not. This is not calibrated inspection accuracy.
 - Impact figures are held-out simulation estimates, not measured factory outcomes; they are not annualized.

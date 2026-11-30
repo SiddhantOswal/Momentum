@@ -170,7 +170,7 @@ export function getStatus(_input, {
   };
 }
 
-const PUBLIC_STATUS_FIELDS = ["ok", "app", "status", "backendReachable", "mode", "executionMode", "authorizationMode", "modelAcceptance"];
+const PUBLIC_STATUS_FIELDS = ["ok", "app", "status", "backendReachable", "mode", "executionMode", "authorizationMode", "modelAcceptance", "modelUse"];
 
 /** What a caller without a session may see: that the service runs, in which mode, and the model scores Home shows before a session exists. */
 export function publicStatus(status) {

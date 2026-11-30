@@ -58,7 +58,7 @@ function tradeOffs(job: StoredJob): string[] {
   });
 }
 
-function tradeOffLine(job: StoredJob): string | null {
+export function tradeOffLine(job: StoredJob): string | null {
   const rises = tradeOffs(job);
   if (!rises.length) return null;
   return job.recommended.risk.scrapCost < job.baseline.risk.scrapCost ? `${rises.join(" ")} Total cost still falls.` : rises.join(" ");

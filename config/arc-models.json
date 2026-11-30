@@ -58,6 +58,16 @@
       "functionCallingMode": null,
       "prompt": "writer/v1"
     },
+    "summary": {
+      "model": "gemini-3.5-flash",
+      "location": "asia-south1",
+      "temperature": 0,
+      "maxOutputTokens": 2048,
+      "thinkingLevel": "LOW",
+      "includeThoughts": false,
+      "functionCallingMode": null,
+      "prompt": "summary/v1"
+    },
     "agent": {
       "model": "gemini-3.5-flash",
       "location": "asia-south1",

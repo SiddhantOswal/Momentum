@@ -13,6 +13,7 @@ const STEP_LABELS = Object.freeze({
   plan_lot: "Planning the lot",
   retry_explanation: "Writing the explanation",
   query_metric: "Reading the data",
+  summarize_insights: "Reading the Insights data",
   get_status: "Reading the data",
   search_defect_history: "Searching defect history",
   diagnose_approved_photo: "Checking the photo",

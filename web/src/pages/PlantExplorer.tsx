@@ -96,7 +96,7 @@ function ModelWatch() {
 function WatchRow({ name, score, state }: { name: string; score?: ModelScore; state: ModelScore[] | "loading" | "error" }) {
   const use = score?.useClass;
   const figure = typeof score?.r2 === "number"
-    ? `${score.r2.toFixed(2)} on ${typeof score.sampleCount === "number" ? `${score.sampleCount} ` : ""}modeled lots`
+    ? `Fit score ${score.r2.toFixed(2)} on ${typeof score.sampleCount === "number" ? `${score.sampleCount} ` : ""}modeled lots`
     : "No score recorded for this model.";
   const words = state === "loading" ? "Reading the model scores."
     : state === "error" ? "The model scores could not be read."

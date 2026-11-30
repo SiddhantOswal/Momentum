@@ -15,12 +15,13 @@ export function ModelFit({ status, lowConfidence }: { status?: Result<StatusResp
   const models = DEFECT_ORDER.map((defect) => acceptance?.models.find((m) => m.defect === defect && typeof m.r2 === "number"))
     .filter((model) => model !== undefined);
   const crack = models.find((model) => model.defect === "CRACK");
+  const absent = DEFECT_ORDER.filter((defect) => !models.some((model) => model.defect === defect));
 
   let chart;
   if (!status) {
     chart = <Card title="How well the five models hold up" span={8}><p className="lb" style={{ margin: 0 }}>Reading model scores…</p></Card>;
   } else if (models.length === 0) {
-    chart = <NotConnected span={8} title="How well the five models hold up" missing="Model scores could not be read from the status route, so no score is shown." />;
+    chart = <NotConnected span={8} title="How well the five models hold up" missing="Model scores are not available right now." />;
   } else {
     const lots = commonSampleCount(models);
     const meta = [lots && `${lots} modeled lots`, splitMonth(acceptance?.split)].filter(Boolean).join(", ");
@@ -44,6 +45,7 @@ export function ModelFit({ status, lowConfidence }: { status?: Result<StatusResp
           <span />
           <span className="in-fit-scale">{TICKS.map((tick) => <b key={tick}>{tick.toFixed(1)}</b>)}</span>
         </div>
+        {absent.length > 0 && <p className="lb" style={{ margin: "12px 0 0" }}>No score is recorded for {absent.map((defect) => DEFECT_NAME[defect]).join(", ")}.</p>}
       </Card>
     );
   }

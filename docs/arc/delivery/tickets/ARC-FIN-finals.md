@@ -255,6 +255,35 @@ Results (backend for `latestPlan` and `models` only; the ticket is not complete)
 - A request with any query parameter is refused with 400.
 - Arc does not read the snapshot yet (SUM-01).
 
+Web results (branch `arc/ARC-FIN-INS-02-lot-cards`; independent QA NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `22e26db` | `Sections.tsx` split into one file per card; `home-insights.spec.js` | 18 pass | Frontend engineer (builder) |
+| `80d9a12` | `npm run build` in `web/`; `home-insights.spec.js` | Build passed; 31 pass after one fix to the Retry button names | Frontend engineer (builder) |
+| `73d6755` | `npm run build` in `web/`; `PLAYWRIGHT_PORT=4399 PLAYWRIGHT_CHANNEL=chrome npm run test:ui` | Build passed; 264 pass, 0 fail | Frontend engineer (builder) |
+| `73d6755` | `npm test`; `npm run eval:offline` | 1416 of 1418 pass, 2 skip; evals 215 of 215 pass | Frontend engineer (builder) |
+| `3a9af3b` | Browser spec at this commit run against the source of `22e26db` | 30 fail, 14 pass | Frontend engineer (builder) |
+| `3a9af3b` | Five single source changes (stale answer kept, hyphen minus, job ID unchecked, no session wait, no reread) | Each made at least one test fail | Frontend engineer (builder) |
+| `73d6755` | Screenshots, ready and empty, light and dark, 1440 px and 375 px, stubbed responses; not committed | 8 taken; 3 looked at by the builder | Frontend engineer (builder) |
+| | Card check against `GET /jobs/:id` on a live backend (F2.1, F2.6, F3.16) | NOT RUN (browser responses are stubbed) | |
+
+- The trade-off is not in `GET /insights/page`. The settings card reads the defect rates from `GET /jobs/:id` for the same job and words the rises as Arc does (`tradeOffLine`). The design's change in points is not shown.
+- The Measured savings card now reads "Scrap and savings figures are modeled.", because the ordered quantity comes from the purchase order. The design HTML still has the earlier sentence.
+
+Fixes after the results above (independent QA NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `54150b9` | New card test run against a build of the earlier `MeasuredSavings.tsx` | 1 fail | Frontend engineer (builder) |
+| `f07ac51` | Two new conveyor tests (dark, light) run against a build of the earlier `insights.css` | 2 fail | Frontend engineer (builder) |
+| `f07ac51` | Conveyor screenshots at 1440 px before and after, both themes, stubbed responses; not committed | Files identical byte for byte | Frontend engineer (builder) |
+| `f07ac51` | Screenshots after the change, 375 px both themes and 720 px light; not committed | Schematic below the text and button | Frontend engineer (builder) |
+| `f07ac51` | `npm run build` in `web/`; `PLAYWRIGHT_PORT=4399 PLAYWRIGHT_CHANNEL=chrome npm run test:ui`; `npm test` | Build passed; browser 269 pass, 0 fail; unit 1416 of 1418 pass, 2 skip | Frontend engineer (builder) |
+| | `npm run eval:offline` on these commits; real phone; widths 768 to 1023 px | NOT RUN | |
+
+- Below 768 px the schematic follows the text and Pause button, is drawn with the machine at most 440 px wide, and the card takes the stage colour.
+
 ### ARC-FIN-INS-03 Low-confidence warning (P0)
 - Goal: warn from model status, including for accounts with no lots.
 - Acceptance criteria: F3.1; also F3.2 for the model chart and its reading notes.
@@ -264,11 +293,26 @@ Results (backend for `latestPlan` and `models` only; the ticket is not complete)
 - Test plan: Browser spec with no lots; `test/status-model-use.test.js`.
 - Rollback: Move traffic to the prior revision.
 
-Results (NOT RUN)
+Results (built on branch `arc/ARC-FIN-INS-02-lot-cards`; independent QA NOT RUN)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `3a9af3b` | `home-insights.spec.js` | 44 pass, 0 fail | Frontend engineer (builder) |
+| `3a9af3b` | Same spec run against the source of `80d9a12` | 14 fail, 30 pass | Frontend engineer (builder) |
+| `73d6755` | `npm run test:ui`; `npm run build` in `web/` | 264 pass, 0 fail; build passed | Frontend engineer (builder) |
+| `73d6755` | `npm test`, including `test/status-model-use.test.js`; `npm run eval:offline` | 1416 of 1418 pass, 2 skip; evals 215 of 215 pass | Frontend engineer (builder) |
+| | Check against a live backend, both themes | NOT RUN | |
+
+- `advisory` and `abstain` both raise a warning. An `abstain` model reads "<name> model: no estimate" and "The planner does not use it.", following `targetUseNote` in `config/model-acceptance.json` and `src/schemas.js`. No model is `abstain` in that file today.
+- The model chart on Insights and the model tiles on Home mark only `advisory`; an `abstain` model with a recorded score would show it there without a mark. Not changed.
+
+Abstain warning (independent QA NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `585a9d2` | Two new tests (Home, Insights) run against a build of the earlier `LowConfidenceNotice.tsx` | 2 fail | Frontend engineer (builder) |
+| `f07ac51` | `npm run build` in `web/`; `PLAYWRIGHT_PORT=4399 PLAYWRIGHT_CHANNEL=chrome npm run test:ui`; `npm test` | Build passed; browser 269 pass, 0 fail; unit 1416 of 1418 pass, 2 skip | Frontend engineer (builder) |
+- Changed copy on the Insights model chart when scores cannot be read: "Model scores are not available right now." (spec 13, F3). Home keeps its earlier sentence.
 
 ### ARC-FIN-INS-04 What moved the estimate (P0)
 - Goal: explain the latest owned job without Gemini.
@@ -421,11 +465,34 @@ Repair round 1, after QA of `c7e9334` (conditional pass). QA of the repair NOT R
 - Test plan: New `arc-page-summary` test with adversarial outputs; `test/tool-registry.test.js`; `evals/numeric-fidelity.test.js`; browser spec; acceptance step 6.
 - Rollback: Move traffic to the prior revision. The fallback summary covers Gemini-only trouble.
 
-Results (NOT RUN)
+Results (backend only, branch `arc/ARC-FIN-SUM-01-ask-insights`; the ticket is not complete; independent QA NOT RUN)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `fb392f6` | `npm test` | 1521 tests, 1519 pass, 0 fail, 2 skip | AI engineer (builder) |
+| `fb392f6` | `npm run eval:offline` | 221 of 221 pass; six new cases (NF-SUM-1 to 4, PI-SUM-1, BYP-SUM-1) | AI engineer (builder) |
+| `fb392f6`, working tree before commit | 36 single changes to the checker, turn path, fact builder, budget wiring and tool, each run against `test/arc-page-summary.test.js` and `test/tool-registry.test.js` | Each made the run fail. Without the single-attempt rule the case is cancelled at its time limit | AI engineer (builder) |
+| `fb392f6` | Public documentation pages for Gemini 3.5 Flash and structured output, read 30 November 2026 | `gemini-3.5-flash` is GA and lists `asia-south1`; the structured output page documents `responseMimeType` and `responseSchema` | AI engineer (builder) |
+| | Live Gemini call, cost per call, web client, browser spec, `npm run test:ui`, acceptance step 6 | NOT RUN | |
+
+- One full `npm test` run on the working tree failed `each account sees only its own lots, and only the contract fields` in `test/insights-planning.test.js`; the next full run and 25 runs of that file passed. The file sets a 50 ms section limit; the cause is not confirmed.
+- F4.1, F4.2 and F4.10 are web work and are not built.
+- The snapshot serves `latestPlan`, `models`, `delivery` and `planning`. The other five sections are stated as not connected. A section that turns ready without a builder in `SUMMARY_PARTS` is described as shown on the page, with no figures.
+- Added beyond ADR-0017: every sentence needs a placeholder; connecting text is limited to ASCII letters, spaces, commas, full stops, colons and semicolons; the call has a 30 s limit (`summaryTimeoutMs`, proposed and not measured).
+- Superseded by repair round 1: the word list and the connecting-character rules are replaced by fixed openers and joiners (ADR-0017). The 800-character phrase limit is now 975.
+- A model figure is shown rounded to two decimals. An approved plan reads "a plan with simulated approval" for every account.
+- Fact phrases stay within 800 characters with the longest values the test uses (ADR-0017 decision 2). An item code longer than 24 characters, or with other than letters, digits and hyphens, reads "the planned item". The longest real catalog code is UNVERIFIED.
+- `config/arc.json` and `config/arc-models.json` keep their version strings.
+
+Repair round 1 (independent QA: NO-GO, the word list accepted 100 of 116 wrong or unsafe sentences; independent re-check NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `5e17c8d` | `npm test` | 1595 tests, 1593 pass, 0 fail, 2 skip | AI engineer (builder) |
+| `5e17c8d` | `npm run eval:offline` | 237 of 237 pass | AI engineer (builder) |
+| `5e17c8d` | The 116 QA sentences, copied to `test/fixtures/page-summary-refused.js` | All refused for form, digit or sentence count; the same facts in an allowed sentence pass | AI engineer (builder) |
+| `a833fd6`, `5e17c8d` | Single changes: start anchor removed, end anchor removed, case ignored, form check removed, joiner added, zero rule removed | Each made `test/arc-page-summary.test.js` fail; the end anchor only after `5e17c8d` | AI engineer (builder) |
+| | Live Gemini call with the new prompt, share of replies that pass | NOT RUN | |
 
 ### ARC-FIN-GEM-01 Limits and pitch reserve (P0)
 - Goal: protect the pitch path within budget.

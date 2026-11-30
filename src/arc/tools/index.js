@@ -27,12 +27,13 @@ import { readOrderTool } from "./read-order.js";
 import { retryExplanationTool } from "./retry-explanation.js";
 import { searchDefectHistoryTool } from "./search-defect-history.js";
 import { setConditionsTool } from "./set-conditions.js";
+import { summarizeInsightsTool } from "./summarize-insights.js";
 
 const definitions = [
   getStatusTool, listSamplesTool, readOrderTool, getWeatherTool, setConditionsTool, planLotTool,
   retryExplanationTool, getLotTool, listNextActionsTool, getJobTool, getJobCardTool,
   listApprovedPhotosTool, diagnoseApprovedPhotoTool, searchDefectHistoryTool, queryMetricTool,
-  confirmOrderTool, confirmConditionsTool,
+  confirmOrderTool, confirmConditionsTool, summarizeInsightsTool,
 ];
 
 const stepSchema = z.strictObject({
