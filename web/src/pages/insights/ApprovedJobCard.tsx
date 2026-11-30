@@ -17,8 +17,7 @@ export function ApprovedJobCard({ card }: { card: PageSection<JobCardFigures> })
           </>
         )
         : <SectionState section={card} card="job card" reading="Reading the job card…" empty="No approved job card yet."
-          unavailable={card.status === "unavailable" && card.reason === "not_configured"
-            ? "Job card storage is not connected." : "The job card PDF could not be read."} />}
+          unavailable="The job card PDF could not be read." notConfigured="Job card storage is not connected." />}
     </Card>
   );
 }

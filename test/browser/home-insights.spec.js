@@ -288,7 +288,7 @@ test('What moved the estimate loads for the latest job without a button or a Gem
   await expect(panel.getByTestId('attribution-value')).toHaveText(['+0.512', '+0.033', '−0.104']);
   await expect(panel).toContainText('Latest lot TESTITEM1, percentage points');
   await expect(panel.getByRole('listitem')).toHaveText(['Humidity+0.512pts', 'Drying time+0.033pts', 'Gum application−0.104pts']);
-  await expect(panel).toContainText('Orange raises Warp risk. Green lowers it.');
+  await expect(panel).toContainText('Bars to the right raise Warp risk. Bars to the left lower it.');
   await expect(panel.getByRole('button', { name: 'Show what moved the estimate' })).toHaveCount(0);
   await expect(panel).not.toContainText('Low confidence');
 
@@ -439,6 +439,7 @@ test('a card that is not configured says job card storage is not connected', asy
   await mockApi(page, { page: pageBody(ready(PLAN), { jobCard: unavailable('not_configured') }) });
   await open(page, '#/insights');
   await expect(card(page, 'Approved job card')).toContainText('Job card storage is not connected.');
+  await expect(card(page, 'Approved job card').getByRole('button')).toHaveCount(0);
 });
 
 test('Retry on a failed section reads the page again', async ({ page }) => {
@@ -692,6 +693,147 @@ test('a lot planned while the page is open replaces the earlier figures, with no
 });
 
 const NO_LOTS = json(200, { ok: true, lots: [], events: [] });
+const held = () => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  return { gate, release };
+};
+// The live stream reconnects by itself, which is how a changed lot list reaches the page.
+const RECONNECT = { timeout: 10000 };
+
+for (const [name, change] of [
+  ['gains a newer update', lots => { lots[0].updatedAt = '2026-11-25T11:00:00.000Z'; }],
+  ['loses a lot', lots => { lots.pop(); }],
+]) {
+  test(`a lot list that ${name} while the page is being read is read again`, async ({ page }) => {
+    const first = held();
+    const overrides = { pageGate: first.gate };
+    const calls = await mockApi(page, overrides);
+    await open(page, '#/insights');
+    await expect.poll(() => calls.page).toBe(1);
+    const later = structuredClone(LOTS);
+    change(later.lots);
+    Object.assign(overrides, { lots: json(200, later), page: pageBody(ready(OTHER_PLAN)), pageGate: undefined });
+    await expect(lotCard(page, 'Planned lot')).toContainText('2,750boxes', RECONNECT);
+    first.release();
+    await expect(lotCard(page, 'Planned lot')).toContainText('2,750boxes');
+    expect(calls.page).toBe(2);
+  });
+}
+
+for (const [name, change] of [
+  ['shrinks', lots => lots.slice(1)],
+  ['empties', () => []],
+  ['names other lots at the same times', lots => lots.map(lot => ({ ...lot, lotId: `${lot.lotId}-B`, jobId: `${lot.jobId}-B` }))],
+]) {
+  test(`the figures are read again when the lot list ${name}`, async ({ page }) => {
+    const overrides = {};
+    const calls = await mockApi(page, overrides);
+    await open(page, '#/insights');
+    await expect(lotCard(page, 'Planned lot')).toContainText('900boxes');
+    const before = calls.page;
+    Object.assign(overrides, { lots: json(200, { ...LOTS, lots: change(structuredClone(LOTS.lots)) }), page: pageBody(ready(OTHER_PLAN)) });
+    await expect(lotCard(page, 'Planned lot')).toContainText('2,750boxes', RECONNECT);
+    expect(calls.page).toBe(before + 1);
+  });
+}
+
+test('coming back to the tab reads the figures again and drops the earlier ones at once', async ({ page }) => {
+  const overrides = {};
+  const calls = await mockApi(page, overrides);
+  await open(page, '#/insights');
+  await expect(lotCard(page, 'Planned lot')).toContainText('900boxes');
+  const before = calls.page;
+  const next = held();
+  // Another account signed in elsewhere: the lot list here has not changed yet.
+  Object.assign(overrides, { page: pageBody(ready(OTHER_PLAN)), pageGate: next.gate });
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  for (const name of LOT_CARDS) await expect(lotCard(page, name)).toContainText('Reading the');
+  await expect(page.locator('main')).not.toContainText(FIRST_FIGURES);
+  next.release();
+  await expect(lotCard(page, 'Planned lot')).toContainText('2,750boxes');
+  expect(calls.page).toBe(before + 1);
+});
+
+test('a lot newer than a server clock that runs behind is read again once', async ({ page }) => {
+  const first = held();
+  const later = structuredClone(LOTS);
+  later.lots[0].updatedAt = '2026-11-25T11:00:00.000Z';
+  const overrides = { lots: json(200, later), pageGate: first.gate };
+  const calls = await mockApi(page, overrides);
+  await open(page, '#/insights');
+  await expect.poll(() => calls.page).toBe(1);
+  // The first list is on screen before the response that predates it.
+  await page.waitForResponse('**/api/live', RECONNECT);
+  first.release();
+  await expect.poll(() => calls.page).toBe(2);
+  // Long enough for the stream to reconnect with the same list.
+  await page.waitForResponse('**/api/live', RECONNECT);
+  await expect(lotCard(page, 'Planned lot')).toContainText('900boxes');
+  expect(calls.page).toBe(2);
+});
+
+for (const theme of ['dark', 'light']) {
+  test(`the low confidence note is not clipped at 1024 px in the ${theme} theme`, async ({ page }) => {
+    await mockApi(page);
+    await open(page, '#/insights', theme);
+    await page.setViewportSize({ width: 1024, height: 800 });
+    const fit = page.getByRole('region', { name: 'How well the five models hold up' });
+    const note = fit.locator('.in-fit-note', { hasText: 'low confidence' });
+    await expect(note).toBeVisible();
+    const sizes = await note.evaluate(element => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return { text: range.getBoundingClientRect().right, box: element.getBoundingClientRect().right, card: element.closest('.cd').getBoundingClientRect().right };
+    });
+    expect(sizes.text).toBeLessThanOrEqual(sizes.box + 0.5);
+    expect(sizes.text).toBeLessThanOrEqual(sizes.card);
+    // The scale stays under the tracks.
+    const left = locator => locator.evaluate(element => { const box = element.getBoundingClientRect(); return [Math.round(box.left), Math.round(box.width)]; });
+    expect(await left(fit.locator('.in-fit-scale'))).toEqual(await left(fit.locator('.in-fit-track').first()));
+  });
+}
+
+test('the one sketch is announced as one, and Capacity claims no missing schedule', async ({ page }) => {
+  await mockApi(page);
+  await open(page, '#/insights');
+  await expect(page.locator('main')).toContainText('A sketch only. It needs plant data.');
+  const capacity = card(page, 'Capacity');
+  await expect(capacity).toContainText('Machine availabilityNo feed');
+  await expect(capacity).toContainText('Operator capacityNo feed');
+  await expect(capacity).not.toContainText('Production schedule');
+});
+
+test('history that is not configured says it is not connected and offers no Retry', async ({ page }) => {
+  await mockApi(page, { page: pageBody(ready(PLAN), { history: unavailable('not_configured') }) });
+  await open(page, '#/insights');
+  for (const name of ['Modeled defect intelligence', 'Modeled throughput']) {
+    await expect(card(page, name)).toContainText('Modeled history is not connected.');
+    await expect(card(page, name)).not.toContainText('could not be read');
+    await expect(card(page, name).getByRole('button')).toHaveCount(0);
+  }
+});
+
+for (const [name, overrides, button, region] of [
+  ['a page section', { page: pageBody(ready(PLAN), { history: unavailable() }) }, 'Retry, throughput', 'Modeled throughput'],
+  ['a lot tile', { page: DOWN }, 'Retry, modeled saving', 'Modeled saving'],
+  ['attribution', { attribution: DOWN }, 'Retry, attribution', 'What moved the estimate'],
+  ['the trade-off', { job: DOWN }, 'Retry, trade-off', 'Two settings changed'],
+]) {
+  test(`Retry on ${name} keeps keyboard focus on its card`, async ({ page }) => {
+    await mockApi(page, overrides);
+    await open(page, '#/insights');
+    await page.getByRole('button', { name: button }).focus();
+    delete overrides.page;
+    delete overrides.attribution;
+    delete overrides.job;
+    await page.keyboard.press('Enter');
+    const target = card(page, region);
+    await expect(target.getByRole('button', { name: button })).toHaveCount(0);
+    await expect(target).toBeFocused();
+    await expect(target).toHaveCSS('outline-style', 'solid');
+  });
+}
 const warnings = page => page.locator('main .in-tst');
 const statusWith = changes => json(200, { ...STATUS, ...changes });
 

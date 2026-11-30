@@ -3,7 +3,7 @@ import { Card } from "../../components/m";
 export function Capacity() {
   return (
     <Card span={4} title="Capacity">
-      {["Machine availability", "Operator capacity", "Production schedule"].map((name) => (
+      {["Machine availability", "Operator capacity"].map((name) => (
         <div key={name} style={{ marginTop: 14 }}>
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}><span style={{ fontWeight: 600 }}>{name}</span><span className="lb">No feed</span></div>
           <div className="ncbar" aria-hidden="true" />

@@ -3,7 +3,7 @@ import { Button, Icon } from "../../components/m";
 import type { JobRecord } from "../../lib/arc";
 import { useResource } from "../../lib/useApp";
 import { leverChange, leverLabel } from "../home/data";
-import { LotState } from "./LotState";
+import { LotState, retryOnCard } from "./LotState";
 import type { LatestLot } from "./page";
 
 const WORDS = ["No", "One", "Two", "Three"];
@@ -17,7 +17,7 @@ function TradeOff({ jobId }: { jobId: string }) {
     return (
       <div className="in-trade">
         <p className="lb">The trade-off could not be read.</p>
-        <Button variant="secondary" small onClick={() => reload()} aria-label="Retry, trade-off">Retry</Button>
+        <Button variant="secondary" small onClick={(event) => retryOnCard(event.currentTarget, reload)} aria-label="Retry, trade-off">Retry</Button>
       </div>
     );
   }

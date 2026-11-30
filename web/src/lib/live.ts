@@ -14,6 +14,9 @@ export type LiveState = { view: FloorView; status: "connecting" | "live" | "offl
 
 const EMPTY: FloorView = { lots: [], events: [] };
 
+/** False until the server has sent a view, when an empty lot list still means nothing. */
+export const isReceived = (view: FloorView) => view !== EMPTY;
+
 // One shared stream for the whole app: every screen sees the same lots and events.
 let shared: { state: LiveState; listeners: Set<(s: LiveState) => void>; source?: EventSource; connecting?: boolean } | undefined;
 
