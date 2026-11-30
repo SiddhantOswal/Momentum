@@ -118,7 +118,7 @@ function PurchaseOrderCard({ lot, onToast }: { lot: LotState; onToast: ReturnTyp
           </span>
         </div>
         {uploadOpen && <p className="lb" style={{ margin: "10px 0 0", fontSize: 13 }}>
-          Uploaded orders share the daily photo upload limit and are deleted after 30 days.
+          Uploaded orders share the daily photo upload limit, are deleted after 30 days and can be recovered for up to 7 more.
         </p>}
         {error && <p className="err" role="alert">{error}</p>}
       </div>
