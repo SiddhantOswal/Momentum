@@ -12,7 +12,7 @@ test('runtime snapshots are deterministic, include guided assets and omit unrela
 import importlib.util, pathlib, json, sys
 s=importlib.util.spec_from_file_location('release_snapshot',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
 r=pathlib.Path(sys.argv[2])/'source';r.mkdir()
-for name in m.ROOT_FILES+['config/'+n for n in m.CONFIG_FILES]+['ops/cloudbuild-private.yaml','src/ui/dashboard.js','public/dashboard.css']:
+for name in m.ROOT_FILES+['config/'+n for n in m.CONFIG_FILES]+['ops/cloudbuild-private.yaml','src/ui/dashboard.js','public/dashboard.css','sql/insights/monthly_history.sql']:
  p=r/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text('SAFE TEST ONLY')
 (r/'.env').write_text('SECRET=excluded');(r/'docs').mkdir();(r/'docs/private.txt').write_text('excluded')
 a=m.prepare_snapshot(r,pathlib.Path(sys.argv[2])/'a','TEST-HEAD');b=m.prepare_snapshot(r,pathlib.Path(sys.argv[2])/'b','TEST-HEAD')
@@ -26,6 +26,6 @@ try:m.prepare_snapshot(r,pathlib.Path(sys.argv[2])/'symlink','TEST-HEAD');symlin
 except ValueError:symlinkRejected=True
 print(json.dumps({'sameArchive':a['archiveSha256']==b['archiveSha256'],'files':list(a['files']),'overwritten':overwritten,'secretRejected':secretRejected,'symlinkRejected':symlinkRejected}))
 `,moduleFile,dir],{encoding:'utf8',env:{...process.env,PYTHONDONTWRITEBYTECODE:'1'}}));
- assert.equal(result.sameArchive,true);assert.equal(result.overwritten,false);assert.equal(result.secretRejected,true);assert.equal(result.symlinkRejected,true);assert.ok(result.files.includes('src/ui/dashboard.js'));assert.ok(result.files.includes('public/dashboard.css'));assert.ok(!result.files.some(x=>x.includes('.env')||x.startsWith('docs/')));
+ assert.equal(result.sameArchive,true);assert.equal(result.overwritten,false);assert.equal(result.secretRejected,true);assert.equal(result.symlinkRejected,true);assert.ok(result.files.includes('src/ui/dashboard.js'));assert.ok(result.files.includes('public/dashboard.css'));assert.ok(result.files.includes('sql/insights/monthly_history.sql'));assert.ok(!result.files.some(x=>x.includes('.env')||x.startsWith('docs/')));
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
