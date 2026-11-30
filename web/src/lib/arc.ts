@@ -437,6 +437,7 @@ export type LeverKey = "sfSpeedMpm" | "rollTempC" | "gumApplication" | "gumVisco
 export type RiskView = {
   ratesPct: Partial<Record<Defect, number>>; totalScrapPct?: number; totalScrapKg: number;
   scrapCost: number; currency: string; primaryDefect: Defect;
+  targetUse?: Partial<Record<Defect, { useClass: "optimizer" | "advisory" | "abstain"; reason: string }>>;
 };
 export type StoredJob = {
   jobId: string; createdAt: string; status: "DRAFT" | "APPROVED" | "RUN" | "CLOSED";

@@ -183,13 +183,13 @@ function stripFor(view: FlowView): Strip {
   switch (view.kind) {
     case "held":
       return [["Lot", view.itemCode ?? "Not confirmed", "Order line not chosen"], ["Now at", "Catalog match", "Step 2 of 9, Ingestion zone"],
-        ["Held for", "Supervisor", "Choose the order line"], ["Next", "Choose the line", "Then continue, or leave on hold"]];
+        ["Held for", "Supervisor", "Choose the order line"], ["Next", "Choose the line", "Then confirm the order"]];
     case "partial":
       return [lot, ["Now at", "Risk evidence", "Step 6 of 9, Intelligence zone"],
-        ["Waiting on", "Supervisor", "Decide how to continue"], ["Next", "Retry, continue or hold", "See New Lot, recovery"]];
+        ["Waiting on", "Supervisor", "Retry the explanation"], ["Next", "Retry", "See New Lot, recovery"]];
     case "held-job":
       return [lot, ["Now at", "On hold", "The lot record does not say where"],
-        ["Held for", "Supervisor", "The lot is on hold"], ["Next", "Open the lot in New Lot", "Then continue, or leave on hold"]];
+        ["Held for", "Supervisor", "The lot is on hold"], ["Next", "Plan it again in New Lot", "Or leave it on hold"]];
     case "replaced":
       return [lot, view.notCurrent === "replaced"
         ? ["Now at", "Replaced, read only", `${view.revisionNumber ? `Rev ${view.revisionNumber}` : "This revision"} was replaced. Plan the lot again.`]
@@ -247,7 +247,7 @@ function SidePanels({ view }: { view: FlowView }) {
         {detail("Why it stopped", "The lot is on hold. Its record does not say at which step or why.",
           [["Stored", ["The draft job for this lot"]]],
           <ButtonLink href={href("new-lot/order")} arrow>Open New Lot</ButtonLink>)}
-        {choices("Ways out of a hold", ["Continue the lot from New Lot.", "Leave the lot on hold."],
+        {choices("Ways out of a hold", ["Plan the lot again in New Lot.", "Leave the lot on hold."],
           "Approving saves a job card. Not a machine command.")}
       </>
     );
@@ -271,8 +271,8 @@ function SidePanels({ view }: { view: FlowView }) {
         {detail("Why it stopped", "The estimate and search finished. Approval is blocked.",
           [["Finished", ["Defect estimate", "Setting search", "Similar past lots"]], ["Not finished", ["Explanation"]]],
           <ButtonLink href={href("new-lot/settings")} arrow>Open recovery in New Lot</ButtonLink>)}
-        {choices("Ways out", ["Retry the explanation.", "Continue without it, if plant rules allow.", "Hold the lot."],
-          "Approval stays off until one is done.")}
+        {choices("Way out", ["Retry the explanation."],
+          "Approval stays off until it succeeds.")}
       </>
     );
   }

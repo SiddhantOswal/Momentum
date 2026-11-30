@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Momentum: pre-production checks for manufacturing plants</title>
-  <meta name="description" content="Momentum reads every job before it reaches the line, scores the defect risk, proposes machine settings from your own history and routes them to a supervisor for approval.">
+  <meta name="description" content="Momentum reads every job before it reaches the line, scores the defect risk, proposes machine settings and routes them to a supervisor for approval.">
   <meta name="theme-color" content="#f5c518">
   <meta property="og:title" content="Momentum: pre-production checks for manufacturing plants">
   <meta property="og:description" content="Every job read, risk-scored and approved before it reaches the line.">
@@ -4350,7 +4350,7 @@ void main() {
         <div class="belt" id="belt" aria-hidden="true"><canvas></canvas></div>
         <div class="what__cols">
           <p>A job arrives. Someone reads the spec, someone recalls the settings that worked last time, and the run begins. When the output warps or the finish drifts, the waste is already on the pallet.</p>
-          <p>Momentum sits in front of that moment. It reads the job, scores the defect risk, proposes settings from your own history and asks a supervisor to approve before anything is cut.</p>
+          <p>Momentum sits in front of that moment. It reads the job, scores the defect risk, proposes settings and asks a supervisor to approve before anything is cut.</p>
         </div>
         <a class="link-arrow" href="#demo"><span>Watch a job go through</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v13M4.5 11 10 16.5 15.5 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
       </div>
@@ -4366,9 +4366,9 @@ void main() {
 
         <div class="demo__grid">
           <ol class="demo__steps" id="demoSteps">
-            <li><button class="step is-active" type="button" data-step="0"><i class="step__bar"></i><span class="step__n">01</span><b>Read the order</b><span class="step__d">Upload the purchase order. Customer, board, size, quantity and print are read from it.</span></button></li>
-            <li><button class="step" type="button" data-step="1"><i class="step__bar"></i><span class="step__n">02</span><b>Confirm the conditions</b><span class="step__d">The operator ticks off stock, tooling, moisture and the line slot.</span></button></li>
-            <li><button class="step" type="button" data-step="2"><i class="step__bar"></i><span class="step__n">03</span><b>See the risk</b><span class="step__d">Five defect risks are scored, then the settings are adjusted until they drop.</span></button></li>
+            <li><button class="step is-active" type="button" data-step="0"><i class="step__bar"></i><span class="step__n">01</span><b>Read the order</b><span class="step__d">Order number, buyer, date, item and quantity are read from it. Board, size and print come from the item catalog.</span></button></li>
+            <li><button class="step" type="button" data-step="1"><i class="step__bar"></i><span class="step__n">02</span><b>Confirm the conditions</b><span class="step__d">The operator confirms humidity, moisture, temperature, date, shift and the planned settings.</span></button></li>
+            <li><button class="step" type="button" data-step="2"><i class="step__bar"></i><span class="step__n">03</span><b>See the risk</b><span class="step__d">Five defect risks are scored, then up to three setting changes are compared for lower modeled cost.</span></button></li>
             <li><button class="step" type="button" data-step="3"><i class="step__bar"></i><span class="step__n">04</span><b>Approve and release</b><span class="step__d">A supervisor signs off and the job card is issued.</span></button></li>
           </ol>
 
@@ -4389,23 +4389,23 @@ void main() {
 
                   <!-- Screen 0: read the order -->
                   <section class="scr" data-scr="0">
-                    <header class="scr__h"><h4>New job</h4><p>Upload the purchase order. Momentum reads it and fills in the spec.</p></header>
+                    <header class="scr__h"><h4>New job</h4><p>Momentum reads the purchase order and fills the spec from the item catalog.</p></header>
                     <div class="s0">
                       <div class="s0__left">
                         <div class="drop" id="drop">
                           <svg class="drop__ic" viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                          <span class="drop__t drop__a"><b>Drop the purchase order</b><em>PDF, up to 10 MB</em></span>
-                          <span class="drop__t drop__b"><b>Reading PO-48217</b><em>Extracting the spec</em></span>
-                          <span class="drop__t drop__c"><b>7 fields read</b><em>Check them on the right</em></span>
+                          <span class="drop__t drop__a"><b>Choose a purchase order</b><em>Sample orders</em></span>
+                          <span class="drop__t drop__b"><b>Reading PO-48217</b><em>Matching the catalog</em></span>
+                          <span class="drop__t drop__c"><b>7 fields filled</b><em>Check each field</em></span>
                           <div class="scan" id="scan"></div>
                         </div>
                         <div class="inbox">
-                          <span class="inbox__l">Inbox</span>
+                          <span class="inbox__l">Sample orders</span>
                           <div class="pochip" id="pochip"><i>PDF</i><div><b>PO-48217.pdf</b><span>184 KB</span></div></div>
                         </div>
                       </div>
                       <dl class="fields" id="fields">
-                        <div class="f"><dt>Customer</dt><dd><span class="t">Sample Foods Ltd</span><i class="car"></i></dd><b class="ok"><svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></b></div>
+                        <div class="f"><dt>Customer</dt><dd><span class="t">Example Customer</span><i class="car"></i></dd><b class="ok"><svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></b></div>
                         <div class="f"><dt>Product</dt><dd><span class="t">Shipper carton, RSC</span><i class="car"></i></dd><b class="ok"><svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></b></div>
                         <div class="f"><dt>Board</dt><dd><span class="t">3-ply, C flute, 150 gsm kraft</span><i class="car"></i></dd><b class="ok"><svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></b></div>
                         <div class="f"><dt>Size</dt><dd><span class="t">420 × 310 × 280 mm</span><i class="car"></i></dd><b class="ok"><svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></b></div>
@@ -4418,14 +4418,14 @@ void main() {
 
                   <!-- Screen 1: confirm conditions -->
                   <section class="scr" data-scr="1">
-                    <header class="scr__h"><h4>Confirm conditions</h4><p>The operator checks what the plant has before any risk is calculated.</p></header>
+                    <header class="scr__h"><h4>Confirm conditions</h4><p>The operator confirms the conditions and planned settings before any risk is calculated.</p></header>
                     <div class="s1">
                       <ul class="checks" id="checks">
-                        <li class="ck"><i class="cb"><svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></i><div><b>Board in stock</b><span>3-ply, C flute, 150 gsm kraft</span></div></li>
-                        <li class="ck"><i class="cb"><svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></i><div><b>Die and plates ready</b><span>RSC die 0412, two print plates</span></div></li>
-                        <li class="ck"><i class="cb"><svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></i><div><b>Reel moisture in band</b><span>8.2%, entered by the operator</span></div></li>
-                        <li class="ck"><i class="cb"><svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></i><div><b>Corrugator line free</b><span>Line 2, Fri 06:00 slot</span></div></li>
-                        <li class="ck"><i class="cb"><svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></i><div><b>Glue and ink batches logged</b><span>Starch batch 331, ink batch 118</span></div></li>
+                        <li class="ck"><i class="cb"><svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></i><div><b>Humidity</b><span>61%, confirmed by the operator</span></div></li>
+                        <li class="ck"><i class="cb"><svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></i><div><b>Ambient temperature</b><span>27 °C, confirmed by the operator</span></div></li>
+                        <li class="ck"><i class="cb"><svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></i><div><b>Paper moisture</b><span>8.2%, confirmed by the operator</span></div></li>
+                        <li class="ck"><i class="cb"><svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></i><div><b>Run date and shift</b><span>Friday, day shift</span></div></li>
+                        <li class="ck"><i class="cb"><svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></i><div><b>Planned machine settings</b><span>Seven values entered</span></div></li>
                       </ul>
                       <aside class="s1__side">
                         <h5>Order</h5>
@@ -4442,14 +4442,14 @@ void main() {
 
                   <!-- Screen 2: risk and settings -->
                   <section class="scr" data-scr="2">
-                    <header class="scr__h"><h4>Defect risk</h4><p>Predicted from similar past runs.</p></header>
+                    <header class="scr__h"><h4>Defect risk</h4><p>Estimated by five trained models.</p></header>
                     <div class="s2">
                       <div class="risks" id="risks">
-                        <div class="rk" data-warp="1"><span class="rk__n">Warping</span><div class="rk__bar"><i style="--v:.58"></i></div><b class="rk__l"><em class="lv lv--a">Medium</em><em class="lv lv--b">Low</em></b></div>
-                        <div class="rk"><span class="rk__n">Delamination</span><div class="rk__bar"><i style="--v:.18"></i></div><b class="rk__l"><em class="lv">Low</em></b></div>
-                        <div class="rk"><span class="rk__n">Crush strength</span><div class="rk__bar"><i style="--v:.22"></i></div><b class="rk__l"><em class="lv">Low</em></b></div>
-                        <div class="rk"><span class="rk__n">Print quality</span><div class="rk__bar"><i style="--v:.31"></i></div><b class="rk__l"><em class="lv">Low</em></b></div>
-                        <div class="rk"><span class="rk__n">Cracking</span><div class="rk__bar"><i style="--v:.12"></i></div><b class="rk__l"><em class="lv">Low</em></b></div>
+                        <div class="rk" data-warp="1"><span class="rk__n">Warping</span><div class="rk__bar"><i style="--v:.58"></i></div><b class="rk__l"><em class="lv lv--a">2.4%</em><em class="lv lv--b">1.1%</em></b></div>
+                        <div class="rk"><span class="rk__n">Delamination</span><div class="rk__bar"><i style="--v:.18"></i></div><b class="rk__l"><em class="lv">0.8%</em></b></div>
+                        <div class="rk"><span class="rk__n">Crush strength</span><div class="rk__bar"><i style="--v:.22"></i></div><b class="rk__l"><em class="lv">0.9%</em></b></div>
+                        <div class="rk"><span class="rk__n">Print quality</span><div class="rk__bar"><i style="--v:.31"></i></div><b class="rk__l"><em class="lv">1.2%</em></b></div>
+                        <div class="rk"><span class="rk__n">Cracking</span><div class="rk__bar"><i style="--v:.12"></i></div><b class="rk__l"><em class="lv">0.5%</em></b></div>
                       </div>
                       <div class="recs">
                         <h5>Suggested settings</h5>
@@ -4457,22 +4457,21 @@ void main() {
                           <li><span>Single-facer speed</span><b>42 m/min</b><em>−4</em></li>
                           <li><span>Roll temperature</span><b>168 °C</b><em>−6</em></li>
                           <li><span>Gum viscosity</span><b>38 s</b><em>+3</em></li>
-                          <li><span>Drying time</span><b>9 h</b><em>+1</em></li>
                         </ul>
-                        <span class="btn-app" id="s2btn">Apply suggested settings</span>
+                        <span class="btn-app" id="s2btn">Review suggested settings</span>
                       </div>
                     </div>
                   </section>
 
                   <!-- Screen 3: approval -->
                   <section class="scr" data-scr="3">
-                    <header class="scr__h"><h4>Supervisor approval</h4><p>The supervisor reviews everything on one screen, then approves.</p></header>
+                    <header class="scr__h"><h4>Supervisor approval</h4><p>The supervisor reviews the job card, then approves.</p></header>
                     <div class="s3">
                       <div class="sum">
                         <dl>
-                          <div><dt>Predicted risk</dt><dd>All low</dd></div>
-                          <div><dt>Settings changed</dt><dd>4 of 7</dd></div>
-                          <div><dt>Evidence</dt><dd>Similar past runs</dd></div>
+                          <div><dt>Warping estimate</dt><dd>1.1%</dd></div>
+                          <div><dt>Settings changed</dt><dd>3 of 7</dd></div>
+                          <div><dt>With it</dt><dd>Estimate and explanation</dd></div>
                           <div><dt>Prepared by</dt><dd>Operator, Line 2</dd></div>
                         </dl>
                         <div class="sum__act">
@@ -4485,7 +4484,7 @@ void main() {
                           <div><dt>Customer</dt><dd>Example Customer</dd></div>
                           <div><dt>Board</dt><dd>3-ply, C flute</dd></div>
                           <div><dt>Quantity</dt><dd>12,000</dd></div>
-                          <div><dt>Slot</dt><dd>Line 2, Fri 06:00</dd></div>
+                          <div><dt>Shift</dt><dd>Friday, day</dd></div>
                         </dl>
                         <div class="stamp" id="stamp">Released</div>
                       </div>
@@ -4515,12 +4514,12 @@ void main() {
         <div class="how__list">
           <svg class="rail" id="rail" aria-hidden="true" preserveAspectRatio="none"><path class="rail__base" id="railBase"/><path class="rail__on" id="railOn"/></svg>
           <ol class="steps" id="steps">
-            <li class="st"><span class="st__n">01</span><div><h3>Upload the order</h3><p>Drop in the purchase order. Gemini reads the document and pulls out the spec.</p></div></li>
-            <li class="st"><span class="st__n">02</span><div><h3>Validate the spec</h3><p>Extracted values are checked against what the plant can actually make.</p></div></li>
-            <li class="st"><span class="st__n">03</span><div><h3>Confirm the conditions</h3><p>The operator confirms board, tooling, moisture and the line slot.</p></div></li>
+            <li class="st"><span class="st__n">01</span><div><h3>Choose the order</h3><p>Choose a sample purchase order. Gemini reads its number, buyer, date, items and quantities.</p></div></li>
+            <li class="st"><span class="st__n">02</span><div><h3>Match the catalog</h3><p>Each item code is matched to the plant's item catalog, which supplies board, size and print.</p></div></li>
+            <li class="st"><span class="st__n">03</span><div><h3>Confirm the conditions</h3><p>The operator confirms humidity, moisture, temperature, date, shift and the planned machine settings.</p></div></li>
             <li class="st"><span class="st__n">04</span><div><h3>Predict the risk</h3><p>A model estimates the risk of warping, delamination, strength, print quality and cracking.</p></div></li>
-            <li class="st"><span class="st__n">05</span><div><h3>Optimise the settings</h3><p>A search over the allowed setting ranges finds settings that respect every limit and lower the predicted risk.</p></div></li>
-            <li class="st"><span class="st__n">06</span><div><h3>Show the evidence</h3><p>Each recommendation points back to the past runs it came from.</p></div></li>
+            <li class="st"><span class="st__n">05</span><div><h3>Optimise the settings</h3><p>A search over set values finds the lowest modeled cost, counting scrap and any slowdown, with at most three changes, or keeps your plan.</p></div></li>
+            <li class="st"><span class="st__n">06</span><div><h3>Explain the estimate</h3><p>The draft stores an explanation of what the models weighed and says who wrote it.</p></div></li>
             <li class="st"><span class="st__n">07</span><div><h3>Approve and release</h3><p>A supervisor approves. The job card is issued with the settings attached.</p></div></li>
           </ol>
         </div>
@@ -4532,17 +4531,17 @@ void main() {
       <div class="wrap">
         <h2 id="peopleH">Built for the floor and the desk above it.</h2>
         <div class="roles">
-          <article class="role"><span class="role__k">Operators</span><h3>Prepare a job from one screen.</h3><p>The spec, the conditions and the settings to run, with the reason behind each.</p></article>
-          <article class="role"><span class="role__k">Supervisors</span><h3>Approve with the evidence beside you.</h3><p>Predicted risk and the past runs it was drawn from sit next to the approve button.</p></article>
-          <article class="role"><span class="role__k">Maintenance</span><h3>Read defect history against the settings used.</h3><p>Past runs sit beside the settings behind them, so a pattern stands out from the noise.</p></article>
-          <article class="role"><span class="role__k">Managers</span><h3>Follow risk and repeat defects.</h3><p>The Insights dashboards show predicted risk and what keeps coming back.</p></article>
+          <article class="role"><span class="role__k">Operators</span><h3>Prepare a job step by step.</h3><p>The spec, the conditions and the settings to run, on one job card.</p></article>
+          <article class="role"><span class="role__k">Supervisors</span><h3>Approve with the estimate beside you.</h3><p>The setting changes sit with the approve button.</p></article>
+          <article class="role"><span class="role__k">Maintenance</span><h3>See every setting that changed.</h3><p>The job card names each setting to run and the value it replaces.</p></article>
+          <article class="role"><span class="role__k">Managers</span><h3>See the changes and the model fit.</h3><p>Insights shows the newest plan's changes and how well each model fits September 2026 lots.</p></article>
         </div>
         <article class="photo">
           <div>
             <span class="role__k">Defect diagnosis</span>
-            <h3>Got a bad sheet? Photograph it.</h3>
+            <h3>Name a defect from a photo.</h3>
           </div>
-          <p>Upload a photo of the defective sheet. Gemini suggests what went wrong and what to check on the line.</p>
+          <p>Gemini names the most visible defect in an approved photo. It does not judge the cause.</p>
         </article>
         <p class="scope">Momentum supports the pre-production stage. It is not connected to the machines, and live line status is a later addition.</p>
       </div>
@@ -4554,7 +4553,7 @@ void main() {
   <footer class="foot" id="links">
     <div class="wrap">
       <div class="foot__cta">
-        <h2>See your own job go through.</h2>
+        <h2>See a sample order go through.</h2>
         <div class="foot__btns">
           <a class="btn btn--primary" data-link="app" href="/login"><span>Open Momentum</span></a>
           <a class="btn btn--ghost" data-link="demoVideo" href="#demo"><span>Watch demo</span></a>
@@ -4563,9 +4562,8 @@ void main() {
 
       <div class="foot__cols">
         <div>
-          <h3>Read and watch</h3>
+          <h3>Read</h3>
           <ul>
-            <li><a data-link="demoVideo" href="#">YouTube</a></li>
             <li><a data-link="blog" href="#">Medium</a></li>
           </ul>
         </div>

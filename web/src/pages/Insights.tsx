@@ -27,7 +27,7 @@ export function Insights() {
       {/* Ask Insights sits beside the description: the design's low-confidence notice covers the
           header's right side, where an action would otherwise go. */}
       <PageHeader title="Insights" sub={
-        <>Quality, impact and next steps. Every view is labelled.{" "}
+        <>Quality, impact and next steps.{" "}
           <button type="button" className="lk in-ask" onClick={openArc}>Ask Insights</button></>
       } />
       <LowConfidenceNotice defects={flagged} />

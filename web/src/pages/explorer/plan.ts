@@ -122,17 +122,18 @@ export function useCurrentPlan(): PlanState {
   return state;
 }
 
-export type ModelScore = { defect: string; r2: number | null; sampleCount?: number | null };
+export type ModelScore = { defect: string; r2: number | null; sampleCount?: number | null; useClass?: "optimizer" | "advisory" | "abstain" };
 
-/** Model scores from `/api/status`. Only `r2` and `sampleCount` are read; the retired pass levels are not. */
+/** Model scores and use classes from `/api/status`; the retired pass levels are not read. */
 export function useModelScores(): ModelScore[] | "loading" | "error" {
   const [scores, setScores] = useState<ModelScore[] | "loading" | "error">("loading");
   useEffect(() => {
     const controller = new AbortController();
-    getJson<{ modelAcceptance?: { models?: ModelScore[] } }>("/api/status", controller.signal).then((result) => {
+    getJson<{ modelAcceptance?: { models?: ModelScore[] }; modelUse?: Record<string, ModelScore["useClass"]> }>("/api/status", controller.signal).then((result) => {
       if (controller.signal.aborted) return;
-      setScores(result.ok && Array.isArray(result.data.modelAcceptance?.models) ? result.data.modelAcceptance.models : "error");
-    });
+      setScores(result.ok && Array.isArray(result.data.modelAcceptance?.models)
+        ? result.data.modelAcceptance.models.map((model) => ({ ...model, useClass: result.data.modelUse?.[model.defect] })) : "error");
+    }).catch(() => { if (!controller.signal.aborted) setScores("error"); });
     return () => controller.abort();
   }, []);
   return scores;

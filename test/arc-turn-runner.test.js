@@ -664,7 +664,7 @@ test("a picked suggestion keeps the template with its values and stores a metric
   const frames = await events(await post(action("get_status"), { clientTurnId }));
   assert.deepEqual(frames.find(({ type }) => type === "step.succeeded").resultRef, { kind: "metric", id: "model_scores" });
   const turn = await sessionStore.getTurn(principal.sessionId, clientTurnId);
-  assert.match(turn.answerText, /Print 0\.64, Crack 0\.11\. Modeled, tested on 219 lots\./);
+  assert.match(turn.answerText, /Print 0\.64, Crack 0\.11\. Modeled, scored on 219 lots\./);
   assert.deepEqual([turn.summary.attempts, turn.summary.writerOutcome], [0, "not_called"]);
 });
 

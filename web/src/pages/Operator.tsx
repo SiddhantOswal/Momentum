@@ -81,7 +81,7 @@ function NotConnectedNote({ id, text }: { id: string; text: string }) {
 
 const NOTES: [string, string][] = [
   ["One task at a time", "Next check first, then every value with its unit."],
-  ["Same revision as the supervisor", "A replaced card cannot be acknowledged."],
+  ["Same revision as the supervisor", "A replaced card is marked as replaced."],
   ["Received, used, measured are different records", "Missing reads Not recorded, never zero."],
   ["An instruction for people", "Momentum does not send commands to a machine."],
 ];

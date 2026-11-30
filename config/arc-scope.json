@@ -9,7 +9,7 @@
       "photo": "Which approved photo should Arc check? List the approved photos first.",
       "job": "Which job card do you mean? Name a job from this session.",
       "lot": "Which lot do you mean? Read an order to start a lot first.",
-      "metric": "Which figure do you want? Ask about a model score, a defect or a plant reading."
+      "metric": "Which figure do you want? Ask about a model score, a defect or a catalog item."
     }
   },
   "suggestions": {

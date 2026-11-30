@@ -8,7 +8,7 @@
     "PRINT": 0.6,
     "CRACK": 0.3
   },
-  "requiredR2Note": "Reference thresholds from the October internal random split. They are not the acceptance test for this set: these models were trained without an internal split and are judged on a clean out-of-time month instead.",
+  "requiredR2Note": "Reference thresholds from the October internal random split. They are not the acceptance test for this set: these models were trained without an internal split and are judged on one modeled month not used in training instead; that month informed the choice.",
   "evaluationId": "D4-2026-11-20-OM",
   "evaluatedAt": "2026-11-20T09:10:00Z",
   "splitId": "holdout-2026-09: prepagent.lots run_date 2026-09-01..2026-09-30, non-TEST rows",
@@ -204,7 +204,7 @@
   ],
   "acceptanceEvidence": "D4-2026-11-20-OM",
   "notes": [
-    "Accepted for the supervised prototype by owner decision D4-2026-11-20-OM on a clean September 2026 holdout (219 lots). R2: warp 0.47, delam 0.52, strength 0.39, print 0.64, crack 0.11.",
+    "Accepted for the supervised prototype by owner decision D4-2026-11-20-OM on 219 modeled September 2026 lots not used in training; that month informed the choice, so it is not an independent test. R2: warp 0.47, delam 0.52, strength 0.39, print 0.64, crack 0.11.",
     "Each new model beats the model it replaces on the same lots; the October internal-split thresholds are kept for reference only.",
     "Crack has little skill and is shown as low confidence.",
     "Training data is modelled production history built on the plant's real item master, not recorded plant measurements."

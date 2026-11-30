@@ -13,7 +13,7 @@ import type { LotState } from "./newlot/store";
  */
 export function NewLotRecovery({ lot }: { lot: LotState }) {
   const { outputs, message } = lot.partial!;
-  const { toasts, dismiss } = useToasts([{ id: "partial", tone: "bd", title: "Explanation did not finish", text: "Numbers are kept. Retry or continue." }]);
+  const { toasts, dismiss } = useToasts([{ id: "partial", tone: "bd", title: "Explanation did not finish", text: "Numbers are kept. Retry the explanation." }]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const optimization = outputs.optimization!;
@@ -29,15 +29,11 @@ export function NewLotRecovery({ lot }: { lot: LotState }) {
 
   return (
     <NewLotPage step={3} sub="Part of the analysis did not finish. The rest is kept."
-      ids={<IdsBar lot={lot} status="Comparison kept, explanation missing" next="Supervisor: retry or hold" />}
+      ids={<IdsBar lot={lot} status="Comparison kept, explanation missing" next="Supervisor: retry the explanation" />}
       toasts={<Toasts toasts={toasts} dismiss={dismiss} />}>
       <div className="g">
         <Banner tone="warn" title="The explanation is not available."
-          actions={<>
-            <Button onClick={retry} disabled={busy}>{busy ? "Retrying" : "Retry explanation"}</Button>
-            <Button variant="secondary" disabled aria-describedby="nl-continue-note">Continue with saved numbers</Button>
-            <Button variant="secondary" disabled aria-describedby="nl-hold-note">Hold this lot</Button>
-          </>}>
+          actions={<Button onClick={retry} disabled={busy}>{busy ? "Retrying" : "Retry explanation"}</Button>}>
           The comparison is kept on this page. Approval is held.
         </Banner>
         {error && <p className="err c12" role="alert" style={{ margin: 0 }}>{error}</p>}
@@ -57,19 +53,8 @@ export function NewLotRecovery({ lot }: { lot: LotState }) {
           </div>
         </section>
         <div className="c4" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <Card title="What each choice does">
-            <div style={{ padding: "14px 0", borderTop: "1px solid var(--ln)" }}>
-              <div style={{ fontSize: 16, fontWeight: 600 }}>Retry explanation</div>
-              <div className="lb" style={{ lineHeight: 1.45, marginTop: 4 }}>Plans the lot again with the same inputs. Nothing is approved.</div>
-            </div>
-            <div style={{ padding: "14px 0", borderTop: "1px solid var(--ln)" }}>
-              <div style={{ fontSize: 16, fontWeight: 600 }}>Continue with saved numbers</div>
-              <div className="lb" id="nl-continue-note" style={{ lineHeight: 1.45, marginTop: 4 }}>Not connected yet. A draft needs an explanation before it is stored.</div>
-            </div>
-            <div style={{ padding: "14px 0", borderTop: "1px solid var(--ln)" }}>
-              <div style={{ fontSize: 16, fontWeight: 600 }}>Hold this lot</div>
-              <div className="lb" id="nl-hold-note" style={{ lineHeight: 1.45, marginTop: 4 }}>Not connected yet. Nothing is approved in the meantime.</div>
-            </div>
+          <Card title="What retrying does">
+            <div className="lb" style={{ lineHeight: 1.45 }}>Plans the lot again with the same inputs. A draft needs an explanation before it is stored. Nothing is approved.</div>
           </Card>
           <section className="cd" style={{ padding: "14px 20px" }}>
             <details>

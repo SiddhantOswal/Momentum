@@ -19,7 +19,7 @@ const weatherDeps = (provider) => ({
 const crackScore = {
   availability: { queryMetric: true },
   queryMetric: async () => ({
-    ok: true, status: "ok", metric: "model_holdout_r2", label: "Modeled, tested on 219 lots", filters: { defect: "CRACK" },
+    ok: true, status: "ok", metric: "model_holdout_r2", label: "Modeled, scored on 219 lots", filters: { defect: "CRACK" },
     rows: [{ defect: "CRACK", r2: 0.1081, maePp: 0.5, sampleCount: 219, evaluationId: "D4-2026-11-20-OM" }],
   }),
 };

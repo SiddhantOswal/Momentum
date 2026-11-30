@@ -94,7 +94,7 @@ function PurchaseOrderCard({ lot, onToast }: { lot: LotState; onToast: ReturnTyp
             {busy === "read" ? "Reading the order" : "Read order with Gemini"}
           </Button>
           <span className="lb" style={{ fontSize: 13 }}>
-            {!lot.file ? "Pick a sample or upload an order." : !contextReady ? "Enter the order ID and the loaded paper first." : "Gemini reads the file once; the catalog match runs in code."}
+            {!lot.file ? "Pick an approved sample." : !contextReady ? "Enter the order ID and the loaded paper first." : "Gemini reads the file once; the catalog match runs in code."}
           </span>
         </div>
         {error && <p className="err" role="alert">{error}</p>}

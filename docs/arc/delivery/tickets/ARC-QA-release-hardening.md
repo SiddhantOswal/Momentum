@@ -24,7 +24,7 @@ Added 2026-11-29. These tickets close faults found in end-to-end testing of the 
 - Test plan: `test/job-card-truth.test.js`, `test/condition-provenance.test.js`, `test/order-line-difference.test.js`, the New Lot and Arc browser specs, then approved cards for typed, example, weather and stored-reading values on the test service (the month typical value cannot be produced from the screens).
 - Rollback: the previous release cannot open jobs that carry the new fields (ADR-0013).
 - Known limit: an ideograph below U+20000 that the bundled Chinese font does not hold (for example U+FA6E) leaves a gap on the card without a note.
-- Open: an example note beside the pre-filled moisture on the Arc conditions screen needs a founder decision, because screens carry no source captions (ARC-M6-23).
+- Decided 2026-11-29: the pre-filled moisture on the Arc conditions screen reads as a default (muted text, no caption). It can be used as it is, replaced or erased. The job record and PDF name it as the example value.
 
 ### ARC-QA-04 The right record on every page (P0)
 - Goal: every page that names a lot shows that lot's stored record.
@@ -34,6 +34,21 @@ Added 2026-11-29. These tickets close faults found in end-to-end testing of the 
 - Known limits: a replaced draft stays listed if the write that retires it fails; replaying its request removes it. It also stays listed, and replay does not remove it, if the record of a failed approval is lost after a newer plan landed. The approve guard refuses both. An approved card can stay listed as waiting if its approval completes while the plan that made it is still listing it.
 - Follow-up for ARC-QA-11: a card that could not be read still marks the earlier steps done; an unregistered or changed draft opened by ID is titled "replaced"; failed and approving cards give no reason for the disabled button; two Preparation Flow link cases.
 - Test plan: `test/live-feed-truth.test.js`, `test/live-store.test.js`, the New Lot, Home and Preparation Flow browser specs, then both journeys on the test service with two accounts.
+
+### ARC-QA-05 Claims and wording (P0)
+- Goal: the landing page, README, repository guide and screen text say only what the product does and the records show.
+- AC: each statement about what Gemini reads, what the operator confirms, how risk is estimated, what the approval screen and Insights show and what photo diagnosis returns matches the prompts and code; the September 2026 scores are described as not an independent test (`data/lot-generator.md`); the unsigned example saving is removed from the README; service limits carry the date they were read; screens drop "plant reading", fixed model notes, "reference run", recovery choices that do not exist, "every view is labelled" and the fixed delivery step, and modeled figures on Insights say modeled; footer entries without an address are removed.
+- Depends on: ARC-QA-04. Owner: frontend engineer, copy editor.
+- Release condition: the landing page describes photo classification, which is off under Google sign-in until ARC-QA-14. If ARC-QA-14 does not ship, remove that section. ARC-QA-14 also revises the README note about switched-off features.
+- Test plan: the browser specs, a rebuilt `public/site`, compliance and copy review of every changed sentence against its source.
+- An operator's own 7.3, entered or stored earlier, is recorded as confirmed; only the untouched default is the example.
+- Moved to ARC-QA-14, because these screens offer features that are off under Google sign-in until it ships: "similar past lots" wording (New Lot, Recovery, Preparation Flow), "Use last dataset value", the photo and approved-photo invitations, the impact summary message, and the upload wording on the order step.
+- Moved to ARC-QA-06: the unrecorded "7 of 10" photo result in the README and repository guide. Moved to ARC-QA-11: the Explorer evidence list, and the landing stamp that covers the last job-card value.
+
+### Items handed to later work
+- ARC-QA-06 (approved photos): replace the unrecorded "7 of 10" result in the README and repository guide with a dated, recorded run. Owner: AI engineer. Carried by ARC-FIN-PHO-01 and ARC-FIN-INS-06 (`ARC-FIN-finals.md`).
+- ARC-QA-14 (every feature for Google accounts): restore or correct the wording listed under ARC-QA-05, and the Arc metric examples in `config/arc-scope.json`. Owner: frontend engineer. Carried by ARC-FIN-ACC-01. If it does not ship, correct every one of those statements and screens, and remove the landing photo section.
+- ARC-QA-11 (layout and accessibility): the Explorer evidence list, the landing stamp over the last job-card value, and the items ARC-QA-04 left open. Owner: frontend engineer. Not yet carried by another ticket.
 
 ### Related tickets, written in full when they start
 - ARC-QA-07 Arc answers and behaviour (P0): in-scope questions are answered consistently, and safety blocks use the wording J11 sets for each path.
