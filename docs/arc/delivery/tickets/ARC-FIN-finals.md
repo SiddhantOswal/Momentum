@@ -175,7 +175,20 @@ Web results (branch `arc/ARC-FIN-INS-02-lot-cards`; independent QA NOT RUN)
 | | Card check against `GET /jobs/:id` on a live backend (F2.1, F2.6, F3.16) | NOT RUN (browser responses are stubbed) | |
 
 - The trade-off is not in `GET /insights/page`. The settings card reads the defect rates from `GET /jobs/:id` for the same job and words the rises as Arc does (`tradeOffLine`). The design's change in points is not shown.
-- Open: "Every figure is modeled." (Measured savings card) now sits on a page that also shows the ordered quantity. Copy decision needed.
+- The Measured savings card now reads "Scrap and savings figures are modeled.", because the ordered quantity comes from the purchase order. The design HTML still has the earlier sentence.
+
+Fixes after the results above (independent QA NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `54150b9` | New card test run against a build of the earlier `MeasuredSavings.tsx` | 1 fail | Frontend engineer (builder) |
+| `f07ac51` | Two new conveyor tests (dark, light) run against a build of the earlier `insights.css` | 2 fail | Frontend engineer (builder) |
+| `f07ac51` | Conveyor screenshots at 1440 px before and after, both themes, stubbed responses; not committed | Files identical byte for byte | Frontend engineer (builder) |
+| `f07ac51` | Screenshots after the change, 375 px both themes and 720 px light; not committed | Schematic below the text and button | Frontend engineer (builder) |
+| `f07ac51` | `npm run build` in `web/`; `PLAYWRIGHT_PORT=4399 PLAYWRIGHT_CHANNEL=chrome npm run test:ui`; `npm test` | Build passed; browser 269 pass, 0 fail; unit 1416 of 1418 pass, 2 skip | Frontend engineer (builder) |
+| | `npm run eval:offline` on these commits; real phone; widths 768 to 1023 px | NOT RUN | |
+
+- Below 768 px the schematic follows the text and Pause button, is drawn with the machine at most 440 px wide, and the card takes the stage colour.
 
 ### ARC-FIN-INS-03 Low-confidence warning (P0)
 - Goal: warn from model status, including for accounts with no lots.
@@ -196,7 +209,15 @@ Results (built on branch `arc/ARC-FIN-INS-02-lot-cards`; independent QA NOT RUN)
 | `73d6755` | `npm test`, including `test/status-model-use.test.js`; `npm run eval:offline` | 1416 of 1418 pass, 2 skip; evals 215 of 215 pass | Frontend engineer (builder) |
 | | Check against a live backend, both themes | NOT RUN | |
 
-- Only the `advisory` use class raises a warning. No model is `abstain` in `config/model-acceptance.json` today; whether `abstain` should warn is open.
+- `advisory` and `abstain` both raise a warning. An `abstain` model reads "<name> model: no estimate" and "The planner does not use it.", following `targetUseNote` in `config/model-acceptance.json` and `src/schemas.js`. No model is `abstain` in that file today.
+- The model chart on Insights and the model tiles on Home mark only `advisory`; an `abstain` model with a recorded score would show it there without a mark. Not changed.
+
+Abstain warning (independent QA NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `585a9d2` | Two new tests (Home, Insights) run against a build of the earlier `LowConfidenceNotice.tsx` | 2 fail | Frontend engineer (builder) |
+| `f07ac51` | `npm run build` in `web/`; `PLAYWRIGHT_PORT=4399 PLAYWRIGHT_CHANNEL=chrome npm run test:ui`; `npm test` | Build passed; browser 269 pass, 0 fail; unit 1416 of 1418 pass, 2 skip | Frontend engineer (builder) |
 - Changed copy on the Insights model chart when scores cannot be read: "Model scores are not available right now." (spec 13, F3). Home keeps its earlier sentence.
 
 ### ARC-FIN-INS-04 What moved the estimate (P0)
