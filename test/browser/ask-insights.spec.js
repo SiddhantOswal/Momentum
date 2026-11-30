@@ -159,7 +159,22 @@ test('while Arc is working the button opens it and starts nothing, even if that 
   expect(calls.posts).toHaveLength(1);
 });
 
-test('a second press while the connection is being read starts nothing', async ({ page }) => {
+test('closing Arc while the connection is being read sends nothing', async ({ page }) => {
+  const calls = await mockApi(page);
+  const reads = held();
+  calls.sessionGate = reads.gate;
+  const { ask, panel } = await openInsights(page);
+  await ask.click();
+  await expect.poll(() => calls.sessions).toBe(2);
+  await page.keyboard.press('Escape');
+  reads.release();
+  await expect.poll(() => calls.answered).toBe(calls.sessions);
+  await page.waitForTimeout(SETTLE_MS);
+  await expect(panel).toBeHidden();
+  expect(calls.posts).toHaveLength(0);
+});
+
+test('a press after closing sends one turn, and the dropped press sends none', async ({ page }) => {
   const calls = await mockApi(page);
   const first = held();
   calls.sessionGate = first.gate;
@@ -167,18 +182,29 @@ test('a second press while the connection is being read starts nothing', async (
   await ask.click();
   await expect.poll(() => calls.sessions).toBe(2);
   await page.keyboard.press('Escape');
-  // Reads made by a second press are held until the first turn has finished.
   const later = held();
   calls.sessionGate = later.gate;
   await ask.click();
-  await expect.poll(() => calls.sessions).toBeGreaterThanOrEqual(3);
+  await expect.poll(() => calls.sessions).toBe(4);
   first.release();
-  await expect(panel).toContainText(SUMMARY);
-  later.release();
-  await expect.poll(() => calls.answered).toBe(calls.sessions);
+  await expect.poll(() => calls.answered).toBe(2);
   await page.waitForTimeout(SETTLE_MS);
+  expect(calls.posts).toHaveLength(0);
+  later.release();
+  await expect(panel).toContainText(SUMMARY);
   await expect(panel.getByRole('article')).toHaveCount(1);
   expect(calls.posts).toHaveLength(1);
+});
+
+test('a failed connection read sends nothing', async ({ page }) => {
+  const calls = await mockApi(page, { session: json(503, { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Down.' } }) });
+  const { ask, panel } = await openInsights(page);
+  await ask.click();
+  await expect(panel).toBeVisible();
+  await expect.poll(() => calls.answered).toBeGreaterThanOrEqual(2);
+  await page.waitForTimeout(SETTLE_MS);
+  await expect(panel.getByRole('article')).toHaveCount(0);
+  expect(calls.posts).toHaveLength(0);
 });
 
 test('when Arc is not connected the button opens it and sends nothing', async ({ page }) => {

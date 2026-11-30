@@ -94,19 +94,23 @@ export function Frame({ route, theme, toggleTheme, children }: { route: Route; t
   const mainRef = useRef<HTMLElement>(null);
   const conversation = useArcConversation();
   const { checkConnection, isBusy, send } = conversation;
-  // Held while the connection is read, so repeated presses send one turn.
-  const openingRef = useRef(false);
+  // Held while the connection is read, so repeated presses send one turn. Closing Arc drops it.
+  const openingRef = useRef<symbol | null>(null);
 
   const openArcWith = useCallback<OpenArcWith>((actionId, asked) => {
     setArcOpen(true);
     if (openingRef.current || isBusy()) return;
-    openingRef.current = true;
+    const opening = Symbol();
+    openingRef.current = opening;
     void checkConnection()
-      .then((connection) => { if (connection === "connected") void send({ kind: "action", actionId }, asked); })
-      .finally(() => { openingRef.current = false; });
+      .then((connection) => {
+        if (openingRef.current === opening && connection === "connected") void send({ kind: "action", actionId }, asked);
+      })
+      .finally(() => { if (openingRef.current === opening) openingRef.current = null; });
   }, [checkConnection, isBusy, send]);
 
   const closeArc = useCallback(() => {
+    openingRef.current = null;
     setArcOpen(false);
     launcherRef.current?.focus();
   }, []);
