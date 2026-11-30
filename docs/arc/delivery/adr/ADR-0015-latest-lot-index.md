@@ -15,7 +15,7 @@ Related: ADR-0002, ADR-0003, ADR-0013. Tickets INS-01, INS-10.
 
 ## Decision
 
-One document per account, `account_plans/{ownerSessionId}`, written in the same commit as the revision change it reflects. Schema in `src/state-schemas.js`:
+One document per account, `account_plans/{ownerSessionId}`, written in the same commit as the revision change it reflects (a released approval excepted, below). Schema in `src/state-schemas.js`:
 
 ```js
 export const PlanRiskSchema = z.object({
@@ -66,7 +66,7 @@ Write rules:
    The revision that `makeCurrent` supersedes is removed before the limit is applied.
 4. `expiresAt` is 180 days after the write, matching revision retention (`firestore-lot-store.js:39`).
 5. The idempotent early return (`:291-293`) and the superseded-by-edit return (`:297-305`) write no entry. Because entry and CURRENT status commit together, a replay never needs a backfill.
-6. Every commit that moves a listed revision to `SUPERSEDED` removes its entry (see below). A listed revision is one that reached `CURRENT`; `PENDING` and `FAILED` revisions are never listed.
+6. Every operation that moves a listed revision to `SUPERSEDED` removes its entry (see below). A listed revision is one that reached `CURRENT`; `PENDING` and `FAILED` revisions are never listed.
 
 ### Removing replaced drafts (INS-10)
 
@@ -74,16 +74,18 @@ Write rules:
 |---|---|---|
 | `makeCurrent` | the previous `CURRENT` revision of the lot | none beyond the read and write the new entry already needs; without `plan`, one read and one write |
 | `saveConditions` | `CURRENT`, on a changed condition | one read, and one write if listed |
-| `finishApproval`, not approved, newer plan on the lot | `APPROVING` | one read, and one write if listed |
+| `finishApproval`, not approved, newer plan on the lot | `APPROVING` | a second transaction after the release: one read, and one write if listed |
 | `makeCurrent`, edited while planning | `PENDING` | none; never listed |
 
 `APPROVING` and `APPROVED` revisions stay listed when their lot is planned again. An operation that supersedes nothing does not touch the index, and no operation reads a revision per entry.
 
 One entry is one revision, not one lot. A lot approved and then planned again has two entries (approved and draft), which is intended, and each further approved revision of it holds another place.
 
-Trade-off: the rule is kept by each writer, so a new path that supersedes a revision must remove the entry too. In return the reader and each plan stay free of a read per entry. A condition edit that supersedes a draft and a failed approval being released now depend on the index document: they contend with that account's plans, and fail with it if it cannot be read. A failed release leaves the revision `APPROVING`; if the lot has a newer plan, no later step moves it on, and it stays listed as approving.
+The released approval is the one removal outside the superseding commit. Once the lot has a newer plan, a revision left `APPROVING` cannot be settled by any later step, so the release commits on its own and succeeds whatever happens to the index. `SUPERSEDED` is final, so removing the entry afterwards cannot undo a later change. If that second step fails (read, schema or commit), the entry stays hidden by the reader, keeps its place until newer plans push it out, and `momentum_plan_index_not_updated` is logged. It is not retried. The step can add up to the store time-out (5 s) to the failed approval request.
 
-Rejected: filtering at plan time by reading every listed revision (up to 20 reads per plan); a larger limit (replaced drafts would still fill it); removing entries after the superseding commit (the two could disagree).
+Trade-off: the rule is kept by each writer, so a new path that supersedes a revision must remove the entry too. In return the reader and each plan stay free of a read per entry. A condition edit that supersedes a draft depends on the index document: it contends with that account's plans, and fails with it if the index cannot be read or written.
+
+Rejected: the release and the removal in one commit (an index fault would strand the revision); filtering at plan time by reading every listed revision (up to 20 reads per plan); a larger limit (replaced drafts would still fill it); removing entries after the superseding commit on the other paths (the two could disagree).
 
 Entries superseded before this change are not backfilled. The schema is unchanged, so those documents read as before; the reader hides the entry and it keeps its place until newer plans push it out. Entries whose revision has expired also keep their place until then.
 

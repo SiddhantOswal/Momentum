@@ -251,6 +251,33 @@ test("a caller that stops waiting gets its own abort, not an unavailable section
   assert.deepEqual(logged, []);
 });
 
+test("a caller that stops during the index read causes no revision read", async () => {
+  const caller = new AbortController();
+  const stopped = Object.assign(new Error("The caller stopped."), { name: "AbortError" });
+  const reads = [];
+  const store = {
+    getAccountPlans: async () => { caller.abort(stopped); return [{ ...planFields(), jobId: "unread" }]; },
+    getRevision: async ({ jobId }) => { reads.push(jobId); return null; },
+  };
+  await assert.rejects(buildInsightsSnapshot({ principal: await principalOf("first"), signal: caller.signal },
+    { lotRevisions: { enabled: true, store }, modelAcceptanceConfig }), stopped);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(reads, []);
+});
+
+test("an aborted revision read fails its sections and is never read as a hidden plan", async () => {
+  const stopped = Object.assign(new Error("The read stopped."), { name: "AbortError" });
+  const store = {
+    getAccountPlans: async () => [{ ...planFields(), jobId: "stopped" }],
+    getRevision: async () => { throw stopped; },
+  };
+  const { sections } = await buildInsightsSnapshot({ principal: await principalOf("first") },
+    { lotRevisions: { enabled: true, store }, modelAcceptanceConfig, log: () => {} });
+  for (const name of ["latestPlan", "delivery", "planning"]) {
+    assert.deepEqual(sections[name], { status: "unavailable", reason: "source_failed" }, name);
+  }
+});
+
 test("a demo session reads its own index", async () => {
   const authenticator = createHackathonDemoAuthenticator({ mode: "HACKATHON_DEMO", signingKey: "a".repeat(64), syntheticOnly: true, auditEnabled: true });
   const audience = "https://momentum.example";

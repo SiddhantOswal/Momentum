@@ -19,9 +19,12 @@ function setup() {
   const firestore = fakeFirestore();
   const clock = { now: NOW };
   const requests = [];
-  const fetchImpl = (url, options) => {
-    requests.push({ url: new URL(url), body: options?.body });
-    return firestore.fetchImpl(url, options);
+  // A test sets `fault` to answer chosen requests with an error instead.
+  const faults = {};
+  const fetchImpl = async (url, options) => {
+    const request = { url: new URL(url), body: options?.body };
+    requests.push(request);
+    return faults.fault?.(request) ?? firestore.fetchImpl(url, options);
   };
   const store = createFirestoreLotStore({
     projectId: "prepagent-hack", fetchImpl, tokenProvider: async () => "token", now: () => clock.now,
@@ -37,7 +40,7 @@ function setup() {
     lotId: lot(n, session), jobId: job(n, session), revisionFingerprint: hex("c"), plan,
   });
   const entries = () => store.getAccountPlans({ ownerSessionId: owner });
-  return { firestore, requests, store, clock, read, register, finish, entries };
+  return { firestore, requests, faults, store, clock, read, register, finish, entries };
 }
 
 test("making a revision current lists it in the owner's index in the same commit", async () => {
@@ -314,4 +317,77 @@ test("a superseding edit is not saved when the index cannot be read as written",
   await assert.rejects(edit(1, 10.8), { code: "SERVICE_UNAVAILABLE" });
   assert.equal(context.read("lot_revisions", job(1)).status, "CURRENT");
   assert.equal(context.read("lot_heads", lot(1)).draftConditions[0].value, 8.5);
+});
+
+const failure = (status) => Response.json({ error: { status } }, { status: status === "ABORTED" ? 409 : 503 });
+const indexRead = ({ url }) => url.pathname.endsWith(`/account_plans/${owner}`);
+const indexCommit = ({ url, body }) => url.pathname.endsWith(":commit") && body.includes("/account_plans/");
+
+for (const { name, inject } of [
+  { name: "the index cannot be read", inject: (context) => {
+    context.faults.fault = (request) => indexRead(request) ? failure("UNAVAILABLE") : undefined;
+  } },
+  { name: "the stored index fails its schema", inject: (context) => {
+    const path = `${DOCS}/account_plans/${owner}`;
+    const index = context.firestore.docs.get(path);
+    context.firestore.docs.set(path, { ...index, fields: { ...index.fields, extra: { stringValue: "later field" } } });
+  } },
+  { name: "the index commit fails", inject: (context) => {
+    context.faults.fault = (request) => indexCommit(request) ? failure("UNAVAILABLE") : undefined;
+  } },
+  { name: "the index commit keeps losing its race", inject: (context) => {
+    context.faults.fault = (request) => indexCommit(request) ? failure("ABORTED") : undefined;
+  } },
+]) {
+  test(`a failed approval of a replaced draft is released when ${name}`, async () => {
+    const context = setup();
+    const { planOn, beginApproval } = replanner(context);
+    await planOn(1, 1);
+    await beginApproval(1);
+    await planOn(1, 2);
+    inject(context);
+    const settled = await context.store.finishApproval({ jobId: job(1), approved: false });
+    assert.deepEqual(settled, { ok: true, replaced: true, unlisted: false });
+    const revision = context.read("lot_revisions", job(1));
+    assert.deepEqual([revision.status, revision.supersededBy, revision.approvingLeaseExpiresAt], ["SUPERSEDED", job(2), null]);
+    assert.deepEqual(context.read("account_plans", owner).entries.map(({ jobId }) => jobId), [job(2), job(1)]);
+  });
+}
+
+test("a release that itself cannot be committed still fails", async () => {
+  const context = setup();
+  const { planOn, beginApproval } = replanner(context);
+  await planOn(1, 1);
+  await beginApproval(1);
+  await planOn(1, 2);
+  context.faults.fault = ({ url }) => url.pathname.endsWith(":commit") ? failure("UNAVAILABLE") : undefined;
+  await assert.rejects(context.store.finishApproval({ jobId: job(1), approved: false }), { code: "SERVICE_UNAVAILABLE" });
+  assert.equal(context.read("lot_revisions", job(1)).status, "APPROVING");
+});
+
+test("superseding a revision the index does not list leaves the index unwritten", async () => {
+  const context = setup();
+  const { planOn, registerOn, finishOn, edit } = replanner(context);
+  await planOn(1, 1);
+  await registerOn(2, 2, [moisture(8.5)]);
+  await finishOn(2, 2, null);
+  const before = context.read("account_plans", owner);
+  const from = context.requests.length;
+  await edit(2, 10.8);
+  const commit = context.requests.slice(from).find(({ url }) => url.pathname.endsWith(":commit"));
+  assert.equal(context.read("lot_revisions", job(2)).status, "SUPERSEDED");
+  assert.equal(JSON.parse(commit.body).writes.length, 2, "head and revision");
+  assert.deepEqual(context.read("account_plans", owner), before);
+});
+
+test("releasing a replaced draft that was never listed writes only the revision", async () => {
+  const context = setup();
+  const { planOn, registerOn, finishOn, beginApproval } = replanner(context);
+  await registerOn(1, 1);
+  await finishOn(1, 1, null);
+  await beginApproval(1);
+  await planOn(1, 2);
+  const from = context.requests.length;
+  assert.deepEqual(await context.store.finishApproval({ jobId: job(1), approved: false }), { ok: true, replaced: true });
+  assert.equal(context.requests.slice(from).filter(({ url }) => url.pathname.endsWith(":commit")).length, 1);
 });
