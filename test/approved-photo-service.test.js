@@ -11,12 +11,12 @@ import {exifSegment,jpeg as syntheticJpeg} from './fixtures/photos.js';
 
 // Isolated storage/Gemini doubles. The JPEG is a test fixture, not photo evidence.
 const jpeg=new Uint8Array(readFileSync(new URL('./fixtures/synthetic_POs/PO5_ClientB_scanned.jpg',import.meta.url)));
-function setup({bytes=jpeg,corrupt=false,changedBefore=false,label='NONE',meterUnavailable=false,listingOnly=false,refuse}={}){
+function setup({bytes=jpeg,served,corrupt=false,changedBefore=false,label='NONE',meterUnavailable=false,listingOnly=false,refuse}={}){
  const hash=createHash('sha256').update(bytes).digest('hex');let calls=0,reads=0;const requests=[];
  const inventory={bucket:'prepagent-hack-data',photos:Array.from({length:10},(_,i)=>({id:'photo-'+String(i+1).padStart(2,'0'),name:'photos/photos/good/good_'+String(i+1).padStart(3,'0')+'.jpg',generation:'1',size:bytes.length,sha256:hash,expectedLabel:'NONE'}))};
  const provider={generateJson:async(args)=>{calls++;requests.push(args);if(refuse)throw refuse;assert.equal(args.prompt.includes('expectedLabel'),false);args.onUsage?.({promptTokenCount:100,candidatesTokenCount:5});return {label};},generateContent:async()=>assert.fail('Unexpected provider method')};
  const gemini=meterUnavailable?withDailyGeminiCallCap(provider,readDailyGeminiCallCapConfig({}),{store:{scope:'shared-firestore-transaction',reserveAttempt:async()=>{throw Object.assign(new Error('outage'),{code:'GEMINI_USAGE_UNAVAILABLE'});}}}):provider;
- const service=createApprovedPhotoService({inventory,gemini:listingOnly?undefined:gemini,model:'test-provider-double',storage:{getMetadata:async({name})=>{reads++;return{name,generation:changedBefore?'2':'1',size:bytes.length,contentType:'image/jpeg'};},download:async({name,generation})=>{assert.equal(generation,'1');return{name,contentType:'image/jpeg',bytes:corrupt?new Uint8Array([1]):bytes};}}});
+ const service=createApprovedPhotoService({inventory,gemini:listingOnly?undefined:gemini,model:'test-provider-double',storage:{getMetadata:async({name})=>{reads++;return{name,generation:changedBefore?'2':'1',size:bytes.length,contentType:'image/jpeg'};},download:async({name,generation})=>{assert.equal(generation,'1');return{name,contentType:'image/jpeg',bytes:corrupt?new Uint8Array([1]):served??bytes};}}});
  return{service,requests,get calls(){return calls;},get reads(){return reads;}};
 }
 test('approved photo listing is generic and never exposes paths, ground-truth labels or image bytes',async()=>{
@@ -58,6 +58,14 @@ test('a changed, corrupted or unreadable object is never served',async()=>{
   assert.doesNotMatch(JSON.stringify(image),/photos\/photos|good_|NONE/);
  }
 });
+test('an object of the right size with other contents is refused by its hash, served or classified', async () => {
+ const other = Uint8Array.from(jpeg); other[other.length - 3] ^= 0xff;
+ const c = setup({ served: other });
+ assert.equal((await c.service.image({ photoId: 'photo-01' })).ok, false);
+ assert.equal((await c.service.classify({ photoId: 'photo-01' })).ok, false);
+ assert.equal(c.calls, 0);
+});
+
 test('an unknown photo has no image and reads nothing',async()=>{
  const c=setup();assert.equal((await c.service.image({photoId:'photo-99'})).status,404);assert.equal(c.reads,0);
 });
