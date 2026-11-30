@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createToolRegistry } from "../src/arc/tools/index.js";
+import { approveJob } from "../src/commands/approve-job.js";
 import { getLot } from "../src/commands/get-lot.js";
 import { diagnoseUploadedPhoto } from "../src/commands/photos.js";
 import { updateLotConditions } from "../src/commands/update-conditions.js";
@@ -298,4 +299,39 @@ test("no message about a stored reading calls it a sensor reading", async () => 
     assert.doesNotMatch(readFileSync(new URL(`../${file}`, import.meta.url), "utf8"),
       /"[^"\n]*(?:stored sensor|sensor (?:reading|data)|simulated sensor)[^"\n]*"/i, file);
   }
+});
+
+test("the sign-in page offers any Google account", () => {
+  for (const file of ["site/login.html", "public/site/login.html"]) {
+    const page = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+    assert.doesNotMatch(page, /gmail\.com or google\.com/, file);
+    assert.match(page, /Use your Google account\./, file);
+  }
+});
+
+test("a Google approval needs the reviewed revision even where the guard setting is off", async () => {
+  const principal = await account("owner");
+  const result = await approveJob({ jobId: jobFor("owner"), lang: "en", currency: "INR", body: undefined }, {
+    principal, userSessionAuth: {}, lotRevisions: { enabled: true, enforceGuard: false, store: lotBackend().lotStore },
+    servicePorts: { approveJob: async () => assert.fail("Approval must not run without the review confirmation.") },
+  });
+  assert.deepEqual([result.ok, result.error.code], [false, "REVIEW_CONFIRMATION_REQUIRED"]);
+});
+
+test("a run trace is readable only by the account that made it", async (t) => {
+  const request = await googleServer(t);
+  const made = await request("/risk/similar-runs", { uid: "owner", method: "POST", json: { order, conditions } });
+  const { runId } = await made.json();
+  // The owner passes the ownership check and reaches the trace routes; the stranger is stopped before them.
+  const read = async (uid) => (await (await request(`/api/runs/${runId}/events`, { uid })).json()).error.code;
+  assert.equal(await read("owner"), "TRACE_NOT_FOUND");
+  assert.equal(await read("stranger"), "NOT_FOUND");
+});
+
+test("one account's floor events never appear in another account's feed", async (t) => {
+  const request = await googleServer(t);
+  assert.equal((await request("/evidence/diagnose-photo", { uid: "owner", method: "POST", body: photoForm() })).status, 200);
+  const feed = async (uid) => (await (await request("/api/lots", { uid })).json()).events.map((event) => event.type);
+  assert.deepEqual(await feed("owner"), ["defect.logged"]);
+  assert.deepEqual(await feed("stranger"), []);
 });
