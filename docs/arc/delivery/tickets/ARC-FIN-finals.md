@@ -624,11 +624,25 @@ NOT RUN: cost per call measured again with summary and photo, counter read-back 
 - Test plan: Preflight run signed out and signed in (acceptance step 1); no cookie value in output or repository.
 - Rollback: Records and a local tool; revert the commit.
 
-Results (NOT RUN)
+Results (built and tested offline on 30 November 2026; preflight against a deployed revision NOT RUN; independent review NOT RUN)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `a8dc216` content (run before the commits) | `node --test test/release-preflight.test.js test/release-config-files.test.js test/release-snapshot-tool.test.js` | 25 tests: 25 pass, 0 fail, 0 skipped | Release manager |
+| `c9b652e` | `node scripts/quality/check.mjs tree` | Passed | Release manager |
+| | `npm test`, `npm run eval:offline`, web build, browser tests | NOT RUN: left to the batch milestone | |
+| | Preflight signed out and signed in against a revision, including the live counter read with `--budget` | NOT RUN: no cloud or live call in this ticket | |
+| `723b83f` | `demo-runbook.md` fallbacks, forced fallback, rollback | NOT RUN | |
+| `b2c19a4` | `changes/2026-12-finals-release.md` | Written; every item NOT RUN, costs not checked | |
+
+Behaviour to know:
+
+- Exit 1 on a failed check; 2 with `--require-all` when a check is NOT RUN; otherwise 0.
+- The preflight no longer opens a demo session, uses a gcloud identity token or reads `gemini_daily_usage`.
+- The cookie file must be outside any git repository with mode 600. Its value is sent only to `BASE` over https (or loopback) and is not printed or written.
+- `--order-upload` defaults to on and needs the code on `arc/ARC-FIN-batch2` (`runtimeAvailability.orderUploadOpen`).
+- The Insights check uses this commit's contract, so run the tool from the release commit. `not_connected` sections are listed and do not fail; revisit when INS-06 and INS-09 merge.
+- Lot revision and approve-guard flags are not in `/api/status` and are not checked.
 
 ### ARC-FIN-GEM-03 Vertex time-outs (P0)
 - Goal: no call waits without limit.
