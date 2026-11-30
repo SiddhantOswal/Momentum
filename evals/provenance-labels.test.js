@@ -55,7 +55,7 @@ test("a refusal carries no Gemini chip and three suggestions from config", { tim
 test("a writer port cannot attach labels; the card labels come from config", { timeout: 3000 }, async () => {
   const answer = await answerOf(typedScores(() => ({ outcome: "shown", text: "Print scores 0.64.", labels: ["Measured"], generatedByGemini: false })), text("Can I trust the models?"));
   assert.equal(answer.generatedByGemini, true);
-  assert.deepEqual(answer.blocks.map(({ kind, labels }) => [kind, labels]), [["chart", ["Modeled, tested on 219 lots"]]]);
+  assert.deepEqual(answer.blocks.map(({ kind, labels }) => [kind, labels]), [["chart", ["Modeled, scored on 219 lots"]]]);
   assert.doesNotMatch(JSON.stringify(answer), /Measured/);
 });
 
@@ -86,12 +86,12 @@ test("a job or card reference carries no Gemini chip", () => {
 
 test("the model-score chart label is built from the sample count in config", () => {
   const [chart] = blocks({ intent: "get_status", resultRefs: [scoreRef] });
-  assert.deepEqual(chart.labels, [`Modeled, tested on ${modelAcceptance.holdout.sampleCount} lots`]);
+  assert.deepEqual(chart.labels, [`Modeled, scored on ${modelAcceptance.holdout.sampleCount} lots`]);
   const changed = {
     ...modelAcceptance, holdout: { ...modelAcceptance.holdout, sampleCount: 180 },
     models: modelAcceptance.models.map((model) => ({ ...model, sampleCount: 180 })),
   };
-  assert.deepEqual(createAnswerBlocks({ modelAcceptance: changed })({ resultRefs: [scoreRef] })[0].labels, ["Modeled, tested on 180 lots"]);
+  assert.deepEqual(createAnswerBlocks({ modelAcceptance: changed })({ resultRefs: [scoreRef] })[0].labels, ["Modeled, scored on 180 lots"]);
 });
 
 test("scores with different sample counts get the dictionary's fallback label", () => {

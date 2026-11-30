@@ -31,7 +31,7 @@ Gemini extracts and explains. Validated application tools and BigQuery perform c
 | **Photo Diagnosis** | Gemini classification of ten approved photos; selecting a photo does not itself make a provider call |
 | **Insights** | Model fit and modeled, held-out simulation estimates; no annualized or measured-savings claims |
 
-With Google sign-in, the current release keeps defect history, similar lots, photo diagnosis, Arc data answers, stored condition readings and the impact summary switched off.
+With Google sign-in, the current release keeps defect history, similar lots, photo diagnosis, Arc's metric queries, stored condition readings and the impact summary switched off.
 
 ## Run locally
 

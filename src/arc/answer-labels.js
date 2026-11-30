@@ -16,7 +16,7 @@ export const SENTENCES = Object.freeze({
 
 // Multi-word chips only: "Missing" or "Simulated" are also plain words a correct answer can use.
 export const SPEC_CHIPS = Object.freeze([
-  "Model estimate", "Modeled, tested on", "Modeled records", "Held-out test", "Approved sample",
+  "Model estimate", "Modeled, scored on", "Modeled records", "Held-out test", "Approved sample",
   "Prototype data, not live", "Synthetic demonstration", "Example value", "Confirmed by operator",
   "Entered by operator", "From order", "From catalog", "Reference plan", "From dataset", "Weather record",
   "Seasonal typical", "Demo session, simulated", "Draft, not confirmed", "Draft, not approved",
