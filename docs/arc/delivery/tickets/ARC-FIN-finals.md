@@ -117,11 +117,26 @@ Results (NOT RUN)
 - Test plan: `test/approved-photo-service.test.js` (inline bytes, hash mismatch, no names or labels in responses), `test/browser/explorer-photo.spec.js`; recorded inspection of all ten.
 - Rollback: Move traffic to the prior revision. Classification flag off.
 
-Results (NOT RUN)
+Results (built and tested offline on 30 November 2026; inspection of the ten photos NOT RUN; independent review NOT RUN)
+
+Commits `ca1f9c1`, `1cc62fd`, `f196b87`.
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `e5b2a2e` | `npm test` | 1455 tests: 1453 pass, 0 fail, 2 skipped | Engineer, lane B |
+| `e5b2a2e` | `npm run eval:offline` | 231 pass, 0 fail; photo-injection 16 of 16; approval-bypass 40 of 40 | Engineer, lane B |
+| `e5b2a2e` content | `npm run build` in `web/` | Built | Engineer, lane B |
+| `e5b2a2e` content | `PLAYWRIGHT_PORT=4397 PLAYWRIGHT_CHANNEL=chrome npm run test:ui` (run just before the commit) | 243 passed | Engineer, lane B |
+| `e5b2a2e` | `node scripts/quality/check.mjs tree` | Passed | Engineer, lane B |
+| base `db21bfd` with the new and changed tests and `src/photo-sanitize.js` | `node --test` on the Node test and eval files changed for PHO-01 and PHO-02 | 125 tests: 77 pass, 48 fail. Browser tests were not run against the base | Engineer, lane B |
+| | F5.5, inspection of all ten photos for people and branding, and their orientation once metadata is removed | NOT RUN: the images are not available locally | |
+| | Metadata removal and serving of the ten real objects; Vertex classification with inline bytes | NOT RUN: no cloud call. Tests use synthetic files | |
+
+Notes:
+
+- The Arc defect screen also shows the selected photo, since its sentence saying photos are not served would have become untrue (`web/src/components/arc/DefectScreens.tsx`).
+- Listing and images need `USTAAD_ENABLE_APPROVED_PHOTO_CLASSIFICATION` and `USTAAD_SYNTHETIC_ONLY`, but no live model setting. Switching the flag off hides the photos as well as classification.
+- A verified photo is cached per instance. A changed or withdrawn object stays served until the instance restarts; the browser keeps it for up to one hour.
 
 ### ARC-FIN-PHO-02 Upload with Gemini (P0)
 - Goal: accept a user photo safely and diagnose it.
@@ -132,11 +147,34 @@ Results (NOT RUN)
 - Test plan: New `test/photo-sanitize.test.js`; `test/defect-diagnosis-service.test.js`; new `evals/photo-injection.test.js` with six or more synthetic cases; live injection run recorded separately; acceptance step 7.
 - Rollback: Move traffic to the prior revision. Upload flag off. Reapply the exported bucket lifecycle config.
 
-Results (NOT RUN)
+Results (built and tested offline on 30 November 2026; live injection run NOT RUN; lifecycle rule not applied; daily limit not confirmed; independent review NOT RUN)
+
+Commits `945074a`, `e5b2a2e`.
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `e5b2a2e` | `npm test` | 1455 tests: 1453 pass, 0 fail, 2 skipped | Engineer, lane B |
+| `e5b2a2e` | `npm run eval:offline` | 231 pass, 0 fail; photo-injection 16 of 16; approval-bypass 40 of 40 | Engineer, lane B |
+| `e5b2a2e` content | `npm run build` in `web/` | Built | Engineer, lane B |
+| `e5b2a2e` content | `PLAYWRIGHT_PORT=4397 PLAYWRIGHT_CHANNEL=chrome npm run test:ui` (run just before the commit) | 243 passed | Engineer, lane B |
+| `e5b2a2e` | `node scripts/quality/check.mjs tree` | Passed | Engineer, lane B |
+| base `db21bfd` with the new and changed tests and `src/photo-sanitize.js` | `node --test` on the Node test and eval files changed for PHO-01 and PHO-02 | 125 tests: 77 pass, 48 fail. Browser tests were not run against the base | Engineer, lane B |
+| | Live injection run against Gemini | NOT RUN: no cloud call. `evals/photo-injection.test.js` shows containment in code only | |
+| | Bucket lifecycle rule for `uploads/` (change record, export, apply, read back) | NOT RUN | |
+| | Upload on a real phone, including a photo with camera orientation; acceptance step 7 | NOT RUN | |
+
+Before upload is switched on:
+
+- The owner confirms the daily limit (F-Q4). Proposed: `"photoUploads": {"perSessionPerDay": 5}` in `GEMINI_BUDGET_LIMITS`. Unset, upload is off; it also needs `USTAAD_GEMINI_BUDGET_POLICY=budget-v2`.
+- The lifecycle rule is applied first. The page already says uploads are deleted after 7 days and can be recovered for up to 7 more (F-Q3, owner to confirm the wording). Lifecycle timing is UNVERIFIED, and older `defects/` objects are not covered.
+
+Behaviour to know:
+
+- The limit counts distinct photos per account per IST day. The same photo sent again reuses its object and is not counted, but each run is a Gemini attempt under the shared limits.
+- The response no longer carries `photo.uri`, `confidence` or `modelUsage` (ADR-0018). Call cost for uploads has to be read from the budget counters.
+- `prompts/photo/v1/diagnosis.txt` was edited in place, so results before and after both record `photo/v1`.
+- A visible sign in plain words, with no digit, link, path, address or markup, is shown even if text in the photo caused it. Number words are not filtered.
+- Animated WebP and sides over 8192 pixels are refused. The 8192 value is a proposal; ADR-0018 gives none.
 
 ### ARC-FIN-INS-01 Plan index and due date (P0)
 - Goal: know each account's latest planned lots.
