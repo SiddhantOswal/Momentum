@@ -14,7 +14,7 @@ const CALL_COST = attemptCostMicroInr("explanation", USAGE);
 const CALLS_TO_CAP = 3;
 const MINUTE_LIMIT = 8;
 
-function setup({ holdProviderMs = 0 } = {}) {
+function setup({ holdProviderMs = 0, hold = () => sleep(holdProviderMs), now = () => NOON_IST } = {}) {
   const fake = fakeFirestore();
   const config = readGeminiBudgetConfig({
     USTAAD_GEMINI_BUDGET_POLICY: "budget-v2",
@@ -25,20 +25,20 @@ function setup({ holdProviderMs = 0 } = {}) {
   });
   assert.equal(config.configured, true);
   const store = createFirestoreBudgetStore({
-    projectId: "prepagent-hack", fetchImpl: fake.fetchImpl, tokenProvider: async () => "test-token", limits: config.limits, now: () => NOON_IST,
+    projectId: "prepagent-hack", fetchImpl: fake.fetchImpl, tokenProvider: async () => "test-token", limits: config.limits, now,
   });
   let providerCalls = 0;
   const client = {
-    generateContent: async ({ onUsage }) => { providerCalls += 1; await sleep(holdProviderMs); onUsage(USAGE); return "content"; },
+    generateContent: async ({ onUsage }) => { providerCalls += 1; await hold(); onUsage(USAGE); return "content"; },
     generateJson: async () => ({}),
   };
-  const gemini = withDailyGeminiCallCap(client, readDailyGeminiCallCapConfig({}), { store: budgetCapStore(store, { log: () => {} }), now: () => NOON_IST });
+  const gemini = withDailyGeminiCallCap(client, readDailyGeminiCallCapConfig({}), { store: budgetCapStore(store, { log: () => {} }), now });
   const call = () => gemini.generateContent({ role: "explanation", contents: [] });
   const spent = () => {
     const doc = fake.docs.get("projects/prepagent-hack/databases/(default)/documents/budget_counters/live_cost_day_all_20261130");
     return doc ? parseDocument(BudgetCounterDocSchema, doc).units : 0;
   };
-  return { call, spent, providerCalls: () => providerCalls };
+  return { call, spent, store, providerCalls: () => providerCalls };
 }
 
 test("a sequential burst ends at most one call over the rupee cap", async () => {
@@ -68,4 +68,33 @@ test("calls already in flight pass the rupee cap, by no more than the per-minute
   assert.equal(overshootCalls, admitted - CALLS_TO_CAP);
   // Once the responses are recorded the cap holds again.
   await assert.rejects(call(), { budgetCode: "BUDGET_COST_EXHAUSTED" });
+});
+
+test("calls in flight over a minute boundary can reach twice the per-minute limit", async () => {
+  // The last second of one IST minute, then the first of the next.
+  let instant = NOON_IST + 59_000;
+  const answers = [];
+  const { call, spent, store, providerCalls } = setup({ hold: () => new Promise((resolve) => answers.push(resolve)), now: () => instant });
+  // One micro-rupee under the cap, so every call admitted from here is spent past it.
+  await store.recordUsage({ dayWindow: "20261130", costMicroInr: CALL_COST * CALLS_TO_CAP - 1 });
+  const pending = [];
+  const outcomes = [];
+  for (const minute of [0, 1]) {
+    instant = NOON_IST + 59_000 + minute * 1000;
+    for (let i = 0; i <= MINUTE_LIMIT; i += 1) {
+      const before = providerCalls();
+      let refused;
+      pending.push(call().catch((error) => { refused = error.budgetCode; }));
+      while (providerCalls() === before && refused === undefined) await sleep(1);
+      outcomes.push(refused ?? "sent");
+    }
+  }
+  const oneMinute = [...Array(MINUTE_LIMIT).fill("sent"), "BUDGET_RATE_LIMITED"];
+  assert.deepEqual(outcomes, [...oneMinute, ...oneMinute]);
+  // One at a time, so the cost writes do not abort each other.
+  for (const [i, answer] of answers.entries()) {
+    answer();
+    await pending.filter((_, index) => outcomes[index] === "sent")[i];
+  }
+  assert.equal(spent() - CALL_COST * CALLS_TO_CAP, 2 * MINUTE_LIMIT * CALL_COST - 1);
 });

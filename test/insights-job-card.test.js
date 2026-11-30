@@ -14,6 +14,7 @@ import { createUserSessionAuth } from "../src/user-session-auth.js";
 import { planFields } from "./fixtures/account-plan.js";
 import { fakeFirestore } from "./fixtures/fake-firestore-transactions.js";
 import { jobSheetFixture } from "./fixtures/job-sheet.js";
+import { READ_FAILURE_CACHE_MS } from "../src/shared-read.js";
 
 const projectId = "prepagent-hack";
 const auth = createUserSessionAuth({ projectId, auth: {
@@ -129,7 +130,9 @@ test("another account sees no card, even one already cached or wrongly listed fo
   assert.equal(context.asked.length, 1);
 });
 
-test("an unreadable newest card is unavailable, not replaced by an older one, and is read again", async () => {
+test("an unreadable newest card is unavailable, not replaced by an older one, and is read again after a short time", async (t) => {
+  let clock = Date.now();
+  t.mock.method(Date, "now", () => clock);
   const context = setup();
   const older = await context.plan(first, 1);
   const newer = await context.plan(first, 2);
@@ -140,8 +143,12 @@ test("an unreadable newest card is unavailable, not replaced by an older one, an
   assert.deepEqual(await context.card(), unavailable);
   context.cards.set(newer.jobId, { ok: true, bytes: Buffer.from("%PDF-1.7\n%%EOF") });
   assert.deepEqual(await context.card(), unavailable);
-  assert.deepEqual(context.logged.map((line) => line.code), ["SERVICE_UNAVAILABLE", "JOB_CARD_PAGES_UNREADABLE"]);
+  assert.equal(context.asked.length, 1, "not read again at once");
+  clock += READ_FAILURE_CACHE_MS;
+  assert.deepEqual(await context.card(), unavailable);
+  assert.deepEqual(context.logged.map((line) => line.code), ["SERVICE_UNAVAILABLE", "SERVICE_UNAVAILABLE", "JOB_CARD_PAGES_UNREADABLE"]);
   context.cards.set(newer.jobId, await stored(2));
+  clock += READ_FAILURE_CACHE_MS;
   assert.equal((await context.card()).data.pages, 2);
 });
 

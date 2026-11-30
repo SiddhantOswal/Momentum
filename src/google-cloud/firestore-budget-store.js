@@ -131,8 +131,9 @@ export function createFirestoreBudgetStore({
     const { caps, sessionId, reserveWindowActive, pitch, counters } = planned;
     const used = (key) => current[key] ?? 0;
     const has = (key) => counters.some((counter) => counter.key === key);
-    // Spend is recorded after each response, so calls in flight can pass a cost cap: by up to minuteLimit calls
-    // (test/gemini-cost-cap-overshoot.test.js), plus sessionMinuteLimit for each presenter session in the window.
+    // Spend is recorded after each response, so calls in flight can pass a cost cap. Every role times out inside a
+    // minute (config/arc-models.json), so they come from at most two minute windows: about 2 x minuteLimit calls,
+    // plus 2 x sessionMinuteLimit for each presenter session (test/gemini-cost-cap-overshoot.test.js).
     if (used("cost") >= caps.cost) {
       return reserveWindowActive && !pitch && used("cost") < costCapMicroInr
         ? { code: "BUDGET_RESERVED_FOR_PITCH" }

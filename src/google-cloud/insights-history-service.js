@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { DefectSchema } from "../schemas.js";
+import { createSharedReads } from "../shared-read.js";
 import { BigQueryReadError } from "./bigquery-read-client.js";
 
 export const HISTORY_MONTHS = Object.freeze(
@@ -50,17 +51,20 @@ function monthsFrom(result) {
   });
 }
 
-/** Monthly modeled history, shared by every account and kept for a short time. A failure is not kept. */
+/** Monthly modeled history, shared by every account and kept for a short time. */
 export function createInsightsHistoryService({ bigquery, sql, now = Date.now, cacheMs = HISTORY_CACHE_MS } = {}) {
   if (!bigquery || typeof bigquery.query !== "function") {
     throw new TypeError("A bounded BigQuery read client is required.");
   }
   const query = sql ?? readFileSync(new URL("../../sql/insights/monthly_history.sql", import.meta.url), "utf8");
+  const shared = createSharedReads({ now });
   let cached;
   return async function queryMonthlyHistory({ signal } = {}) {
     if (cached && now() - cached.at < cacheMs) return cached.result;
-    const result = Object.freeze({ ok: true, months: monthsFrom(await bigquery.query({ sql: query, signal })) });
-    cached = { at: now(), result };
-    return result;
+    return shared("history", async (bounded) => {
+      const result = Object.freeze({ ok: true, months: monthsFrom(await bigquery.query({ sql: query, signal: bounded })) });
+      cached = { at: now(), result };
+      return result;
+    }, { signal });
   };
 }

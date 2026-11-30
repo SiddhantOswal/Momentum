@@ -33,6 +33,9 @@ export function registerInsightsRoutes(app, { requireSupervisor, commandResponse
     if (refused) return refused;
     const jobId = validateWith(JobIdSchema, c.req.query("jobId"), "Job ID failed validation.");
     if (!jobId.ok) return c.json(jobId.failure, 400);
-    return commandResponse(c, await getAttribution({ jobId: jobId.data }, commandContext(c)));
+    const result = await getAttribution({ jobId: jobId.data }, commandContext(c));
+    const wait = result.error?.retryAfterSeconds;
+    if (wait !== undefined) c.header("Retry-After", String(wait));
+    return commandResponse(c, result);
   });
 }

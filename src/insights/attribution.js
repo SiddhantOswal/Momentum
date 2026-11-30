@@ -3,7 +3,7 @@
 import { demoOwnsJob } from "../hackathon-demo-auth.js";
 import { getModelAcceptanceSummary, isModelSetAccepted } from "../model-acceptance.js";
 import { OrderProfileSchema, RunConditionsSchema } from "../schemas.js";
-import { accountOwnsJob } from "../user-session-auth.js";
+import { accountOwnsJob, isSessionPrincipal } from "../user-session-auth.js";
 import { AttributionResponseSchema } from "./contracts.js";
 
 const failure = (status, code, message, extra = {}) => ({ ok: false, status, error: { code, message }, ...extra });
@@ -39,7 +39,10 @@ export async function getAttribution({ jobId } = {}, context) {
       { modelAcceptance: getModelAcceptanceSummary(modelAcceptanceConfig) });
   }
   const result = await servicePorts.explainAttribution({
-    jobId, signal, loadPlan: () => storedPlan(jobId, context),
+    jobId, signal,
+    loadPlan: (bounded) => storedPlan(jobId, { ...context, signal: bounded }),
+    // Only a request that starts a new read counts against the account's data requests.
+    admit: () => (isSessionPrincipal(principal) ? context.accountQueryLimit?.take(principal) : undefined),
   });
   if (!result.ok) return result;
   return AttributionResponseSchema.parse({

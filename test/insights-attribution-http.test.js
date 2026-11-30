@@ -2,13 +2,16 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { Hono } from "hono";
 import { getCookie } from "hono/cookie";
 import modelAcceptanceConfig from "../config/model-acceptance.json" with { type: "json" };
+import { createAccountQueryLimit } from "../src/account-query-limit.js";
 import { authorizeSupervisor } from "../src/commands/authorize.js";
 import { createRiskAttributionService, EXPLAIN_COLUMNS } from "../src/google-cloud/risk-evidence-service.js";
 import { registerInsightsRoutes } from "../src/insights-routes.js";
 import { createConfiguredServicePorts } from "../src/service-ports.js";
+import { READ_FAILURE_CACHE_MS } from "../src/shared-read.js";
 import { createStoredJobSheetLookup } from "../src/stored-job-sheet-lookup.js";
 import { createUserSessionAuth, SESSION_COOKIE } from "../src/user-session-auth.js";
 import { jobSheetFixture } from "./fixtures/job-sheet.js";
@@ -47,7 +50,7 @@ const ENV = {
   GEMINI_BUDGET_LIMITS: JSON.stringify({ pool: "live", dayLimit: 300, sessionDayLimit: 40, ipDayLimit: 120, minuteLimit: 20, sessionMinuteLimit: 6 }),
 };
 
-function setup({ env = ENV, rows = bqRows(), queryStatus = 200, config = modelAcceptanceConfig } = {}) {
+function setup({ env = ENV, rows = bqRows(), queryStatus = 200, config = modelAcceptanceConfig, accountQueryLimit } = {}) {
   const requests = [];
   const bigquery = { rows, status: queryStatus };
   const servicePorts = createConfiguredServicePorts({
@@ -77,13 +80,15 @@ function setup({ env = ENV, rows = bqRows(), queryStatus = 200, config = modelAc
     commandResponse: (c, { status, ...body }) => c.json(body, body.ok ? 200 : status ?? 503),
     commandContext: (c) => ({
       principal: c.get("principal"), signal: c.req.raw.signal, servicePorts, lookupStoredJobSheet, modelAcceptanceConfig: config,
+      accountQueryLimit,
     }),
   });
   const get = async (uid, query) => {
     const response = await app.request(`http://localhost/insights/attribution${query}`, {
       headers: uid ? { Cookie: `${SESSION_COOKIE}=${uid}` } : {},
     });
-    return { status: response.status, cache: response.headers.get("cache-control"), body: await response.json() };
+    return { status: response.status, cache: response.headers.get("cache-control"),
+      retryAfter: response.headers.get("retry-after"), body: await response.json() };
   };
   return { get, jobs, reads, requests, bigquery, servicePorts };
 }
@@ -179,7 +184,9 @@ test("abstain targets and Print without ink are dropped, and advisory targets ar
     [["WARP", false], ["DELAM", false], ["CRACK", true]]);
 });
 
-test("a prediction that differs from the stored plan, or a BigQuery failure, is 503 and not cached", async () => {
+test("a prediction that differs from the stored plan, or a BigQuery failure, is 503 and kept only briefly", async (t) => {
+  let clock = Date.now();
+  t.mock.method(Date, "now", () => clock);
   for (const broken of [{ rows: bqRows({ ...RATES, WARP: RATES.WARP + 0.002 }) }, { rows: bqRows(RATES, ["WARP"]) }, { status: 500 }]) {
     const context = setup();
     Object.assign(context.bigquery, broken);
@@ -189,9 +196,56 @@ test("a prediction that differs from the stored plan, or a BigQuery failure, is 
     assert.equal(failed.body.error.code, "SERVICE_UNAVAILABLE");
     assert.equal(failed.body.rows, undefined);
     Object.assign(context.bigquery, { rows: bqRows(), status: 200 });
+    assert.equal((await context.get("first", `?jobId=${jobId}`)).status, 503);
+    assert.deepEqual([context.requests.length, context.reads.length], [1, 1]);
+    clock += READ_FAILURE_CACHE_MS;
     assert.equal((await context.get("first", `?jobId=${jobId}`)).status, 200);
     assert.equal(context.requests.length, 2);
   }
+});
+
+test("only a request that starts a read counts against the account limit", async () => {
+  const accountQueryLimit = createAccountQueryLimit({ limits: { perHour: 1, perDay: 5 } });
+  const context = setup({ accountQueryLimit });
+  const first = await planned(context);
+  const other = await planned(context, "first", {}, 2);
+  for (let i = 0; i < 3; i += 1) assert.equal((await context.get("first", `?jobId=${first}`)).status, 200);
+  const refused = await context.get("first", `?jobId=${other}`);
+  assert.deepEqual([refused.status, refused.body.error.code], [429, "ACCOUNT_QUERY_LIMIT"]);
+  assert.ok(Number(refused.retryAfter) > 0);
+  assert.deepEqual([context.requests.length, context.reads.length], [1, 1]);
+  assert.equal((await context.get("first", `?jobId=${first}`)).status, 200, "a cached job stays readable");
+});
+
+test("a presenter exempt from the limit is never refused", async () => {
+  const context = setup({ accountQueryLimit: createAccountQueryLimit({ limits: { perHour: 1, perDay: 1 }, isExempt: () => true }) });
+  for (const n of [1, 2, 3]) {
+    assert.equal((await context.get("first", `?jobId=${await planned(context, "first", {}, n)}`)).status, 200);
+  }
+});
+
+test("requests for one job share the read in flight, and one leaving does not fail the others", async () => {
+  const queries = [];
+  let admitted = 0;
+  const explain = createRiskAttributionService({ modelAcceptance: modelAcceptanceConfig,
+    bigquery: { query: ({ signal }) => new Promise((resolve, reject) => {
+      signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+      queries.push(resolve);
+    }) } });
+  const { order, conditions, recommended } = sheet("unused");
+  const loadPlan = async () => ({ ok: true, plan: { order: { ...order }, conditions, ...recommended } });
+  const admit = () => { admitted += 1; };
+  const leaving = new AbortController();
+  const first = explain({ jobId: "a", loadPlan, admit, signal: leaving.signal });
+  const left = assert.rejects(first, /left/);
+  const second = explain({ jobId: "a", loadPlan, admit });
+  await setImmediate();
+  leaving.abort(new Error("left"));
+  await left;
+  assert.equal(queries.length, 1);
+  queries[0](bqResponse(bqRows()));
+  assert.equal((await second).ok, true);
+  assert.equal(admitted, 1);
 });
 
 test("without an accepted model set, or with the flag off, nothing is queried", async () => {
