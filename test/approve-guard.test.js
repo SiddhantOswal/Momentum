@@ -243,3 +243,24 @@ test("a failed approval of the lot's current draft leaves it current and listed"
   assert.equal(context.read("lot_revisions", jobOne).status, "CURRENT");
   assert.deepEqual(retired, []);
 });
+
+test("a replaced draft left on the plan index after a failed approval is released and logged", async () => {
+  let context;
+  context = setup({ approve: async () => {
+    await context.planned(jobTwo, fingerprintTwo, 10);
+    return { ok: false, error: { code: "SERVICE_UNAVAILABLE", message: "The card was not stored." } };
+  } });
+  await context.planned();
+  const retired = [];
+  context.deps.liveStore.retire = async (jobId) => retired.push(jobId);
+  const { finishApproval } = context.store;
+  context.deps.lotRevisions.store = {
+    ...context.store, finishApproval: async (request) => ({ ...await finishApproval(request), unlisted: false }),
+  };
+  const result = await context.approve(valid);
+  assert.equal(result.ok, false);
+  assert.equal(context.read("lot_revisions", jobOne).status, "SUPERSEDED");
+  assert.deepEqual(retired, [jobOne]);
+  assert.deepEqual(context.logs.map((line) => JSON.parse(line)),
+    [{ event: "momentum_plan_index_not_updated", jobId: jobOne }]);
+});

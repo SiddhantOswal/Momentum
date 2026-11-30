@@ -3,9 +3,12 @@
  *
  * `lot_heads/{lotId}` holds the lot in progress; `lot_revisions/{jobId}` holds
  * one planned draft; `account_plans/{ownerSessionId}` lists the owner's latest
- * plans. Each operation that reads one document and writes another
- * runs in a single transaction, so a changed condition and the revision it
- * replaces are never saved apart. Nothing here calls Gemini, BigQuery or
+ * plans that have not been replaced. A commit that supersedes a listed revision
+ * also takes it off that list, except a released approval, which unlists it
+ * afterwards so that the release never depends on the list. Each operation that
+ * reads one document and writes another runs in a single transaction, so a
+ * changed condition and the revision it replaces are never saved apart. Nothing
+ * here calls Gemini, BigQuery or
  * Storage: those calls stay outside the transactions (design 3.1).
  *
  * Refusals are returned as `{ ok: false, code }`. A Firestore fault, or a
@@ -71,9 +74,11 @@ function firstChange(frozen, next) {
   return undefined;
 }
 
+const without = (entries, jobId) => entries.filter((entry) => entry.jobId !== jobId);
+
 // Sorted rather than prepended: an older registered revision can finish after a newer one.
 function withEntry(entries, entry) {
-  return [...entries.filter(({ jobId }) => jobId !== entry.jobId), entry]
+  return [...without(entries, entry.jobId), entry]
     .sort((a, b) => Date.parse(b.plannedAt) - Date.parse(a.plannedAt) || a.jobId.localeCompare(b.jobId))
     .slice(0, ACCOUNT_PLAN_LIMIT);
 }
@@ -158,14 +163,14 @@ export function createFirestoreLotStore({
     return read;
   }
 
-  function planIndexWrite(ownerSessionId, entry, read, instant) {
+  function planIndexWrite(ownerSessionId, entries, read, instant) {
     const doc = {
       schemaVersion: STATE_SCHEMA_VERSION,
       createdAt: read?.doc.createdAt ?? iso(instant),
       updatedAt: iso(instant),
       expiresAt: iso(instant + PLAN_INDEX_RETENTION_MS),
       ownerSessionId,
-      entries: withEntry(read?.doc.entries ?? [], entry),
+      entries,
       version: read ? read.doc.version + 1 : 0,
     };
     return {
@@ -175,6 +180,13 @@ export function createFirestoreLotStore({
       },
       currentDocument: currentDocumentPrecondition(read ? read.updateTime : null),
     };
+  }
+
+  /** The index write that takes a superseded revision off the list; none when it was not listed. */
+  async function unlistWrites(ownerSessionId, jobId, context, instant) {
+    const index = await readPlanIndex(ownerSessionId, context);
+    if (!index?.doc.entries.some((entry) => entry.jobId === jobId)) return [];
+    return [planIndexWrite(ownerSessionId, without(index.doc.entries, jobId), index, instant)];
   }
 
   function newHead(lotId, ownerSessionId, instant, fields = {}) {
@@ -224,7 +236,7 @@ export function createFirestoreLotStore({
   return Object.freeze({
     /**
      * Saves conditions on the head, merged by field. If a CURRENT revision's
-     * frozen conditions differ, that revision is superseded in the same commit.
+     * frozen conditions differ, that revision is superseded and unlisted in the same commit.
      */
     async saveConditions({ lotId, ownerSessionId, conditions, byRole, orderRef, reviewId, signal } = {}) {
       check(LotIdSchema, lotId, "The lot ID");
@@ -255,6 +267,7 @@ export function createFirestoreLotStore({
           writes.push(revisionWrite({
             ...revision.doc, status: "SUPERSEDED", supersededBy: null, supersededReason: reason,
           }, revision, instant));
+          writes.push(...await unlistWrites(ownerSessionId, revision.doc.jobId, context, instant));
         }
         return {
           writes,
@@ -355,21 +368,24 @@ export function createFirestoreLotStore({
         }
         const previousId = head.doc.currentJobId;
         const previous = previousId && previousId !== jobId ? await readRevision(previousId, context) : null;
+        // An edit may already have superseded it; that reason stays.
+        const replaced = previous?.doc.status === "CURRENT";
         const { ownerSessionId } = head.doc;
-        const index = plan ? await readPlanIndex(ownerSessionId, context) : null;
+        const index = plan || replaced ? await readPlanIndex(ownerSessionId, context) : null;
         const current = { ...doc, status: "CURRENT", revisionFingerprint };
         const writes = [
           headWrite({ ...head.doc, currentJobId: jobId, stage: "draft_review", version: head.doc.version + 1 }, head, instant),
           revisionWrite(current, revision, instant),
         ];
-        // An edit may already have superseded it; that reason stays.
-        const replaced = previous?.doc.status === "CURRENT";
         if (replaced) {
           writes.push(revisionWrite({ ...previous.doc, status: "SUPERSEDED", supersededBy: jobId }, previous, instant));
         }
-        if (plan) {
-          const entry = { ...plan, lotId, jobId, revisionNumber: doc.number, plannedAt: doc.createdAt };
-          writes.push(planIndexWrite(ownerSessionId, entry, index, instant));
+        // The replaced draft leaves before the limit is applied, so it never pushes another plan out.
+        const listed = index?.doc.entries ?? [];
+        let entries = replaced ? without(listed, previousId) : listed;
+        if (plan) entries = withEntry(entries, { ...plan, lotId, jobId, revisionNumber: doc.number, plannedAt: doc.createdAt });
+        if (plan || entries.length < listed.length) {
+          writes.push(planIndexWrite(ownerSessionId, entries, index, instant));
         }
         return { writes, result: { ok: true, revision: current, ...(replaced ? { replacedJobId: previousId } : {}) } };
       });
@@ -428,11 +444,16 @@ export function createFirestoreLotStore({
       });
     },
 
-    /** APPROVING becomes APPROVED, or returns to CURRENT when the approval failed. */
+    /**
+     * APPROVING becomes APPROVED, or returns to CURRENT when the approval failed. With a newer
+     * plan on the lot it is superseded instead, and `unlisted: false` reports that it could
+     * not then be taken off the owner's list.
+     */
     async finishApproval({ jobId, approved, signal } = {}) {
       check(JobIdSchema, jobId, "The job ID");
       if (typeof approved !== "boolean") throw new TypeError("The approval outcome is invalid.");
-      return transact(signal, async (context, instant) => {
+      let replacedOwner;
+      const settled = await transact(signal, async (context, instant) => {
         const revision = await readRevision(jobId, context);
         if (!revision) return { result: refuse("REVISION_NOT_REGISTERED") };
         const doc = revision.doc;
@@ -446,6 +467,7 @@ export function createFirestoreLotStore({
             ...doc, approvingLeaseExpiresAt: null,
             ...(newer ? { status: "SUPERSEDED", supersededBy: newer } : { status: "CURRENT" }),
           };
+          replacedOwner = newer ? head.doc.ownerSessionId : undefined;
           return { writes: [revisionWrite(released, revision, instant)], result: { ok: true, ...(newer ? { replaced: true } : {}) } };
         }
         const writes = [revisionWrite({
@@ -454,6 +476,18 @@ export function createFirestoreLotStore({
         if (head) writes.push(headWrite({ ...head.doc, stage: "approved", version: head.doc.version + 1 }, head, instant));
         return { writes, result: { ok: true } };
       });
+      if (!settled.replaced) return settled;
+      // A revision left APPROVING could never be settled once the lot has moved on, so the release
+      // commits alone. SUPERSEDED is final, and the reader hides an entry that stays behind.
+      try {
+        await transact(signal, async (context, instant) => {
+          const writes = await unlistWrites(replacedOwner, jobId, context, instant);
+          return writes.length > 0 ? { writes } : {};
+        });
+      } catch {
+        return { ...settled, unlisted: false };
+      }
+      return settled;
     },
   });
 }

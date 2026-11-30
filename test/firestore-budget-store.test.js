@@ -333,3 +333,24 @@ test("verified Google accounts have separate model and plan limits", async () =>
   assert.equal((await store.admitPlan({ principal: reopened, planKey: "plan-two" })).code, "PLAN_DAILY_LIMIT_REACHED");
   assert.equal((await store.admitPlan({ principal: second, planKey: "plan-two" })).ok, true);
 });
+
+test("admitPhotoUpload counts each photo once per account and IST day, and refuses past the limit", async () => {
+  const { store, fake, clock } = setup({ limits: { ...LIMITS, photoUploads: { perSessionPerDay: 2 } } });
+  const principal = session();
+  const upload = (photo, who = principal) => store.admitPhotoUpload({ principal: who, photoHash: photo.repeat(64) });
+  assert.deepEqual(await upload("a"), { ok: true, replayed: false, remaining: 1, dayWindow: "20261203" });
+  assert.deepEqual(await upload("b"), { ok: true, replayed: false, remaining: 0, dayWindow: "20261203" });
+  assert.deepEqual(await upload("c"), { ok: false, code: "PHOTO_DAILY_LIMIT_REACHED", retryAfterSeconds: 14.5 * 3600 });
+  assert.equal((await upload("a")).replayed, true, "the same photo again is not counted");
+  assert.equal((await upload("c", session())).ok, true, "another account has its own limit");
+  assert.equal(counter(fake, `live_photo_session_day_${principal.sessionId}_20261203`).units, 2);
+  clock.now += 15 * 3600 * 1000;
+  assert.deepEqual(await upload("a"), { ok: true, replayed: false, remaining: 1, dayWindow: "20261204" }, "the next day counts it again");
+  await assert.rejects(store.admitPhotoUpload({ principal: {}, photoHash: "a".repeat(64) }), TypeError);
+});
+
+test("photo admission is absent without a limit and fails closed when Firestore cannot be read", async () => {
+  assert.equal(setup().store.admitPhotoUpload, undefined);
+  const down = setup({ limits: { ...LIMITS, photoUploads: { perSessionPerDay: 2 } }, fake: fakeFirestore({ failReads: true }) });
+  assert.deepEqual(await down.store.admitPhotoUpload({ principal: session(), photoHash: "a".repeat(64) }), { ok: false, code: "BUDGET_UNAVAILABLE" });
+});

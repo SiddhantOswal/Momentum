@@ -1,12 +1,11 @@
 // Production sign-in: Google accounts through Firebase Authentication, held in an HttpOnly
 // Firebase session cookie (works for page requests and the live event stream alike).
-// Every eligible Google account has full access to its own records.
+// Every verified Google account, on any domain, has full access to its own records.
 import { createHash } from "node:crypto";
 
 export const SESSION_COOKIE = "__Host-momentum-session";
 export const SESSION_DAYS = 5;
 const verified = new WeakSet();
-const GOOGLE_EMAIL = /^[^\s@]+@(?:gmail|google)\.com$/i;
 
 export const isSessionPrincipal = (p) => p !== null && typeof p === "object" && verified.has(p);
 export const canApprove = (p) => p?.role === "manager" || p?.role === "supervisor";
@@ -39,9 +38,6 @@ export function createUserSessionAuth({ auth, projectId, now = () => Date.now() 
     if (!decoded || decoded.aud !== projectId || decoded.firebase?.sign_in_provider !== "google.com" || decoded.email_verified !== true ||
         typeof decoded.uid !== "string" || !/^[A-Za-z0-9:_-]{1,128}$/.test(decoded.uid) || !email) {
       return fail(401, "INVALID_AUTHENTICATION", "Sign in again with your Google account.");
-    }
-    if (!GOOGLE_EMAIL.test(email)) {
-      return fail(403, "EMAIL_DOMAIN_NOT_SUPPORTED", "Choose a Google account with a gmail.com or google.com address.");
     }
     const sessionId = createHash("sha256").update(JSON.stringify([projectId, decoded.uid])).digest("hex").slice(0, 32);
     const principal = Object.freeze({ uid: decoded.uid, sessionId, expiresAt, email, name: typeof decoded.name === "string" ? decoded.name : email, role: "manager", provider: "google.com", authorizationMode: "FIREBASE_SESSION" });

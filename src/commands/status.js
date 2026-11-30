@@ -7,7 +7,7 @@ import { getJobLifecycleAvailability } from "../service-ports.js";
 
 const integrationNames = {
   extractOrder: "PDF order extraction",
-  currentConditions: "stored sensor conditions",
+  currentConditions: "stored condition readings",
   predictRisk: "five-defect risk prediction",
   optimizeRisk: "lever optimization",
   findSimilarRuns: "historical similar-run evidence",

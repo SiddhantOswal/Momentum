@@ -159,7 +159,7 @@ LIMIT 1`,
       if (!decoded) {
         return {
           ok: false,
-          error: { code: "SERVICE_UNAVAILABLE", message: "No stored sensor reading is available for this plant." },
+          error: { code: "SERVICE_UNAVAILABLE", message: "No stored reading is available for this plant." },
         };
       }
       const { reading, sourceValue } = decoded;
@@ -225,7 +225,7 @@ LIMIT 1`,
       }));
       return {
         ok: false,
-        error: { code: "SERVICE_UNAVAILABLE", message: "Stored sensor conditions are unavailable." },
+        error: { code: "SERVICE_UNAVAILABLE", message: "Stored readings are unavailable." },
       };
     }
   };

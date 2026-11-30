@@ -18,7 +18,7 @@ export const recordedModelText = Object.freeze({
   }),
   explanation: "Humidity at 86% is a leading risk driver. WARP is predicted at 3.42%, compared with a typical 1.35%. The positive 0.9-point attribution indicates elevated risk under these conditions.",
   photoDiagnosis: JSON.stringify({
-    isCorrugatedBoard: true, label: "DELAM", severity: "MEDIUM", confidence: 0.834,
+    isCorrugatedBoard: true, label: "DELAM", severity: "MEDIUM",
     visibleSigns: ["Liner lifting at the edge"],
   }),
   photoClassification: JSON.stringify({ label: "CRACK" }),
@@ -123,9 +123,9 @@ export async function runRecordedRole(role, gemini) {
   if (role === "photoDiagnosis") {
     const service = createDefectDiagnosisService({
       storage: { upload: async () => {} }, gemini, bucket: "prepagent-hack-data", model: "gemini-3.5-flash",
-      now: fixedNow, id: () => "recorded",
+      now: fixedNow, admit: async () => ({ ok: true, dayWindow: "20261121" }),
     });
-    return service.diagnose({ bytes: jpeg });
+    return service.diagnose({ bytes: jpeg, principal: { sessionId: "0".repeat(32) } });
   }
   if (role === "photoClassification") {
     const service = createApprovedPhotoService({ storage: photoStorage, gemini, inventory, model: "gemini-3.5-flash", now: fixedNow });

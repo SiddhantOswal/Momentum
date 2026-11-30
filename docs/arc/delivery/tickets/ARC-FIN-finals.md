@@ -64,11 +64,43 @@ Results (NOT RUN)
 - Test plan: New `test/google-full-access.test.js` route and port matrix with a second account; `test/user-session-auth.test.js`, `test/google-login-http.test.js`, `test/pitch-claim.test.js`; `evals/approval-bypass.test.js`; timed run of five samples with history evidence on against 60 s.
 - Rollback: Move traffic to the prior revision. History evidence has its flag as a kill switch.
 
-Results (NOT RUN)
+Results (built and tested offline on 30 November 2026; F1.6 NOT RUN; independent review NOT RUN)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `fc324cf` | `npm test` | 1417 tests: 1415 pass, 0 fail, 2 skipped | Backend engineer |
+| `9ce70fd` | `npm run eval:offline` | 215 pass, 0 fail; approval-bypass 40 of 40; suites T4, T5, T11 and T13 are reported NOT BUILT | Backend engineer |
+| `9ce70fd` | `npm run build` in `web/` | Built | Backend engineer |
+| `9ce70fd` | `PLAYWRIGHT_PORT=4393 PLAYWRIGHT_CHANNEL=chrome npm run test:ui` | 238 passed | Backend engineer |
+| `fc324cf` | `node scripts/quality/check.mjs tree` | Passed | Backend engineer |
+| base `e8c2f42` with the new and changed tests | `node --test` on the five affected test files | 61 tests: 23 fail, 38 pass | Backend engineer |
+| | F1.6, five samples with history evidence on, timed against 60 s | NOT RUN: needs live BigQuery and Vertex AI | |
+| | Real Google sign-in on another domain; Firebase settings on the deployed project | NOT RUN: tests use a stand-in for Firebase | |
+
+After the independent check (verdict: merge with fixes)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `8320c21` | `npm test`, `npm run eval:offline`, web build, `npm run test:ui` | 1452 tests: 1450 pass, 0 fail, 2 skipped; 215 of 215; built; 238 passed | Delivery lead |
+| `8320c21` | Remove each new check in turn and run `test/google-full-access.test.js` | Each removal fails one test | Delivery lead |
+
+Open: the route matrix covers 11 routes on stand-in services; `getInsights` and `prepareJob` have no adapter in any sign-in mode. The photo `lotId` ownership check applies to Google principals only.
+
+Kept or changed against the ticket text:
+
+- Feedback that names a `lotId` is still refused (404) for Google accounts, on the design review instruction (ADR-0014 on `arc/ARC-FIN-integration`, `027a1e5`). `sql/similar_runs.sql` and `sql/seen_before.sql` show operator notes joined on `lot_id` to every account. It stays until the owner decides.
+- `GET /impact/summary` needs a session when Google sign-in is on. With it off the route is unchanged, because `/classic` calls it without one (`src/ui/workflow.js`).
+- `USTAAD_ENABLE_HISTORICAL_EVIDENCE` off: history routes answer unavailable, and Google accounts still plan, with no past lots.
+- Approved photos still need `USTAAD_SYNTHETIC_ONLY=true` besides their own switch.
+- `getInsights` and `prepareJob` have no adapter in any sign-in mode; `GET /insights/summary` answers unavailable.
+- The catalog metric was already enabled in `config/arc-metrics.json`.
+- `site/index.html` needed no change. `public/site/login.html` was rebuilt without the domain message.
+
+Existing operator notes can reach these places once history is on (contents not read; no cloud call was made):
+
+- `POST /evidence/seen-before` (`notes`), also inside the upload diagnosis response (`pastCases`). `/classic` prints them (`src/ui/components.js`).
+- `POST /risk/similar-runs` and the `evidence` of a planned draft (`operatorNote`), stored with the job and returned by `POST /jobs` and `GET /jobs/:id`. `/classic` prints them (`src/ui/workflow.js`).
+- No use of either field was found in `web/src`. The explanation prompt leaves notes out (`src/google-cloud/risk-evidence-service.js`), the PDF prints only lot, order, date and defect, and Arc answers drop them.
 
 ### ARC-FIN-ACC-02 Per-account limits (P0)
 - Goal: open access cannot drain the shared budget or BigQuery.
@@ -94,11 +126,26 @@ Results (NOT RUN)
 - Test plan: `test/approved-photo-service.test.js` (inline bytes, hash mismatch, no names or labels in responses), `test/browser/explorer-photo.spec.js`; recorded inspection of all ten.
 - Rollback: Move traffic to the prior revision. Classification flag off.
 
-Results (NOT RUN)
+Results (built and tested offline on 30 November 2026; inspection of the ten photos NOT RUN; independent review NOT RUN)
+
+Commits `ca1f9c1`, `1cc62fd`, `f196b87`.
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `e5b2a2e` | `npm test` | 1455 tests: 1453 pass, 0 fail, 2 skipped | Engineer, lane B |
+| `e5b2a2e` | `npm run eval:offline` | 231 pass, 0 fail; photo-injection 16 of 16; approval-bypass 40 of 40 | Engineer, lane B |
+| `e5b2a2e` content | `npm run build` in `web/` | Built | Engineer, lane B |
+| `e5b2a2e` content | `PLAYWRIGHT_PORT=4397 PLAYWRIGHT_CHANNEL=chrome npm run test:ui` (run just before the commit) | 243 passed | Engineer, lane B |
+| `e5b2a2e` | `node scripts/quality/check.mjs tree` | Passed | Engineer, lane B |
+| base `db21bfd` with the new and changed tests and `src/photo-sanitize.js` | `node --test` on the Node test and eval files changed for PHO-01 and PHO-02 | 125 tests: 77 pass, 48 fail. Browser tests were not run against the base | Engineer, lane B |
+| | F5.5, inspection of all ten photos for people and branding, and their orientation once metadata is removed | NOT RUN: the images are not available locally | |
+| | Metadata removal and serving of the ten real objects; Vertex classification with inline bytes | NOT RUN: no cloud call. Tests use synthetic files | |
+
+Notes:
+
+- The Arc defect screen also shows the selected photo, since its sentence saying photos are not served would have become untrue (`web/src/components/arc/DefectScreens.tsx`).
+- Listing and images need `USTAAD_ENABLE_APPROVED_PHOTO_CLASSIFICATION` and `USTAAD_SYNTHETIC_ONLY`, but no live model setting. Switching the flag off hides the photos as well as classification.
+- A verified photo is cached per instance. A changed or withdrawn object stays served until the instance restarts; the browser keeps it for up to one hour.
 
 ### ARC-FIN-PHO-02 Upload with Gemini (P0)
 - Goal: accept a user photo safely and diagnose it.
@@ -109,11 +156,38 @@ Results (NOT RUN)
 - Test plan: New `test/photo-sanitize.test.js`; `test/defect-diagnosis-service.test.js`; new `evals/photo-injection.test.js` with six or more synthetic cases; live injection run recorded separately; acceptance step 7.
 - Rollback: Move traffic to the prior revision. Upload flag off. Reapply the exported bucket lifecycle config.
 
-Results (NOT RUN)
+Results (built and tested offline on 30 November 2026; live injection run NOT RUN; lifecycle rule not applied; daily limit not confirmed; independent review NOT RUN)
+
+Commits `945074a`, `e5b2a2e`.
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `e5b2a2e` | `npm test` | 1455 tests: 1453 pass, 0 fail, 2 skipped | Engineer, lane B |
+| `e5b2a2e` | `npm run eval:offline` | 231 pass, 0 fail; photo-injection 16 of 16; approval-bypass 40 of 40 | Engineer, lane B |
+| `e5b2a2e` content | `npm run build` in `web/` | Built | Engineer, lane B |
+| `e5b2a2e` content | `PLAYWRIGHT_PORT=4397 PLAYWRIGHT_CHANNEL=chrome npm run test:ui` (run just before the commit) | 243 passed | Engineer, lane B |
+| `e5b2a2e` | `node scripts/quality/check.mjs tree` | Passed | Engineer, lane B |
+| base `db21bfd` with the new and changed tests and `src/photo-sanitize.js` | `node --test` on the Node test and eval files changed for PHO-01 and PHO-02 | 125 tests: 77 pass, 48 fail. Browser tests were not run against the base | Engineer, lane B |
+| | Live injection run against Gemini | NOT RUN: no cloud call. `evals/photo-injection.test.js` shows containment in code only | |
+| | Bucket lifecycle rule for `uploads/` (change record, export, apply, read back) | NOT RUN | |
+| | Upload on a real phone, including a photo with camera orientation; acceptance step 7 | NOT RUN | |
+
+Before upload is switched on:
+
+- The owner confirms the daily limit (F-Q4). Proposed: `"photoUploads": {"perSessionPerDay": 5}` in `GEMINI_BUDGET_LIMITS`. Unset, upload is off; it also needs `USTAAD_GEMINI_BUDGET_POLICY=budget-v2`.
+- The lifecycle rule is applied first. The page already says uploads are deleted after 7 days and can be recovered for up to 7 more (F-Q3, owner to confirm the wording). Lifecycle timing is UNVERIFIED, and older `defects/` objects are not covered.
+
+Behaviour to know:
+
+- The limit counts distinct photos per account per IST day. The same photo sent again reuses its object and is not counted, but each run is a Gemini attempt under the shared limits.
+- The response no longer carries `photo.uri`, `confidence` or `modelUsage` (ADR-0018). Call cost for uploads has to be read from the budget counters.
+- `prompts/photo/v1/diagnosis.txt` was edited in place, so results before and after both record `photo/v1`.
+- A visible sign in plain words, with no digit, link, path, address or markup, is shown even if text in the photo caused it. Number words are not filtered.
+- Animated WebP and sides over 8192 pixels are refused. The 8192 value is a proposal; ADR-0018 gives none.
+
+Independent test of the combined branch at `0f96ac8` (30 November 2026): merge with fixes. `npm test` 1492 tests, 1490 pass, 2 skipped; evals 231 of 231; browser 243. Its one required fix, a test for the approved-photo hash check, is committed. Security review at `d781127`: conditional go; the many-parts upload fault is fixed in `0f96ac8`.
+
+Open before upload is switched on: lifecycle rule applied and read back; owner values for the daily limit and retention; live injection run; upload from a real phone. Open before release: per-account limits (ACC-02); review of stored operator notes before history evidence is on; inspection of the ten photos. Recorded, not fixed: concurrent uploads can get 503 while slots remain (seen on the test double only); bytes inside kept JPEG segments are not decoded; a storage outage uses a daily slot.
 
 ### ARC-FIN-INS-01 Plan index and due date (P0)
 - Goal: know each account's latest planned lots.
@@ -136,7 +210,21 @@ Results (built on branch `arc/ARC-FIN-INS-01-plan-index`; independent QA NOT RUN
 | `e5094cf` | `npm run build` in `web/`, `npm run test:ui` | NOT RUN (no file under `web/` changed) | |
 | | Live Firestore, TTL policy (`changes/2026-11-30-account-plans-ttl.md`) | NOT RUN | |
 
-- A planned order ID longer than 120 characters is now refused with a validation error: the index schema in ADR-0015 stops there, and the failure would otherwise come after planning.
+- A planned order ID longer than 120 characters, or item code longer than 80, is refused with a validation error before planning: the index schema in ADR-0015 stops there, and the failure would otherwise come after planning.
+
+Repair round 1, after independent QA of `82cc1d2` (merge with fixes). QA of the repair NOT RUN.
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `0b4dfb8` | `npm test` | 1424 tests: 1422 pass, 0 fail, 2 skip | Backend engineer (builder) |
+| `0b4dfb8` | `npm run eval:offline` | 215 pass, 0 fail | Backend engineer (builder) |
+| `0b4dfb8` | 10 single source changes: Singapore day (two ways), lot ID match removed, caller abort swallowed, null scrap percentage as 0, index read outside the transaction, both length limits moved by one either way | Each made a test fail | Backend engineer (builder) |
+
+Known limits, behaviour unchanged:
+
+- Changed by INS-10. Superseded drafts count toward the 20 entries. On the fake store, one approved lot followed by 20 plans of a second lot dropped the approved lot from the index; after the last draft was superseded by a condition edit, `latestPlan` returned `no_plan` although the approved revision still exists.
+- Concurrent plans by one account contend on the index document. On the fake store, 2 or 3 at once all committed; with 4, 5 and 6 at once, 1, 2 and 3 were refused with `SERVICE_UNAVAILABLE`. Live Firestore behaviour is UNVERIFIED.
+- The index schema is strict. If a later release adds a field and is rolled back, the older release fails to read the documents already written with it, and planning is blocked for those accounts until the documents are deleted.
 - Open: the live value of `USTAAD_ENABLE_DURABLE_PO_REVIEWS` was not read. With it off every entry reads `review_unavailable`.
 
 ### ARC-FIN-INS-02 Latest-lot cards (P0)
@@ -289,11 +377,29 @@ Results (NOT RUN)
 - Test plan: New `insights-planning` test: ties, missing dates, Asia/Kolkata day boundary; hand check.
 - Rollback: Move traffic to the prior revision.
 
-Results (NOT RUN)
+Results (backend only, branch `arc/ARC-FIN-INS-08-planning`; the ticket is not complete; independent QA NOT RUN)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `359754a` | `node --test test/insights-planning.test.js test/insights-page-http.test.js` before the last test change | 22 pass, 0 fail | Backend engineer (builder) |
+| Before `359754a` | `test/insights-planning.test.js` with the three source files of the change removed | 9 fail, 0 pass | Backend engineer (builder) |
+| `359754a` | 10 single source changes: due today as late, missing dates first, no planned-time tie, no job ID tie, missing date as not late, UTC day, revision read twice, index read twice, approved plans dropped, failed revision read skipped | Each made a test in `test/insights-planning.test.js` fail | Backend engineer (builder) |
+| `359754a` | `npm test` | 1433 tests: 1431 pass, 0 fail, 2 skip | Backend engineer (builder) |
+| `359754a` | `npm run eval:offline` | 215 pass, 0 fail; suites reported NOT BUILT are unchanged | Backend engineer (builder) |
+| | Web cards, `web/src/pages/Planning.tsx` check, hand check, `npm run build` in `web/`, `npm run test:ui`, live Firestore | NOT RUN | |
+
+- Planning lists the visible entries of the index (ADR-0015 read rules, ADR-0016 section rules): `draft`, `approving` and `approved`. Superseded, failed, pending and missing revisions are left out.
+- The late state follows the due date alone, so an approved lot past its due date is late. Nothing records dispatch.
+- A failed read of any listed revision makes `planning` unavailable, so a partial list is never shown. `delivery` follows `latestPlan` and reads only up to the newest visible entry.
+- A page load now reads the index once and each listed revision once, at most 21 documents.
+
+Known limits:
+
+- Changed by INS-10. Superseded drafts count toward the 20 index entries. On the fake store, one approved lot with a later draft, followed by 20 plans of a second lot, left `planning` with one row (the newest draft); the approved lot and the first lot's draft had dropped out. `planning` can therefore show far fewer than 20 rows while older actionable plans exist. By the INS-01 result, if the remaining draft is then superseded, `delivery` and `planning` read `no_plan`.
+
+Open:
+
+- An approved revision stays visible when its lot is planned again, so one lot can have two rows (approved and draft). ADR-0016 lists entries, not lots; confirm this is intended.
 
 ### ARC-FIN-INS-09 Capacity (P0)
 - Goal: stage hours that have a basis, and entered operator hours.
@@ -309,6 +415,40 @@ Results (NOT RUN)
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
 | | NOT RUN | | |
+
+### ARC-FIN-INS-10 Replaced drafts leave the plan index (P0)
+- Goal: re-planning or editing one lot never pushes another lot's actionable plan off the 20 entries (owner decision, 30 November 2026).
+- Acceptance criteria: every commit that supersedes a listed revision removes its entry in the same transaction; approved and approving revisions stay; an approved lot survives 20 and more re-plans of another lot; a superseded draft frees its place on re-plan and on condition edit; no read per entry on a plan; existing index documents stay readable; approved and later draft of one lot remain two entries.
+- Files: `src/google-cloud/firestore-lot-store.js`, `docs/arc/delivery/adr/ADR-0015-latest-lot-index.md`
+- Depends on: INS-01, INS-08.
+- Owner role: Backend engineer (lane C).
+- Test plan: New cases in `test/account-plan-index.test.js` and `test/insights-page-http.test.js`.
+- Rollback: Move traffic to the prior revision. The document schema is unchanged.
+
+Results (independent QA NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| Before `4f27f23` | `node --test test/account-plan-index.test.js` with the store change removed | 13 pass, 7 fail | Backend engineer (builder) |
+| `4f27f23` | 11 single source changes: entry kept on edit, on re-plan and on failed approval; approving or approved removed on re-plan; index not read or not written without a new entry; unlisting every failed approval; removal after the limit; read outside the transaction; read with nothing superseded; reader showing superseded revisions | Each made a test fail | Backend engineer (builder) |
+| `4f27f23` | `npm test` | 1444 tests: 1442 pass, 0 fail, 2 skip | Backend engineer (builder) |
+| `4f27f23` | `npm run eval:offline` | 215 pass, 0 fail | Backend engineer (builder) |
+| | Live Firestore, `npm run build` in `web/`, `npm run test:ui` | NOT RUN | |
+
+Repair round 1, after QA of `c7e9334` (conditional pass). QA of the repair NOT RUN.
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `0583af0` | `npm test` | 1454 tests: 1452 pass, 0 fail, 2 skip | Backend engineer (builder) |
+| `0583af0` | `npm run eval:offline` | 215 pass, 0 fail | Backend engineer (builder) |
+| Before `0583af0` | 9 single source changes on the release path, its log line, the unlisted-job check and the snapshot abort handling, and 4 repeated from the first round | Each made a test fail | Backend engineer (builder) |
+
+- A failed approval with a newer plan now releases the revision first and unlists it in a second transaction. If the second step fails, the entry stays, hidden by the reader, and `momentum_plan_index_not_updated` is logged. A condition edit that supersedes a draft still fails closed.
+- One earlier `npm test` run on this work also failed "concurrent guarded requests share one re-check of an unverified result" (`test/model-version-binding.test.js`, 2 s time limit). It passed in three isolated runs and in the later full runs; the file is unchanged.
+
+- This replaces the known limits about superseded drafts recorded under INS-01 and INS-08. An approved or newer draft can still leave the index after 20 later entries that were not replaced.
+- Open: entries superseded before this change are not removed. Whether any deployed revision has written the collection is UNVERIFIED.
+- Open: contention on the index document now includes superseding condition edits and released approvals; not measured, live behaviour UNVERIFIED.
 
 ### ARC-FIN-SUM-01 Ask Insights (P0)
 - Goal: a checked 5 to 10 sentence summary through Arc.

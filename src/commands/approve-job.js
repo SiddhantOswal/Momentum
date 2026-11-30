@@ -78,10 +78,12 @@ export async function approveJob(input = {}, deps) {
   return result;
 }
 
-// The approval already ran. If this write is lost, the lease expires and the next approve takes it over.
+// The approval already ran. If this write is lost, the lease expires and the next approve takes it
+// over, unless the lot has been planned again; then the revision stays APPROVING.
 async function settleRevision(jobId, approved, { lotRevisions, liveStore, signal, log }) {
   try {
     const settled = await lotRevisions.store.finishApproval({ jobId, approved, signal });
+    if (settled.unlisted === false) log(JSON.stringify({ event: "momentum_plan_index_not_updated", jobId }));
     if (settled.replaced) await liveStore.retire(jobId);
   } catch (error) {
     if (error?.name === "AbortError") throw error;

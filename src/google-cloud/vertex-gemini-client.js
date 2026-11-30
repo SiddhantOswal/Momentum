@@ -23,6 +23,7 @@ function reportUsage(onUsage, payload) {
 // pass can exhaust the budget and return a cut-off fragment as the answer.
 const MAX_OUTPUT_TOKENS_LIMIT = 8192;
 const MAX_REQUEST_BYTES = 65536;
+const MAX_INLINE_BYTES = 10 * 1024 * 1024;
 
 // Finish reasons that mean a filter withheld the answer (vertex-safety-reference.md section 6).
 const SAFETY_FINISH_REASONS = new Set(["SAFETY", "PROHIBITED_CONTENT", "SPII", "BLOCKLIST", "MODEL_ARMOR", "IMAGE_SAFETY"]);
@@ -240,15 +241,26 @@ export function createVertexGeminiClient({
       return payload.candidates[0].content;
     },
 
-    async generateJson({ role, fileUri, mimeType, prompt, responseSchema, signal, onUsage } = {}) {
+    // The file comes from exactly one of `fileUri` (a Cloud Storage object) or `inlineData` (its bytes).
+    async generateJson({ role, fileUri, inlineData, mimeType, prompt, responseSchema, signal, onUsage } = {}) {
       const roleSettings = roleSettingsFor(role);
-      const uriMatch = typeof fileUri === "string"
-        ? fileUri.match(/^gs:\/\/([a-z0-9][a-z0-9._-]*)\/(.+)$/)
-        : undefined;
-      if (!uriMatch || uriMatch[2].split("/").some((part) => part === "" || part === "." || part === "..") ||
-          !/^[A-Za-z0-9._/-]+$/.test(uriMatch[2])) {
-        throw new VertexGeminiError("INVALID_FILE_URI", "Vertex AI file URI is invalid.");
+      if (inlineData !== undefined) {
+        if (fileUri !== undefined || !(inlineData instanceof Uint8Array) || inlineData.byteLength === 0 ||
+            inlineData.byteLength > MAX_INLINE_BYTES) {
+          throw invalidRequest("Vertex AI generation request is invalid.");
+        }
+      } else {
+        const uriMatch = typeof fileUri === "string"
+          ? fileUri.match(/^gs:\/\/([a-z0-9][a-z0-9._-]*)\/(.+)$/)
+          : undefined;
+        if (!uriMatch || uriMatch[2].split("/").some((part) => part === "" || part === "." || part === "..") ||
+            !/^[A-Za-z0-9._/-]+$/.test(uriMatch[2])) {
+          throw new VertexGeminiError("INVALID_FILE_URI", "Vertex AI file URI is invalid.");
+        }
       }
+      const filePart = inlineData === undefined
+        ? { fileData: { fileUri, mimeType } }
+        : { inlineData: { mimeType, data: Buffer.from(inlineData).toString("base64") } };
       if (typeof mimeType !== "string" || !/^[\w.+-]+\/[\w.+-]+$/.test(mimeType) ||
           typeof prompt !== "string" || prompt.length === 0 || prompt.length > 12000 ||
           responseSchema === null || typeof responseSchema !== "object" ||
@@ -261,7 +273,7 @@ export function createVertexGeminiClient({
         contents: [{
           role: "user",
           parts: [
-            { fileData: { fileUri, mimeType } },
+            filePart,
             { text: prompt },
           ],
         }],

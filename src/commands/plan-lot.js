@@ -15,12 +15,13 @@ import { revisionFingerprint } from "../revision-fingerprint.js";
 import { AccountPlanEntrySchema, LotIdSchema } from "../state-schemas.js";
 import { accountJobIdentity, accountOwnsLot, isSessionPrincipal } from "../user-session-auth.js";
 import { liveActor, liveLot } from "./live-events.js";
-import { lotFailure, lotStoreFailure } from "./lot-access.js";
+import { foreignLot, lotFailure, lotStoreFailure } from "./lot-access.js";
 import { readPurchaseOrderUpload } from "./purchase-order-upload.js";
 import { PAPER_MOISTURE_EXAMPLE_PCT } from "./update-conditions.js";
 import { validateWith, validationFailure } from "./validation.js";
 
 const ORDER_ID_MAX_LENGTH = AccountPlanEntrySchema.shape.orderId.maxLength;
+const ITEM_CODE_MAX_LENGTH = AccountPlanEntrySchema.shape.itemCode.maxLength;
 
 // The request already carried these values and a supervisor confirmed them, so they are frozen as confirmed.
 // A value keeps the source the server could confirm. Paper moisture planned at its example value keeps
@@ -286,12 +287,18 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
       code: "invalid_value",
       message: "Only the paper moisture example value can be planned as the example.",
     }]),
-    // The plan index holds order IDs up to this length; a longer one would fail after planning had been paid for.
+    // The plan index bounds both lengths; a longer value would fail after planning had been paid for.
     ...(operatorFields.data?.orderId?.length > ORDER_ID_MAX_LENGTH ? [{
       field: "orderId",
       path: ["orderId"],
       code: "too_long",
       message: `The order ID can be at most ${ORDER_ID_MAX_LENGTH} characters.`,
+    }] : []),
+    ...(operatorItemConfirmation.data?.itemCode.length > ITEM_CODE_MAX_LENGTH ? [{
+      field: "itemCode",
+      path: ["operatorItemConfirmation", "itemCode"],
+      code: "too_long",
+      message: `The item code can be at most ${ITEM_CODE_MAX_LENGTH} characters.`,
     }] : []),
     // Storage accepts only TEST- orders. Saying so here avoids predicting and explaining a plan that cannot be saved.
     ...(executionMode === "live-service" && operatorFields.data?.orderId && !operatorFields.data.orderId.startsWith("TEST-") ? [{
@@ -331,6 +338,8 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
   if (account && (lotRevisions?.enabled !== true || !lotRevisions.store)) {
     return lotFailure(503, "SERVICE_UNAVAILABLE", "Planning is unavailable until lot records are reachable.");
   }
+  // Refused before the plan is counted against the caller's daily limit.
+  if (account && lotId !== undefined && !accountOwnsLot(principal, lotId)) return foreignLot(principal);
   const scopedIdentity = account ? accountJobIdentity(principal, identity.identity)
     : hackathonAuth.enabled ? demoJobIdentity(principal, identity.identity) : identity.identity;
   const admitted = await admitPlan({ principal, identity: scopedIdentity, servicePorts, signal });

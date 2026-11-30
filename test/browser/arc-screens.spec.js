@@ -711,8 +711,9 @@ for (const theme of ['dark', 'light']) {
             blocks: [{ blockId: 'b1', kind: 'reference', ref: { kind: 'photo', id: 'photo-03' }, labels: ['Approved reference photo'], generatedByGemini: true }] } },
       ]);
       await page.route('**/evidence/approved-photos', (route) => route.fulfill(json(200, { ok: true,
-        photos: Array.from({ length: 10 }, (_, index) => ({ id: `photo-${String(index + 1).padStart(2, '0')}`, label: `Approved photo ${index + 1}` })),
-        provenance: 'Owner-consented demo/testing photos; image bytes and identifying branding are not exposed by this endpoint.' })));
+        photos: Array.from({ length: 10 }, (_, index) => ({ id: `photo-${String(index + 1).padStart(2, '0')}`, label: `Approved photo ${index + 1}`, imageUrl: `/evidence/approved-photos/photo-${String(index + 1).padStart(2, '0')}/image` })),
+        provenance: 'Ten owner-approved photos, shown to signed-in users with file metadata removed.' })));
+      await page.route('**/evidence/approved-photos/*/image', (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="80"/>' }));
       const panel = await openArc(page, { theme, hash: '#/photo' });
       await panel.getByRole('button', { name: /^Check a defect/ }).click();
       await expect(panel.getByRole('heading', { name: 'Check a defect' })).toBeVisible();
@@ -725,6 +726,7 @@ for (const theme of ['dark', 'light']) {
       await panel.getByRole('button', { name: 'Approved photo 3' }).click();
       await expect(panel.getByRole('button', { name: 'Approved photo 3' })).toHaveAttribute('aria-pressed', 'true');
       await expect(panel.getByText('Approved photo 3 of 10')).toBeVisible();
+      await expect(panel.getByRole('img', { name: 'Approved photo 3', exact: true })).toHaveAttribute('src', '/evidence/approved-photos/photo-03/image');
       await panel.getByRole('button', { name: 'Run diagnosis' }).click();
       await expect(panel.getByRole('heading', { name: 'Photo diagnosis' })).toBeVisible();
       const result = panel.getByRole('article').last();

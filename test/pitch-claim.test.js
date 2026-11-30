@@ -177,3 +177,24 @@ test("only an eligible Google account can use the reserve during its window", as
   assert.equal(after.reserveWindowActive, false);
   assert.equal(after.ok, false);
 });
+
+test("a presenter on any domain can be listed for the reserve, and a value that is not an address is refused", async () => {
+  const projectId = "prepagent-hack";
+  const google = createUserSessionAuth({
+    projectId,
+    auth: {
+      verifyIdToken: async () => assert.fail("Expected a session cookie."),
+      createSessionCookie: async () => assert.fail("Expected an existing session."),
+      verifySessionCookie: async (uid) => ({
+        uid, exp: Math.floor(Date.now() / 1000) + 3600, aud: projectId,
+        email: `${uid}@university.edu.sg`, email_verified: true, firebase: { sign_in_provider: "google.com" },
+      }),
+    },
+  });
+  const eligible = createPitchReserveEligibility("Presenter@University.edu.sg");
+  assert.equal(eligible((await google.authenticate("presenter")).principal), true);
+  assert.equal(eligible((await google.authenticate("attendee")).principal), false);
+  for (const raw of ["presenter", "presenter@", "presenter@domain", "a b@example.com"]) {
+    assert.throws(() => createPitchReserveEligibility(raw), TypeError, raw);
+  }
+});
