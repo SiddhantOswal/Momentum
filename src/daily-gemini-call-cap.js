@@ -13,8 +13,9 @@ const REPLAY_MESSAGE = "This Gemini call was already reserved.";
 // succeeds moments later. Waits are kept short so a retried call still fits the request limit.
 const TRANSIENT_STATUSES = new Set([429, 503]);
 const RETRY_WAITS_MS = Object.freeze([1000, 3000]);
-// The answer writer falls back to a template instead of calling again (spec J11, ADR-0012).
-const SINGLE_ATTEMPT_ROLES = new Set(["writer"]);
+// The answer writer and the page summary fall back to code-written text instead of calling again
+// (spec J11, ADR-0012, ADR-0017).
+const SINGLE_ATTEMPT_ROLES = new Set(["writer", "summary"]);
 
 function transient(error) {
   return error?.name === "VertexGeminiError" && TRANSIENT_STATUSES.has(error.detail?.status);

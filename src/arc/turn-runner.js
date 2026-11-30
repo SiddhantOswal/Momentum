@@ -7,10 +7,11 @@ import { runAsGeminiCaller } from "../gemini-caller-context.js";
 import { unavailable } from "../google-cloud/firestore-arc-client.js";
 import { TURN_LEASE_MS } from "../google-cloud/firestore-arc-session-store.js";
 import { arcOwnsJob, arcOwnsLot } from "./session-principal.js";
+import { codeSummary } from "../insights/summary-facts.js";
 import { IpKeySchema, ResultRefSchema, ToolNameSchema } from "../state-schemas.js";
 import { actionParamsSchema, takesParams } from "./action-params.js";
 import { answerBlocks } from "./answer-blocks.js";
-import { checkGrounding, checkWriterText } from "./answer-checks.js";
+import { checkGrounding, checkSummary, checkWriterText } from "./answer-checks.js";
 import { UNCHECKED_TEXT, factsFor, metricRef, renderTemplate as renderAnswerTemplate } from "./answer-render.js";
 import { canonicalJson } from "./canonical-json.js";
 import { preparePlanInputs } from "./lot-flow.js";
@@ -49,6 +50,8 @@ const blockedErrors = new Set(["CONFIRMATION_REQUIRED", "LOT_NOT_FOUND", "IN_PRO
   "ORDER_REVIEW_EXPIRED", "ORDER_LINE_NOT_CONFIRMABLE", "ORDER_SAMPLE_REQUIRED", "PLAN_DAILY_LIMIT_REACHED"]);
 // Steps that write the lot head; the next step must see what they wrote.
 const lotWriters = new Set(["set_conditions", "confirm_conditions"]);
+// Its answer is the page summary: checked Gemini sentences or code-written ones, never the template.
+const SUMMARY_TOOL = "summarize_insights";
 
 function taskRunIdFor(sessionId, clientTurnId) {
   const digest = sha256(`arc-run-v1:${sessionId}:${clientTurnId}`);
@@ -117,12 +120,13 @@ function eventView(run, event) {
  */
 export function createArcTurnRunner({
   sessionStore, taskRunStore, eventStore, lotStore, deps, config = arcConfig, now = Date.now,
-  preRoute, router, writer, renderReply, renderTemplate = renderAnswerTemplate,
+  preRoute, router, writer, summarizer, renderReply, renderTemplate = renderAnswerTemplate,
   attemptStore, geminiCap, readModelEffect, readToolEffect, log = () => {},
 }) {
   const actionIds = Object.keys(config.actions);
+  const ports = { router, writer, summary: summarizer };
   const generate = ({ role, request, reservationKey, signal, onUsage }) =>
-    (role === "router" ? router : writer)({ ...request, reservationKey, signal, onUsage });
+    ports[role]({ ...request, reservationKey, signal, onUsage });
   const gemini = attemptStore && withDailyGeminiCallCap({
     generateContent: generate, generateJson: generate,
   }, geminiCap, { store: attemptStore });
@@ -153,8 +157,8 @@ export function createArcTurnRunner({
     let run;
     let sequence = 0;
 
-    async function model(role, request) {
-      signal.throwIfAborted();
+    async function model(role, request, callSignal = signal) {
+      callSignal.throwIfAborted();
       if (!gemini || !IpKeySchema.safeParse(ipKey).success) throw turnError("BUDGET_UNAVAILABLE");
       if (attempts >= config.maxModelCalls) throw turnError("VALIDATION_ERROR");
       const reservationKey = `${turnKey}.${role === "router" ? 0 : 1}`;
@@ -162,12 +166,33 @@ export function createArcTurnRunner({
         return await runAsGeminiCaller({
           principal, ipKey, nextReservationKey: () => reservationKey, onReservation: () => { attempts += 1; },
         }, () =>
-          gemini.generateContent({ role, request, reservationKey, signal }));
+          gemini.generateContent({ role, request, reservationKey, signal: callSignal }));
       } catch (error) {
         if (error?.code !== "GEMINI_CALL_REPLAYED") throw error;
-        const effect = await readModelEffect?.({ sessionId, role, reservationKey, signal });
+        const effect = await readModelEffect?.({ sessionId, role, reservationKey, signal: callSignal });
         if (effect == null) throw error;
         return effect;
+      }
+    }
+
+    // One Gemini attempt at most. A refusal, a failure, a slow reply or a failed check all leave
+    // the code-written summary in place; only a cancelled request ends without one.
+    async function pageSummary(facts) {
+      if (typeof summarizer !== "function") return { outcome: "fallback", reason: "SERVICE_UNAVAILABLE" };
+      const deadline = AbortSignal.timeout(config.summaryTimeoutMs);
+      const bounded = AbortSignal.any([signal, deadline]);
+      try {
+        // Raced as well as passed on: a call that ignores the signal must not hold the answer.
+        const expired = new Promise((_resolve, reject) => {
+          bounded.addEventListener("abort", () => reject(bounded.reason), { once: true });
+        });
+        const request = { facts: facts.map(({ id, group, about }) => ({ id, group, about })) };
+        const reply = await Promise.race([expired, model("summary", request, bounded)]);
+        const checked = checkSummary(reply?.text, facts);
+        return checked.reason ? { outcome: "fallback", reason: checked.reason } : { outcome: "shown", text: checked.text };
+      } catch (error) {
+        if (signal.aborted) throw error;
+        return { outcome: "fallback", reason: deadline.aborted ? "SUMMARY_TIMEOUT" : safeCode(error?.budgetCode ?? error?.code) };
       }
     }
 
@@ -380,7 +405,9 @@ export function createArcTurnRunner({
     const data = [];
     let writable = false;
     let unlabelled = false;
+    let pageFacts;
     function collect(name, args, result, ref) {
+      if (name === SUMMARY_TOOL) pageFacts = result.facts;
       const facts = factsFor({ tool: name, args, result });
       if (facts) data.push(facts);
       if (facts && dataReturned(name, result)) writable = true;
@@ -400,8 +427,10 @@ export function createArcTurnRunner({
       if (step.status === "SUCCEEDED") {
         await emit("step.started", fields);
         await emit("step.succeeded", { ...fields, resultRef: step.resultRef });
-        if (discoveryTools.has(name) || dataTools.has(name)) {
+        if (discoveryTools.has(name) || dataTools.has(name) || name === SUMMARY_TOOL) {
           const result = boundResult(await registry.execute(name, argsParsed.data, context));
+          // A resumed turn has nothing to summarize if the page can no longer be read.
+          if (name === SUMMARY_TOOL && !result?.ok) return fail(safeCode(result?.error?.code));
           if (result?.ok) await rememberDiscovered(name);
           collect(name, argsParsed.data, result, step.resultRef);
         }
@@ -465,9 +494,12 @@ export function createArcTurnRunner({
       tools: toolSteps.map(({ tool }) => tool),
       resultRefs: toolSteps.flatMap(({ resultRef }) => resultRef ? [resultRef] : []),
     };
-    let template = answerTextSchema.parse(await renderTemplate({ ...summary, data, replyText }));
+    let template = answerTextSchema.parse(pageFacts ? codeSummary(pageFacts)
+      : await renderTemplate({ ...summary, data, replyText }));
     // The template meets the same grounding rule as the writer; the reply line is fixed copy from config.
-    const unchecked = Boolean(checkGrounding(template, replyText ? [...data, { fixedCopy: replyText }] : data));
+    // The page summary is built from its own facts in code, so it has nothing else to be checked against.
+    const unchecked = !pageFacts &&
+      Boolean(checkGrounding(template, replyText ? [...data, { fixedCopy: replyText }] : data));
     if (unchecked) {
       log({ event: "arc_answer_fallback", reason: "TEMPLATE_UNCHECKED" });
       template = UNCHECKED_TEXT;
@@ -477,7 +509,12 @@ export function createArcTurnRunner({
     const insufficient = data.some(({ status }) => status === "insufficient_data");
     // A value whose card cannot be rebuilt later (weather, BigQuery reads) would sit under the written
     // text with no label, so the template, which states its labels in words, is shown instead.
-    if (wantsWriter && writable && !insufficient && !unchecked && unlabelled) {
+    if (pageFacts) {
+      const { settingsVersion, promptVersion } = arcModelSettings.generation("summary");
+      summary.versions = { models: settingsVersion, summary: promptVersion };
+      outcome = await pageSummary(pageFacts);
+      if (outcome.outcome === "fallback") log({ event: "arc_answer_fallback", reason: outcome.reason });
+    } else if (wantsWriter && writable && !insufficient && !unchecked && unlabelled) {
       outcome = { outcome: "fallback", reason: "LABEL_NOT_REBUILDABLE" };
       log({ event: "arc_answer_fallback", reason: outcome.reason });
     } else if (wantsWriter && writable && !insufficient && !unchecked && typeof writer === "function") {

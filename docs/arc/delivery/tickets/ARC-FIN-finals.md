@@ -459,11 +459,34 @@ Repair round 1, after QA of `c7e9334` (conditional pass). QA of the repair NOT R
 - Test plan: New `arc-page-summary` test with adversarial outputs; `test/tool-registry.test.js`; `evals/numeric-fidelity.test.js`; browser spec; acceptance step 6.
 - Rollback: Move traffic to the prior revision. The fallback summary covers Gemini-only trouble.
 
-Results (NOT RUN)
+Results (backend only, branch `arc/ARC-FIN-SUM-01-ask-insights`; the ticket is not complete; independent QA NOT RUN)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `fb392f6` | `npm test` | 1521 tests, 1519 pass, 0 fail, 2 skip | AI engineer (builder) |
+| `fb392f6` | `npm run eval:offline` | 221 of 221 pass; six new cases (NF-SUM-1 to 4, PI-SUM-1, BYP-SUM-1) | AI engineer (builder) |
+| `fb392f6`, working tree before commit | 36 single changes to the checker, turn path, fact builder, budget wiring and tool, each run against `test/arc-page-summary.test.js` and `test/tool-registry.test.js` | Each made the run fail. Without the single-attempt rule the case is cancelled at its time limit | AI engineer (builder) |
+| `fb392f6` | Public documentation pages for Gemini 3.5 Flash and structured output, read 30 November 2026 | `gemini-3.5-flash` is GA and lists `asia-south1`; the structured output page documents `responseMimeType` and `responseSchema` | AI engineer (builder) |
+| | Live Gemini call, cost per call, web client, browser spec, `npm run test:ui`, acceptance step 6 | NOT RUN | |
+
+- One full `npm test` run on the working tree failed `each account sees only its own lots, and only the contract fields` in `test/insights-planning.test.js`; the next full run and 25 runs of that file passed. The file sets a 50 ms section limit; the cause is not confirmed.
+- F4.1, F4.2 and F4.10 are web work and are not built.
+- The snapshot serves `latestPlan`, `models`, `delivery` and `planning`. The other five sections are stated as not connected. A section that turns ready without a builder in `SUMMARY_PARTS` is described as shown on the page, with no figures.
+- Added beyond ADR-0017: every sentence needs a placeholder; connecting text is limited to ASCII letters, spaces, commas, full stops, colons and semicolons; the call has a 30 s limit (`summaryTimeoutMs`, proposed and not measured).
+- Superseded by repair round 1: the word list and the connecting-character rules are replaced by fixed openers and joiners (ADR-0017). The 800-character phrase limit is now 975.
+- A model figure is shown rounded to two decimals. An approved plan reads "a plan with simulated approval" for every account.
+- Fact phrases stay within 800 characters with the longest values the test uses (ADR-0017 decision 2). An item code longer than 24 characters, or with other than letters, digits and hyphens, reads "the planned item". The longest real catalog code is UNVERIFIED.
+- `config/arc.json` and `config/arc-models.json` keep their version strings.
+
+Repair round 1 (independent QA: NO-GO, the word list accepted 100 of 116 wrong or unsafe sentences; independent re-check NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `5e17c8d` | `npm test` | 1595 tests, 1593 pass, 0 fail, 2 skip | AI engineer (builder) |
+| `5e17c8d` | `npm run eval:offline` | 237 of 237 pass | AI engineer (builder) |
+| `5e17c8d` | The 116 QA sentences, copied to `test/fixtures/page-summary-refused.js` | All refused for form, digit or sentence count; the same facts in an allowed sentence pass | AI engineer (builder) |
+| `a833fd6`, `5e17c8d` | Single changes: start anchor removed, end anchor removed, case ignored, form check removed, joiner added, zero rule removed | Each made `test/arc-page-summary.test.js` fail; the end anchor only after `5e17c8d` | AI engineer (builder) |
+| | Live Gemini call with the new prompt, share of replies that pass | NOT RUN | |
 
 ### ARC-FIN-GEM-01 Limits and pitch reserve (P0)
 - Goal: protect the pitch path within budget.

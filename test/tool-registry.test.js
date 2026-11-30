@@ -19,10 +19,10 @@ const names = [
   "get_status", "list_samples", "read_order", "get_weather", "set_conditions", "plan_lot",
   "retry_explanation", "get_lot", "list_next_actions", "get_job", "get_job_card",
   "list_approved_photos", "diagnose_approved_photo", "search_defect_history", "query_metric",
-  "confirm_order", "confirm_conditions",
+  "confirm_order", "confirm_conditions", "summarize_insights",
 ];
 // Reached only from a fixed plan: never declared to the model and never in its allow-list.
-const codeOnly = ["retry_explanation", "confirm_order", "confirm_conditions"];
+const codeOnly = ["retry_explanation", "confirm_order", "confirm_conditions", "summarize_insights"];
 const auth = createHackathonDemoAuthenticator({
   mode: "HACKATHON_DEMO", syntheticOnly: true, auditEnabled: true, signingKey: "a".repeat(64),
 });

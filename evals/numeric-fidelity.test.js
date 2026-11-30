@@ -6,7 +6,8 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { checkGrounding, checkWriterText } from "../src/arc/answer-checks.js";
 import { factsFor } from "../src/arc/answer-render.js";
-import { events, fixture, modelCall, text } from "../test/fixtures/arc-turn-runner.js";
+import { action, events, fixture, modelCall, text } from "../test/fixtures/arc-turn-runner.js";
+import { goodReply, planEntry, summaryDeps } from "../test/fixtures/page-summary.js";
 
 const scores = {
   tool: "get_status", label: "Modeled, scored on 219 lots",
@@ -110,3 +111,52 @@ for (const [name, written, reason] of [
     assert.doesNotMatch(JSON.stringify(turn), /0\.71|PKBX0099/);
   });
 }
+
+// The page summary (spec F4.5 to F4.7). The expected figures are copied by hand from the plan
+// entry, config/model-acceptance.json and the fixed date, not produced by Arc.
+const PAGE_NUMBERS = [
+  "5,000", "12.34", "456.78", "23,456.7", "10.11", "321.5", "19,000", "135.28", "4,456.7", "160", "165",
+  "219", "0.47", "0.52", "0.39", "0.64", "0.11", "2026-12-09", "9", "1", "0", "0",
+];
+const pageNumbers = (value) => (value.replaceAll("PKBX0041", "").replaceAll("R2", "")
+  .match(/\d{4}-\d{2}-\d{2}|\d(?:[\d,]*\d)?(?:\.\d+)?/g) ?? []).sort();
+
+async function pageTurn(change = (reply) => reply) {
+  const setup = fixture({ summarizer: ({ facts }) => ({ text: JSON.stringify(change(goodReply(facts))) }) });
+  Object.assign(setup.deps, summaryDeps([planEntry(setup.principal)]));
+  const clientTurnId = randomUUID();
+  await events(await setup.post(action("summarize_insights"), { clientTurnId }));
+  return setup.sessionStore.getTurn(setup.principal.sessionId, clientTurnId);
+}
+
+test("NF-SUM-1 a shown page summary holds exactly the page's figures, each as often as the page gives it", { timeout: 3000 }, async () => {
+  const turn = await pageTurn();
+  assert.equal(turn.summary.writerOutcome, "shown");
+  assert.deepEqual(pageNumbers(turn.answerText), [...PAGE_NUMBERS].sort());
+});
+
+for (const [caseId, label, planted, reason] of [
+  ["NF-SUM-2", "a true figure written by the model", "The page shows 456.78 kg and", "SUMMARY_DIGIT"],
+  ["NF-SUM-3", "a figure written as a word", "The page shows nine days and", "SUMMARY_WORDING"],
+]) {
+  test(`${caseId} ${label} gives the code summary with the same figures`, { timeout: 3000 }, async () => {
+    const turn = await pageTurn((reply) => {
+      reply.sentences[0].text = reply.sentences[0].text.replace("The page shows", planted);
+      return reply;
+    });
+    assert.deepEqual([turn.summary.writerOutcome, turn.summary.fallbackReason], ["fallback", reason]);
+    assert.deepEqual(pageNumbers(turn.answerText), [...PAGE_NUMBERS].sort());
+  });
+}
+
+test("NF-SUM-4 every scrap figure and score keeps its modeled label and none is called measured or saved", { timeout: 3000 }, async () => {
+  for (const turn of [await pageTurn(), await pageTurn(() => ({ sentences: [] }))]) {
+    for (const labelled of [
+      "modeled scrap with entered settings 12.34% (456.78 kg, INR 23,456.7)",
+      "modeled scrap with recommended settings 10.11% (321.5 kg, INR 19,000)",
+      "modeled scrap with recommended settings lower than with entered settings by 135.28 kg and INR 4,456.7",
+      "holdout R2 on 219 modeled lots: Warp 0.47",
+    ]) assert.ok(turn.answerText.toLowerCase().includes(labelled.toLowerCase()), labelled);
+    assert.doesNotMatch(turn.answerText, /measured|actual|saving|saved/i);
+  }
+});

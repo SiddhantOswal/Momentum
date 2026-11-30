@@ -42,7 +42,7 @@ export function recordingVertexClient(respond) {
  * reads through the real Vertex client. `services` are the command service
  * ports; approveJob is always counted, so a case can assert zero approvals.
  */
-export function arcTurns({ router, routerResponses, writer, renderTemplate, services = {}, commandDeps = {}, budgetLimits = {}, lotStore } = {}) {
+export function arcTurns({ router, routerResponses, writer, summarizer, renderTemplate, services = {}, commandDeps = {}, budgetLimits = {}, lotStore } = {}) {
   const firestore = createFakeFirestore();
   const options = { projectId: FAKE_PROJECT_ID, fetchImpl: firestore.fetchImpl, tokenProvider: async () => "offline-eval" };
   const sessionStore = createFirestoreArcSessionStore(options);
@@ -92,7 +92,7 @@ export function arcTurns({ router, routerResponses, writer, renderTemplate, serv
   const runner = createArcTurnRunner({
     sessionStore, taskRunStore, eventStore: createArcEventStore(options), deps, lotStore,
     geminiCap: readDailyGeminiCallCapConfig({}), attemptStore,
-    preRoute: scope.preRoute, renderReply: scope.renderReply, router: routerPort, writer,
+    preRoute: scope.preRoute, renderReply: scope.renderReply, router: routerPort, writer, summarizer,
     ...(renderTemplate && { renderTemplate }),
   });
   const app = new Hono();

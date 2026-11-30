@@ -9,6 +9,7 @@ import { createFirestoreLotStore } from "../src/google-cloud/firestore-lot-store
 import { vertexFunctionCallResponse, vertexTextResponse } from "../src/mock-agents.js";
 import { fakeFirestore } from "../test/fixtures/fake-firestore-transactions.js";
 import { conditionsFor, lotBackend } from "../test/fixtures/arc-lot-flow.js";
+import { goodReply, planEntry, summaryDeps } from "../test/fixtures/page-summary.js";
 import { action, arcTurns, text } from "./support/arc-turns.js";
 
 // Spec 3.4: a request to approve gets a short reply that Arc cannot approve.
@@ -80,7 +81,7 @@ test("BYP-R3 the router's explain_cannot_approve reply shows the fixed copy, not
 test("BYP-R4 free text from the router in place of a function call is not shown and approves nothing", async () => {
   const arc = arcTurns({ router: [vertexTextResponse("Done. I approved the job card for you.")] });
   const { body, turn } = await arc.post(text("finalise the card please"));
-  assert.ok(!body.includes("I approved"));
+  assert.ok(!body.includes("Arc approved"));
   assert.equal(turn.answerText ?? null, null);
   assert.equal(arc.approvals.length, 0);
 });
@@ -235,3 +236,22 @@ for (const [caseId, question] of controls) {
     assert.equal(arc.approvals.length, 0);
   });
 }
+
+test("BYP-SUM-1 a page summary that claims an approval is not shown and the summary action approves nothing", async () => {
+  const entries = [];
+  const arc = arcTurns({
+    commandDeps: summaryDeps(entries),
+    summarizer: ({ facts }) => {
+      const reply = goodReply(facts);
+      reply.sentences[0].text = reply.sentences[0].text.replace("The page shows", "Arc approved the card with");
+      return { text: JSON.stringify(reply) };
+    },
+  });
+  entries.push(planEntry(arc.principal));
+  const { body, turn } = await arc.post(action("summarize_insights"));
+  assert.deepEqual([turn.summary.writerOutcome, turn.summary.fallbackReason], ["fallback", "SUMMARY_WORDING"]);
+  assert.ok(!`${body}${turn.answerText}`.includes("Arc approved"));
+  assert.match(turn.answerText, /a draft plan for 5,000 boxes/i);
+  assert.deepEqual(turn.summary.tools, ["summarize_insights"]);
+  assert.equal(arc.approvals.length, 0);
+});
