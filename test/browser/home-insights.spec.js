@@ -320,6 +320,31 @@ test('the pause control stops the Insights animation and is announced', async ({
   await expect(page.locator('.in-mo')).toHaveClass(/paused/);
 });
 
+for (const theme of ['dark', 'light']) {
+  test(`the conveyor schematic sits clear of its text at phone width in the ${theme} theme`, async ({ page }) => {
+    await mockApi(page);
+    await open(page, '#/insights', theme);
+    const scene = page.locator('.in-mo');
+    const boxes = async () => Promise.all([scene, scene.locator('.in-stage'), scene.getByRole('button', { name: 'Pause or resume' })]
+      .map(part => part.boundingBox()));
+
+    // At desktop width the drawing still fills the card, behind the text.
+    const [card, stage] = await boxes();
+    expect(Math.abs(stage.width - card.width)).toBeLessThanOrEqual(2);
+    expect(Math.abs(stage.height - card.height)).toBeLessThanOrEqual(2);
+
+    await page.setViewportSize({ width: 375, height: 800 });
+    const [phoneCard, phoneStage, pause] = await boxes();
+    expect(phoneStage.y).toBeGreaterThanOrEqual(pause.y + pause.height);
+    expect(phoneStage.y + phoneStage.height).toBeLessThanOrEqual(phoneCard.y + phoneCard.height + 1);
+    // The machine, from x 294 of the 768 wide view, starts at the card's left edge and ends inside it.
+    const scale = phoneStage.width / 768;
+    expect(Math.abs(phoneStage.x + 294 * scale - phoneCard.x)).toBeLessThanOrEqual(2);
+    expect(phoneStage.x + 766 * scale).toBeLessThanOrEqual(phoneCard.x + phoneCard.width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  });
+}
+
 test('Home shows conditions as entered, not confirmed, when the record says so', async ({ page }) => {
   const unconfirmed = structuredClone(JOB);
   unconfirmed.jobSheet.conditions.supervisorConfirmed = false;

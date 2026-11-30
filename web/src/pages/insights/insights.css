@@ -124,8 +124,12 @@
 }
 @media (max-width: 767px) {
   .m .in-cmp { grid-template-columns: 1fr; }
-  .m .in-mo { min-height: 520px; }
-  .m .in-scene-txt { left: 20px; top: 20px; width: auto; right: 20px; }
+  /* Text first, then the schematic. The drawing is enlarged and shifted so that --vis shows
+     x 294 to 768 of its 768 wide view, which holds the whole machine. The cap keeps it from
+     growing too tall on wider screens; the card takes the stage colour so the sides match. */
+  .m .in-mo { --vis: min(100%, 440px); display: flex; flex-direction: column; min-height: 0; background: var(--stg); }
+  .m .in-scene-txt { position: static; order: -1; width: auto; padding: 20px 20px 0; }
+  .m .in-stage { position: static; flex: none; align-self: flex-start; width: calc(var(--vis) * 768 / 474); height: auto; aspect-ratio: 768 / 612; margin-left: calc((100% - var(--vis)) / 2 - var(--vis) * 294 / 474); }
   .m .in-attr { flex-wrap: wrap; padding: 8px 0; }
   .m .in-attr > span:first-child { width: 100%; }
 }
