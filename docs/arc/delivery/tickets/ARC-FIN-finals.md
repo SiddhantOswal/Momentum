@@ -136,7 +136,21 @@ Results (built on branch `arc/ARC-FIN-INS-01-plan-index`; independent QA NOT RUN
 | `e5094cf` | `npm run build` in `web/`, `npm run test:ui` | NOT RUN (no file under `web/` changed) | |
 | | Live Firestore, TTL policy (`changes/2026-11-30-account-plans-ttl.md`) | NOT RUN | |
 
-- A planned order ID longer than 120 characters is now refused with a validation error: the index schema in ADR-0015 stops there, and the failure would otherwise come after planning.
+- A planned order ID longer than 120 characters, or item code longer than 80, is refused with a validation error before planning: the index schema in ADR-0015 stops there, and the failure would otherwise come after planning.
+
+Repair round 1, after independent QA of `82cc1d2` (merge with fixes). QA of the repair NOT RUN.
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `0b4dfb8` | `npm test` | 1424 tests: 1422 pass, 0 fail, 2 skip | Backend engineer (builder) |
+| `0b4dfb8` | `npm run eval:offline` | 215 pass, 0 fail | Backend engineer (builder) |
+| `0b4dfb8` | 10 single source changes: Singapore day (two ways), lot ID match removed, caller abort swallowed, null scrap percentage as 0, index read outside the transaction, both length limits moved by one either way | Each made a test fail | Backend engineer (builder) |
+
+Known limits, behaviour unchanged:
+
+- Superseded drafts count toward the 20 entries. On the fake store, one approved lot followed by 20 plans of a second lot dropped the approved lot from the index; after the last draft was superseded by a condition edit, `latestPlan` returned `no_plan` although the approved revision still exists.
+- Concurrent plans by one account contend on the index document. On the fake store, 2 or 3 at once all committed; with 4, 5 and 6 at once, 1, 2 and 3 were refused with `SERVICE_UNAVAILABLE`. Live Firestore behaviour is UNVERIFIED.
+- The index schema is strict. If a later release adds a field and is rolled back, the older release fails to read the documents already written with it, and planning is blocked for those accounts until the documents are deleted.
 - Open: the live value of `USTAAD_ENABLE_DURABLE_PO_REVIEWS` was not read. With it off every entry reads `review_unavailable`.
 
 ### ARC-FIN-INS-02 Latest-lot cards (P0)
