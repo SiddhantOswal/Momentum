@@ -21,3 +21,4 @@ Applies to every session and every agent. Every agent brief includes it. It adds
 - A builder never reviews their own work. After three failed repair rounds on one fault, record the blocker and ask.
 - Do not edit a worktree another session is working in.
 - Nothing in the approved plan is dropped without the owner's decision.
+- Run the full suites once at each batch milestone and at the release gate. In between, run the tests that cover the changed files, and do not repeat a run already made on the same code. Anything not rerun on new code is NOT RUN.
