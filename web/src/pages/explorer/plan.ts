@@ -124,7 +124,7 @@ export function useCurrentPlan(): PlanState {
 
 export type ModelScore = { defect: string; r2: number | null; sampleCount?: number | null; useClass?: "optimizer" | "advisory" | "abstain" };
 
-/** Model scores from `/api/status`. Only `r2` and `sampleCount` are read; the retired pass levels are not. */
+/** Model scores and use classes from `/api/status`; the retired pass levels are not read. */
 export function useModelScores(): ModelScore[] | "loading" | "error" {
   const [scores, setScores] = useState<ModelScore[] | "loading" | "error">("loading");
   useEffect(() => {
