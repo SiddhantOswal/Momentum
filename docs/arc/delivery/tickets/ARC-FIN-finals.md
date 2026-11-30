@@ -345,10 +345,10 @@ Results (backend only, branch `arc/ARC-FIN-SUM-01-ask-insights`; the ticket is n
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| `295d84f` | `npm test` | 1521 tests, 1519 pass, 0 fail, 2 skip | AI engineer (builder) |
-| `295d84f` | `npm run eval:offline` | 221 of 221 pass; six new cases (NF-SUM-1 to 4, PI-SUM-1, BYP-SUM-1) | AI engineer (builder) |
-| before `bf053a0`, working tree | 36 single changes to the checker, turn path, fact builder, budget wiring and tool, each run against `test/arc-page-summary.test.js` and `test/tool-registry.test.js` | Each made the run fail. Without the single-attempt rule the case is cancelled at its time limit. Two forms of refused wording added afterwards were not part of this run | AI engineer (builder) |
-| `295d84f` | Public documentation pages for Gemini 3.5 Flash and structured output, read 30 November 2026 | `gemini-3.5-flash` is GA and lists `asia-south1`; the structured output page documents `responseMimeType` and `responseSchema` | AI engineer (builder) |
+| `fb392f6` | `npm test` | 1521 tests, 1519 pass, 0 fail, 2 skip | AI engineer (builder) |
+| `fb392f6` | `npm run eval:offline` | 221 of 221 pass; six new cases (NF-SUM-1 to 4, PI-SUM-1, BYP-SUM-1) | AI engineer (builder) |
+| `fb392f6`, working tree before commit | 36 single changes to the checker, turn path, fact builder, budget wiring and tool, each run against `test/arc-page-summary.test.js` and `test/tool-registry.test.js` | Each made the run fail. Without the single-attempt rule the case is cancelled at its time limit | AI engineer (builder) |
+| `fb392f6` | Public documentation pages for Gemini 3.5 Flash and structured output, read 30 November 2026 | `gemini-3.5-flash` is GA and lists `asia-south1`; the structured output page documents `responseMimeType` and `responseSchema` | AI engineer (builder) |
 | | Live Gemini call, cost per call, web client, browser spec, `npm run test:ui`, acceptance step 6 | NOT RUN | |
 
 - One full `npm test` run on the working tree failed `each account sees only its own lots, and only the contract fields` in `test/insights-planning.test.js`; the next full run and 25 runs of that file passed. The file sets a 50 ms section limit; the cause is not confirmed.
@@ -356,7 +356,8 @@ Results (backend only, branch `arc/ARC-FIN-SUM-01-ask-insights`; the ticket is n
 - The snapshot serves `latestPlan`, `models`, `delivery` and `planning`. The other five sections are stated as not connected. A section that turns ready without a builder in `SUMMARY_PARTS` is described as shown on the page, with no figures.
 - Added beyond ADR-0017: every sentence needs a placeholder; connecting text is limited to ASCII letters, spaces, commas, full stops, colons and semicolons; the call has a 30 s limit (`summaryTimeoutMs`, proposed and not measured).
 - The word list cannot be complete (ADR-0017). The AI safety reviewer should attack it; a miss moves the check to a list of allowed words.
-- A model figure is shown rounded to two decimals. An approved plan reads "approved plan (approval simulated)" for every account.
+- A model figure is shown rounded to two decimals. An approved plan reads "a plan with simulated approval" for every account.
+- Fact phrases stay within 800 characters with the longest values the test uses (ADR-0017 decision 2). An item code longer than 24 characters, or with other than letters, digits and hyphens, reads "the planned item". The longest real catalog code is UNVERIFIED.
 - `config/arc.json` and `config/arc-models.json` keep their version strings.
 
 ### ARC-FIN-GEM-01 Limits and pitch reserve (P0)
