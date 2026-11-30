@@ -317,11 +317,19 @@ Abstain warning (independent QA NOT RUN)
 - Test plan: New `insights-attribution-http` test: ownership, cache, zero budget reservations, BigQuery failure.
 - Rollback: Move traffic to the prior revision.
 
-Results (NOT RUN)
+Results (backend only, branch `arc/ARC-FIN-INS-04-attribution-history`; the ticket is not complete; independent QA NOT RUN)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `8adc456` | `npm test` | 1534 tests, 1532 pass, 2 skipped. One earlier run on the same code failed `rows run by due date, missing dates last, then planned time, then job ID` (`test/insights-planning.test.js`, 50 ms section time-out); it passed alone and on the next full run | Backend engineer (builder), 30 November 2026 |
+| `9044e2e` | `test/insights-attribution-http.test.js` against a copy with ownership, cache, currency check, acceptance check or version guard removed one at a time | At least one test fails each time; the file fails on `src/` from `3c3754a` | Backend engineer (builder), 30 November 2026 |
+| `9044e2e` | `npm run eval:offline` | 231 of 231 pass | Backend engineer (builder), 30 November 2026 |
+| | Live query against the deployed models; time per request | NOT RUN | |
+| | Web change (`web/src/pages/insights/Attribution.tsx`) | NOT RUN | |
+
+- Flag: `USTAAD_ENABLE_RISK_PREDICTION=true` with `PROJECT_ID`; no Gemini setting is needed. `USTAAD_ENFORCE_MODEL_VERSIONS=true` also guards this route.
+- `GET /insights/attribution?jobId=` answers `{ ok, jobId, source, settings, rows }` as in ADR-0016. Refusals: 400 (other or missing parameter), 401, 404 (not the caller's job, or no such job), 409 `CONFLICT` (stored savings not in INR), 503.
+- The cache holds 100 jobs per instance, keyed by job and accepted model versions. A cached job reads neither the job record nor the models.
 
 ### ARC-FIN-INS-05 Defect history and throughput (P0)
 - Goal: monthly modeled history.
@@ -332,11 +340,19 @@ Results (NOT RUN)
 - Test plan: New `insights-history-service` test; one read-only reconciliation with job ID.
 - Rollback: Move traffic to the prior revision.
 
-Results (NOT RUN)
+Results (backend only, branch `arc/ARC-FIN-INS-04-attribution-history`; the ticket is not complete; independent QA NOT RUN)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `9a70320` | `npm test` | 1541 tests, 1539 pass, 2 skipped | Backend engineer (builder), 30 November 2026 |
+| `9044e2e` | `test/insights-history-service.test.js` against a copy with the cache, the empty-month share or the flag check removed one at a time | At least one test fails each time; the file fails on `src/` from `3c3754a` | Backend engineer (builder), 30 November 2026 |
+| `9a70320` | `test/container-build-context.test.js`, `test/release-snapshot-tool.test.js` | Pass: `sql/` is copied into the image and not ignored; the snapshot includes `sql/insights/monthly_history.sql` | Backend engineer (builder), 30 November 2026 |
+| | Reconciliation: `bq query --use_legacy_sql=false --location=asia-south1 --maximum_bytes_billed=52428800 < sql/insights/monthly_history.sql` | NOT RUN (no cloud calls in this work); job ID not recorded. Which months hold rows, including October and November, is UNVERIFIED | |
+| | Web change | NOT RUN | |
+
+- New flag `USTAAD_ENABLE_INSIGHTS_HISTORY=true` with `PROJECT_ID`. Off, the section is `unavailable` / `not_configured`. It is separate from `USTAAD_ENABLE_HISTORICAL_EVIDENCE` because this query returns counts only, no operator notes. `.env.example` does not list it yet.
+- Byte cap 50 MiB; result cached 10 minutes per instance; a failure is not cached.
+- `sharePct` is not rounded.
 
 ### ARC-FIN-INS-06 Software checks and photo score (P0)
 - Goal: publish real results for the released commit.
@@ -362,11 +378,18 @@ Results (NOT RUN)
 - Test plan: `test/job-card-service.test.js`; compare with the downloaded file.
 - Rollback: Move traffic to the prior revision.
 
-Results (NOT RUN)
+Results (backend only, branch `arc/ARC-FIN-INS-04-attribution-history`; the ticket is not complete; independent QA NOT RUN)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `9044e2e` | `npm test` | 1548 tests, 1546 pass, 2 skipped | Backend engineer (builder), 30 November 2026 |
+| `9044e2e` | `test/insights-job-card.test.js` against a copy with ownership, cache, approval order or the page-tree check removed one at a time | At least one test fails each time; the file fails on `src/` from `3c3754a` | Backend engineer (builder), 30 November 2026 |
+| | A card downloaded from Cloud Storage compared with the section (F3.15) | NOT RUN | |
+| | Web change | NOT RUN | |
+
+- Uses the existing job-card port: `USTAAD_ENABLE_JOB_STORAGE=true`, `USTAAD_ENABLE_BIGQUERY_WRITES=true`, `PROJECT_ID` and a bucket.
+- `sections.jobCard`: `ready` with `{ jobId, lotId, itemCode, approvedAt, bytes, pages }`; `empty` / `no_approved_plan`; `unavailable` / `not_configured` or `source_failed` (download refused or failed, or pages not countable).
+- Figures cached for 200 jobs per instance.
 
 ### ARC-FIN-INS-08 Delivery timeline and planning (P0)
 - Goal: due, planned and approved dates with late state.
