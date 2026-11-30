@@ -752,3 +752,12 @@ Results (branch `arc/ARC-FIN-SEC-fixes`; re-review NOT RUN; no cloud call)
 - Changed assertions: failures were required to be uncached and are now kept 30 s (history, attribution, job card). The preflight request-error test uses a local target, because other hosts are now refused.
 - Open (owner): `costShareInr` 280; billing alert amount and recipients. At maximum explanation output (7.84 INR before input) 120 calls cost 941.21 INR, above the 800 INR cap.
 - NOT RUN: `npm test`, `npm run eval:offline`, web build, browser tests, Docker image build.
+
+### ARC-FIN-QA11 Layout and accessibility (P2)
+
+Part 1, 30 November 2026, measured by `test/browser/layout-contrast.spec.js` on 12 pages, dark and light, at 1280x720, 834x1112 and 375x812, with the local server and no lot data:
+- V13: no page scrolls sideways. States with lot data were not measured.
+- CT-01: three muted-text pairs were below 4.5:1. `--dim` in `web/public/arc-tokens.css` is now `#7D8792` (dark, from `#7B8590`) and `#5C6772` (light, from `#66717C`); the design source keeps the old values. Text over images, gradients and translucent layers is not measured.
+- V14: not a fault. With the phone menu open, every link has its name.
+
+Open: F36, SE-02, V15, the landing stamp overlap, ARC-QA-04 leftovers and the two intermittent tests.
