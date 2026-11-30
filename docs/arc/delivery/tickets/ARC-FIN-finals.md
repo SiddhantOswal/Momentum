@@ -835,3 +835,12 @@ After the fixes: `npm test` 1691 tests, 1689 pass, 2 skipped; evals 243 of 243; 
 
 Not changed: "Nothing was stored" on a blocked order is said even if removing the file failed; an identity-provider error during a session check sends the browser to sign-in; the planned limit counts an attempt whose result is discarded. NOT RUN: anything on a deployment, a live Google session, a phone.
 
+
+### ARC-FIN-B2-FOLLOW Follow-up to batch 2, 1 December 2026
+
+Owner decisions: the two minor open items are fixed, and Arc's Revise, which changed nothing, is a link to the New Lot pages ("Revise in New Lot"). The link opens the Order step with the lot this tab holds; it does not carry Arc's lot across.
+
+- A blocked order no longer says "Nothing was stored", which was not certain.
+- A session check that cannot reach the identity provider answers 503 `IDENTITY_PROVIDER_UNAVAILABLE` for API calls and no longer sends the browser to sign-in from them. Opening a page in that state still goes to the sign-in page.
+
+On `b64c778` plus these changes: `npm test` 1711 tests, 1709 pass, 2 skipped; evals 243 of 243; web build ok; browser 344 passed. Not reviewed independently. Not checked against a live identity provider.

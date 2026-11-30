@@ -382,7 +382,7 @@ test('at phone width Arc is a full-width sheet and the page does not scroll side
 });
 
 for (const [tool, words] of [
-  ['read_order', 'Gemini blocked this order, so it was not read. Nothing was stored.'],
+  ['read_order', 'Gemini blocked this order, so it was not read.'],
   ['diagnose_approved_photo', 'Gemini blocked this photo, so it was not checked. Try another photo.'],
 ]) {
   test(`a safety block on ${tool} says what was blocked`, async ({ page }) => {
