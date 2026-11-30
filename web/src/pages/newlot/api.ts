@@ -1,5 +1,5 @@
 import type { RecordedConditions } from "../../lib/conditions";
-import { ensureSession, renewSession, type Defect } from "../../lib/api";
+import { ensureSession, leaveIfSignedOut, renewSession, type Defect } from "../../lib/api";
 import type { LeverKey } from "../../lib/session";
 
 /**
@@ -32,6 +32,7 @@ export async function call<T>(path: string, init: RequestInit = {}, retried = fa
   if (!response.ok || body?.ok === false) {
     const issue = body?.error?.issues?.[0]?.message;
     const code = body?.error?.code;
+    leaveIfSignedOut(response.status, code);
     return {
       ok: false, status: response.status, code, body,
       message: (code && CODE_WORDS[code]) ?? issue ?? body?.error?.message ?? `Request failed (${response.status}).`,

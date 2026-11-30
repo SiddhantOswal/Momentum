@@ -785,3 +785,5 @@ Part 1, 30 November 2026, measured by `test/browser/layout-contrast.spec.js` on 
 Open: F36, SE-02, V15, the landing stamp overlap, ARC-QA-04 leftovers and the two intermittent tests.
 
 30 November 2026, AR-34, AR-41 and F36: typed conditions and settings are kept when the Arc panel is closed and reopened (until the page reloads or they are confirmed); a page link inside Arc closes the panel; the phone menu closes on a tap outside it and on any of its links. Three new browser tests failed without the change and pass with it; `arc-shell`, `arc-screens` and `ask-insights` 104 passed.
+
+30 November 2026, SE-02 and V15: a request refused with `AUTHENTICATION_REQUIRED` or `INVALID_AUTHENTICATION` sends the browser to `/login` (an ended demo session does not). The Plant Explorer defect list, which changed nothing, is removed; the Insights link stays. Browser files `explorer-photo`, `arc-shell`, `arc-screens`, `new-lot`, `ask-insights` and `home-insights`: 251 passed. Not checked against a live Google session.

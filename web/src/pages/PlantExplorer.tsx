@@ -6,7 +6,6 @@ import "./explorer/explorer.css";
 import { leverLabel, leverValue, STAGES, useCurrentPlan, useModelScores, type ModelScore, type PlanState, type PlanView, type StageId } from "./explorer/plan";
 import { StageMap } from "./explorer/StageMap";
 
-const HISTORY_DEFECTS = ["Warp", "Delamination", "Strength", "Print", "Crack"];
 
 // Opens on the stage with the most changes in the plan, as the design opens on Glue.
 function busiestStage(plan: PlanView): StageId {
@@ -28,12 +27,7 @@ export function PlantExplorer() {
         <StageMap plan={view} selected={selected} onSelect={setSelected} />
         <div className="c4 pe-side">
           <StageCard plan={plan} stage={selected} />
-          <Card className="pe-history" title={<label htmlFor="pe-history-defect">Historical evidence</label>} meta={
-              <select id="pe-history-defect" defaultValue="">
-                <option value="" disabled>Choose a defect</option>
-                {HISTORY_DEFECTS.map((name) => <option key={name}>{name}</option>)}
-              </select>
-          }>
+          <Card className="pe-history" title="Historical evidence">
             <a className="lk" href={href("insights")}>Open Insights</a>
           </Card>
           <ModelWatch />

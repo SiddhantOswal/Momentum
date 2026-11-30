@@ -411,3 +411,18 @@ test('the phone menu closes on a tap outside it and on the current page link', a
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home', exact: true }).click();
   await expect(menu).toHaveAttribute('aria-expanded', 'false');
 });
+
+test('a request refused because the sign-in ended goes to the sign-in page', async ({ page }) => {
+  await page.route('**/api/arc/session', (route) => route.fulfill(json(401, { ok: false, error: { code: 'INVALID_AUTHENTICATION', message: 'Your session has ended. Sign in again.' } })));
+  await page.goto('/app/#/home');
+  await page.getByRole('button', { name: 'Open Arc by Momentum' }).click();
+  await expect(page).toHaveURL(/\/login/);
+});
+
+test('an ended demo session stays on the page', async ({ page }) => {
+  await page.route('**/api/arc/session', (route) => route.fulfill(json(401, { ok: false, error: { code: 'DEMO_SESSION_REQUIRED', message: 'Your session has expired.' } })));
+  await page.goto('/app/#/home');
+  await page.getByRole('button', { name: 'Open Arc by Momentum' }).click();
+  await expect(page.getByRole('dialog', { name: 'Arc by Momentum' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/home$/);
+});

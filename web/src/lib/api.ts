@@ -20,6 +20,14 @@ export function renewSession() {
   return ensureSession();
 }
 
+// What the server answers when the Google sign-in cookie is missing or has ended.
+const SIGNED_OUT = new Set(["AUTHENTICATION_REQUIRED", "INVALID_AUTHENTICATION"]);
+
+/** Goes to the sign-in page when a request was refused because nobody is signed in. */
+export function leaveIfSignedOut(status: number, code: unknown) {
+  if (status === 401 && typeof code === "string" && SIGNED_OUT.has(code)) location.assign("/login");
+}
+
 async function request<T>(path: string, init?: RequestInit, retried = false): Promise<Result<T>> {
   try {
     const response = await fetch(path, { credentials: "same-origin", ...init, headers: { Accept: "application/json", ...init?.headers } });
@@ -30,6 +38,7 @@ async function request<T>(path: string, init?: RequestInit, retried = false): Pr
     }
     const body = await response.json().catch(() => undefined);
     if (!response.ok || body?.ok === false) {
+      leaveIfSignedOut(response.status, body?.error?.code);
       return { ok: false, status: response.status, code: body?.error?.code, error: body?.error?.message ?? `Request failed (${response.status})` };
     }
     return { ok: true, data: body as T };

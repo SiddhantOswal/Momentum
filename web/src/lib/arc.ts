@@ -1,7 +1,7 @@
 // Client for the /api/arc routes. Types mirror src/arc/routes.js and src/arc/run-view.js;
 // docs/arc/delivery/06-arc-wire-contract.md describes them, and where the two differ the code wins.
 import type { RecordedConditions } from "./conditions";
-import { ensureSession, getJson, renewSession } from "./api";
+import { ensureSession, getJson, leaveIfSignedOut, renewSession } from "./api";
 
 export type WaitingFor = "confirm_order" | "confirm_conditions" | "choose_line" | "approve";
 export type StepStatus = "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED" | "BLOCKED" | "WAITING_FOR_USER" | "SKIPPED";
@@ -110,6 +110,10 @@ async function arcFetch(path: string, init: RequestInit = {}): Promise<Response 
     if (response.status === 401 && attempt === 0) {
       await renewSession();
       continue;
+    }
+    if (response.status === 401) {
+      const body = await response.clone().json().catch(() => undefined);
+      leaveIfSignedOut(401, body?.error?.code);
     }
     return response;
   }
