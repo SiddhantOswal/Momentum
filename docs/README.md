@@ -41,7 +41,7 @@ The deployed application is [Momentum on Cloud Run](https://momentum-ai.cloud.ru
 
 - Instance and Gemini limits are service settings; the values read on 29 November 2026 are in the root [README](../README.md#cloud-and-safety). The Gemini limits are application counters, not a billing cap.
 - Sign-in is with a Google account. Approval records the signed-in account.
-- Uploaded order inputs and writes remain restricted by the approved allowlist and TEST-only application rules.
+- Writes stay limited to TEST- orders. Users can upload photos for diagnosis when that setting is on. Uploading their own purchase orders is behind a separate setting that stays off until it has passed live checks.
 
 ## Model acceptance and evidence boundary
 
@@ -55,9 +55,9 @@ Both decisions are limited to supervised demonstration: every recommendation nee
 
 ## Product boundaries
 
-- Conditions are typed by the operator or filled from a public weather record or, without Google sign-in, a stored simulated reading; the Arc moisture field starts at an example value. Each value's source is stored. No physical sensor is connected.
+- Conditions are typed by the operator or filled from a public weather record or a stored simulated reading; the Arc moisture field starts at an example value. Each value's source is stored. No physical sensor is connected.
 - Historical correlations are descriptive, not causal recommendations.
-- Ten approved photos were previously classified; seven labels matched and three did not. This is not calibrated inspection accuracy.
+- The ten approved photos have been classified in developer-machine runs, with seven labels matching and three not; no run record is stored yet. This is not calibrated inspection accuracy.
 - Impact figures are held-out simulation estimates, not measured factory outcomes; they are not annualized.
 - Purchase-order reviews and run traces are kept in Firestore on the deployed service; a local run keeps them in memory. No cross-instance exactly-once guarantee is claimed.
 - Completed-lot learning is outside approved V1 scope because a verified outcome contract is not defined.

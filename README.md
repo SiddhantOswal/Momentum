@@ -51,7 +51,7 @@ Open `http://localhost:4173`. The ordinary preview shows honest empty states and
 Cloud Run hosts the application in `asia-south1`. Vertex AI Gemini handles order extraction, explanations, photo classification and Arc's messages. BigQuery and BigQuery ML hold the catalog and history and run prediction, the settings search and job-sheet storage. Cloud Storage holds approved inputs and job cards. Firestore holds the Gemini usage counters, purchase-order reviews, lot revisions and run traces.
 
 - Settings of the serving revision on 29 November 2026: at most **4 instances**; Gemini limits of **300 attempted calls a day** (Asia/Kolkata), 20 a minute, 40 a day for one account and 120 for one address, with a daily cost cap of **₹600** and 80 calls reserved for 4 December (Singapore time). Failed or ambiguous attempts count.
-- Only TEST- orders are written, inputs come from an approved list, and requests are size-checked, owned by a session and checked for origin.
+- Only TEST- orders are written. Orders come from the approved samples unless order upload is switched on, which it is not until its live checks pass; photo upload has its own setting. Requests are size-checked, owned by a session and checked for origin.
 - An accepted model set, the operator's confirmation and an approval audit record are required.
 
 ## Validation, Reliability & Responsible AI

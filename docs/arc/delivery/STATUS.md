@@ -1,6 +1,6 @@
 # Arc delivery status
 
-Last updated: 2026-11-26 (Om's session on a second laptop, from the 24 Nov handover bundle; M6 gate run). Finals: 3 to 5 December 2026, pitch on 4 December.
+Last updated: 2026-12-01. Finals: 3 to 5 December 2026, pitch on 4 December. The finals sections below supersede the older In progress, Blocked, Next, Open founder questions and Known risks lists.
 
 ## Done
 - Delivery folders created on branch `arc/m0-discovery`, cut from `v2` at `eb6eab9`. The work moved to `arc/setup` on 2026-11-23 for the first commit.
@@ -120,6 +120,18 @@ Update, 30 November, night: `884c78e` adds the security and cost fixes (ARC-FIN-
 ## 2026-12-01: both sessions' work combined
 
 `arc/ARC-FIN-integration` at `b64c778` holds batch 2 of the QA-hardening session (`2819628`) and the software checks and score cards (ARC-FIN-INS-06). Run on this laptop with Node 26.13.1: `npm test` 1710 tests, 1708 pass, 0 fail, 2 skipped; `npm run eval:offline` exit 0; web build exit 0; browser tests in Chrome 343 passed. NOT DONE: re-review of the batch 2 fixes, re-check of ARC-FIN-SEC and ARC-FIN-INS-11, review gate, release evidence run, capacity (ARC-FIN-INS-09), result reuse (ARC-FIN-GEM-04), any deployment, any live Gemini call.
+
+## 2026-12-01: review gate, first three reviewers
+
+Reports on `0fe7795`: security CONDITIONAL GO, code review CONDITIONAL GO, claim audit NO-GO for the records. Code repairs are in `8bafaf4`, made and checked by the delivery lead without an independent re-check because the agents reached their weekly limit (resets 6 December). The other five reviewers (QA lead, AI evals, compliance, copy editor, responsible AI) have NOT RUN.
+
+Open:
+- Order upload stays off: a refused re-read writes a new storage object, and uploaded order photos keep their metadata.
+- Capacity (ARC-FIN-INS-09) and result reuse (ARC-FIN-GEM-04) are NOT BUILT.
+- Release evidence files are `not_run`.
+- Nothing from the finals work is deployed. No live check of it exists beyond one history query. The release goes to a preview URL first.
+- Owner answers open: reserve share (proposed 280), presenter per-minute limit, instance count, presenter accounts, pitch time, billing alert, Vertex quota (6 of 63 live router calls failed on 30 November without the app retry, as reported by the QA-hardening session).
+- NOT RUN: five-sample timing, live injection run, cost re-measure, preview acceptance, rollback drill.
 
 ## In progress
 

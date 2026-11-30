@@ -47,7 +47,7 @@ Order: authenticate; same origin; size at most 8 MiB; type from the first bytes;
 ## Plan points that do not fit the code
 
 - **Retention wording (now 30 days).** With 7 days of soft delete, a deleted object stays recoverable for up to a further 7 days, and lifecycle deletion is not instant (timing UNVERIFIED). Screen text should say removed after the period only if the owner accepts that meaning. Existing `defects/` objects are not covered by an `uploads/` rule.
-- **Daily limit.** The plan gives no number. The owner or GEM-01 must set it (environment setting; unset means uploads off).
+- **Daily limit.** The owner set 5 uploads per account per day on 30 November (environment setting `photoUploads.perSessionPerDay`; unset means uploads off).
 - **Model confidence.** `diagnosis.confidence` is a Gemini-supplied number (`defect-diagnosis-service.js:75`), against the rule that Gemini never supplies a number. It is removed from the response above; `web/src/pages/photo/api.ts:15` must change with it.
 - **"Verified".** Structure checks do not prove an image decodes. A bad but well-formed file can still reach Gemini and be charged.
 - **Branding and people** in the ten photos: inspection NOT RUN. Display permission is the owner's statement of 30 November.
@@ -63,6 +63,6 @@ Order: authenticate; same origin; size at most 8 MiB; type from the first bytes;
 
 - Failure modes: changed or missing object, 503 for that photo; refused file, 400 without a charge; Gemini refusal or cap, the existing error with no substitute result; if upload safety is not proven by the injection and sanitize tests, uploads stay off.
 - Retries: the existing wrapper retries 429 and 503 from Vertex (ADR-0012), each charged.
-- Quotas and cost per day: Gemini bounded by the shared limits and cost cap; storage bounded by accounts x daily limit x 8 MiB x up to 14 days; image serving is at most ten objects of about 124 to 227 KB each per instance when cached. Cost per photo call UNVERIFIED until re-measured.
+- Quotas and cost per day: Gemini bounded by the shared limits and cost cap; storage bounded by accounts x daily limit x 8 MiB x about 37 days (30 days of retention and 7 of soft delete; lifecycle timing UNVERIFIED); image serving is at most ten objects of about 124 to 227 KB each per instance when cached. Cost per photo call UNVERIFIED until re-measured.
 - Cloud change: lifecycle rule. No new IAM role (`storage.objectAdmin` is already granted).
 - Rollback: move traffic back; remove the lifecycle rule by reapplying the exported configuration. Older revisions ignore `uploads/` and the new counter documents.
