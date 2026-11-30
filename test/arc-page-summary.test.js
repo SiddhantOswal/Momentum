@@ -315,6 +315,8 @@ test("no word can be added before, between or after the placeholders", () => {
       assert.equal(withSentence("plan", text).reason, "SUMMARY_WORDING", text);
     }
   }
+  // An inner full stop with no space after it does not count as a second sentence.
+  assert.equal(withSentence("plan", `${a}.approved ${b}, ${rest}.`).reason, "SUMMARY_WORDING");
   for (const opener of ["the page shows", "THE PAGE SHOWS", "The page", "It", "Shows", "The page shows:", "The  page shows",
     "The page shows The page lists"]) {
     const text = `${opener} ${a}, ${b}, ${rest}.`;
