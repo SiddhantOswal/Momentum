@@ -859,3 +859,11 @@ Not repaired: a refused or repeated order upload still writes a new storage obje
 | Independent re-check | NOT RUN: the agents reached their weekly limit, so these repairs were made and checked by the delivery lead |
 
 Owner statements of 1 December, relayed by the QA-hardening session: all ten approved photos stay and the score stays at 7 of 10; no customer confidentiality agreement covers the brands visible in them (closes the open point in ARC-FIN-PHO-03); any release goes to a preview URL before production.
+
+### ARC-FIN-LIM-01 Finals limits and spend ceiling (P0)
+
+- Goal: no stop on a Momentum limit during 3 to 5 December, with spend of at most 20,000 INR of the credits.
+- Owner decision, 1 December 2026; the values, arithmetic, order of changes and rollback are in `../changes/2026-11-30-finals-gemini-limits.md`. Replaces the proposed values of GEM-01.
+- Done: `config/account-limits.json` 300 an hour and 2,000 a day. All four limit settings parse as configured.
+- NOT RUN: applying any setting, a load check on preview, cost per call measured again. Open: presenter accounts; Vertex quota request; spend already used before 1 December.
+

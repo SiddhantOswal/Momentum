@@ -60,14 +60,14 @@ Write a complete environment file outside the repository from item 0, edit it, a
 | `USTAAD_ENABLE_APPROVED_PHOTO_CLASSIFICATION` | Off | `true` (needs `USTAAD_SYNTHETIC_ONLY=true`) | Ten photos shown and classified | Storage reads, Gemini |
 | `USTAAD_ENABLE_DEFECT_DIAGNOSIS` | Off | `true`, founder: only if the upload gate passes (F6.8) | Photo upload | Storage, Gemini |
 | `USTAAD_ENABLE_ORDER_UPLOAD` | Not recorded | `true`, founder: only after the ORD-01 live checks. Needs durable PO reviews, `USTAAD_SYNTHETIC_ONLY=true`, budget-v2 with `photoUploads`. Merged. Keep off until the storage finding in the 1 December security review (S1, S5) is repaired | Owner decision on PDF uploads (ADR-0020) | Storage, Gemini |
-| `GEMINI_BUDGET_LIMITS` | Day 300, session 40, address 120, minute 20, session minute 6, cap Rs 600, plans 10, reserve 80 on 4 December (+08:00), reserve session 120 | The JSON in `2026-11-30-finals-gemini-limits.md`: `dayCostCapInr` 800 after re-measuring cost per call (F7.1), `reserve.costShareInr` 280 (proposed, owner to confirm), the 4 December reserve window, `photoUploads.perSessionPerDay` 5. Apply only with a billing budget alert in place, because timed-out calls are not counted against the cap | Owner decisions of 30 November | Gemini spend up to the cap each IST day |
+| `GEMINI_BUDGET_LIMITS` | Day 300, session 40, address 120, minute 20, session minute 6, cap Rs 600, plans 10, reserve 80 on 4 December (+08:00), reserve session 120 | The "Until 3 December" JSON of `2026-11-30-finals-gemini-limits.md`; then its 3 to 5 December JSON before 3 December 02:30 SGT, with the reserve only if presenter accounts are set. Spend ceiling 20,000 INR | Owner decision of 1 December | Gemini spend up to the day cap each IST day |
 | `USTAAD_PITCH_RESERVE_ACCOUNTS` | Not set | Presenter emails (founder supplies) | Reserve for the pitch | None of its own |
 | `USTAAD_RELEASE_COMMIT` | Not recorded | The tested commit (ADR-0019), after the evidence files are recorded on it | Release evidence on Insights | None |
 | `USTAAD_PUBLIC_ORIGIN` | `https://momentum-ai.cloud.run` | Tag URL on preview, production URL on production | Sessions are bound to it | None |
 
 All other settings stay as captured, including `USTAAD_AUTH_MODE=FIREBASE_SESSION`, the lot revision, approve guard, durable review, idempotency, trace, model version, job storage, BigQuery write, approval audit and budget-v2 settings, the optimizer settings and the secret references. Compare names before and after.
 
-The cap holds one value with no date range, so lowering it after 5 December is item 10.
+The cap holds one value with no date range, so raising it for 3 to 5 December and lowering it after are separate changes.
 
 ## 5. Preview revision
 
@@ -128,7 +128,7 @@ gcloud run services update-traffic momentum --project=prepagent-hack --region=as
 
 ## 10. After judging
 
-Deploy the same image with `--min-instances=0 --max-instances=4` and `GEMINI_BUDGET_LIMITS` at the cap the founders choose (Rs 600 before this release), no traffic, read back, then move traffic.
+Deploy the same image with `--min-instances=0 --max-instances=4` and the "After the finals" JSON of `2026-11-30-finals-gemini-limits.md` (day cap 100 INR), no traffic, read back, then move traffic. This step is required to stay under the spend ceiling.
 
 - Reason: end idle cost and the temporary cap. Cost: to be checked. Rollback: traffic to the prior revision. Result: NOT RUN.
 

@@ -893,7 +893,7 @@ J11 still applies. Added for the finals:
 | Off-topic | J5 |
 | Insufficient data | J4; never used to describe a failure |
 
-- F7.1 The day cost cap is ₹800 for 3 to 5 December, applied after cost per call is re-measured including summary and photo, and restored afterwards by a recorded change.
+- F7.1 The day cost cap is ₹3,500 for 3 to 5 December and ₹100 from 6 December, each set by a recorded change, within a total spend ceiling of ₹20,000 (owner decision, 1 December). Cost per call including summary and photo is not re-measured.
 - F7.2 Presenter accounts, set at deployment and never committed, can use the reserved attempts and rupee share in the reserve window and are exempt from the shared minute limit. Other accounts keep full features on the ordinary budget.
 - F7.3 Each Vertex role has a time-out set from rehearsal timings; a timed-out call ends in the J11 state for that path inside the route limit.
 - F7.4 A repeated summary or photo request with the same account and input hash returns the stored result with its original time and spends no attempt; a different account or input never receives it.

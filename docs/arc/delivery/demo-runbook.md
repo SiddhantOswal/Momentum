@@ -106,7 +106,7 @@ If a step stalls, say what failed and move to the prepared record. Never present
 | Google or Firebase sign-in | New sign-in fails | Use a laptop that is already signed in; do not sign out. The server checks each session with Firebase, so an outage can stop existing sessions too: then use the recording |
 | Firestore | Planning, approval and Arc stop with "unavailable"; no Gemini call is made | Wait once and retry. Then use the PDF and the recording |
 | BigQuery | Planning fails with Retry and keeps confirmed inputs; Insights history shows unavailable | Retry once. Then show the approved lot |
-| BigQuery daily quota or the account query limit (60 an hour, 500 a day for each instance) | Database-backed requests are refused; presenter accounts are exempt from the account limit only | Switch to the approved lot. Raising a project quota is a founder decision |
+| BigQuery daily quota or the account query limit (300 an hour, 2,000 a day for each instance) | Database-backed requests are refused; presenter accounts are exempt from the account limit only | Switch to the approved lot. Raising a project quota is a founder decision |
 | Gemini slow, refused or down: order read | The order is not read and nothing is stored. Capacity refusals are retried twice | Retry once, then continue with the approved lot |
 | Gemini: explanation | The plan completes with a summary of the model attributions in place of Gemini's text | Continue and say the explanation is the code-written one |
 | Gemini: typed Arc message | "Arc could not reach Gemini" or "Gemini did not answer this time" | Use the buttons |
