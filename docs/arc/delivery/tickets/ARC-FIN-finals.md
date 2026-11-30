@@ -333,6 +333,17 @@ Results (backend only, branch `arc/ARC-FIN-INS-04-attribution-history`; the tick
 | | Live query against the deployed models; time per request | NOT RUN | |
 | | Web change (`web/src/pages/insights/Attribution.tsx`) | NOT RUN | |
 
+Web results (branch `arc/ARC-FIN-INS-02-lot-cards`; independent QA NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `38e0cb1` | `npm run build` in `web/`; `PLAYWRIGHT_PORT=4399 PLAYWRIGHT_CHANNEL=chrome npx playwright test test/browser/home-insights.spec.js` on the same source before the commit | Build passed; 63 pass, 0 fail | Frontend engineer (builder), 30 November 2026 |
+| `38e0cb1` | The same spec against `web/src/pages` of `c36f6d2` | 22 fail, 41 pass | Frontend engineer (builder), 30 November 2026 |
+| `38e0cb1` | Screenshots, ready state, light 1440 px and dark 375 px, stubbed responses; not committed | Taken and looked at by the builder | Frontend engineer (builder), 30 November 2026 |
+| | Full browser and unit suites (owner instruction); live backend; empty and unavailable states by eye; real phone | NOT RUN | |
+
+- Web: the card reads `GET /insights/attribution` for the latest plan on load. The lot selector and the button are removed, and the page no longer calls `POST /risk/explanation`. A 409 shows the server sentence without Retry. The three tests of the old button were replaced because F3.4 changed the requirement.
+
 - Flag: `USTAAD_ENABLE_RISK_PREDICTION=true` with `PROJECT_ID`; no Gemini setting is needed. `USTAAD_ENFORCE_MODEL_VERSIONS=true` also guards this route.
 - `GET /insights/attribution?jobId=` answers `{ ok, jobId, source, settings, rows }` as in ADR-0016. Refusals: 400 (other or missing parameter), 401, 404 (not the caller's job, or no such job), 409 `CONFLICT` (stored savings not in INR), 503.
 - The cache holds 100 jobs per instance, keyed by job and accepted model versions. A cached job reads neither the job record nor the models.
@@ -355,6 +366,17 @@ Results (backend only, branch `arc/ARC-FIN-INS-04-attribution-history`; the tick
 | `9a70320` | `test/container-build-context.test.js`, `test/release-snapshot-tool.test.js` | Pass: `sql/` is copied into the image and not ignored; the snapshot includes `sql/insights/monthly_history.sql` | Backend engineer (builder), 30 November 2026 |
 | | Reconciliation: `bq query --use_legacy_sql=false --location=asia-south1 --maximum_bytes_billed=52428800 < sql/insights/monthly_history.sql` | NOT RUN (no cloud calls in this work); job ID not recorded. Which months hold rows, including October and November, is UNVERIFIED | |
 | | Web change | NOT RUN | |
+
+Web results (branch `arc/ARC-FIN-INS-02-lot-cards`; independent QA NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `38e0cb1` | `npm run build` in `web/`; `PLAYWRIGHT_PORT=4399 PLAYWRIGHT_CHANNEL=chrome npx playwright test test/browser/home-insights.spec.js` on the same source before the commit | Build passed; 63 pass, 0 fail | Frontend engineer (builder), 30 November 2026 |
+| `38e0cb1` | The same spec against `web/src/pages` of `c36f6d2` | 22 fail, 41 pass | Frontend engineer (builder), 30 November 2026 |
+| `38e0cb1` | Screenshots, ready state, light 1440 px and dark 375 px, stubbed responses; not committed | Taken and looked at by the builder | Frontend engineer (builder), 30 November 2026 |
+| | Full browser and unit suites (owner instruction); live backend; empty and unavailable states by eye; real phone | NOT RUN | |
+
+- Web: the cards are titled "Modeled defect intelligence" and "Modeled throughput". Throughput shows boxes and lots by month. Months without lots read "No modeled lots".
 
 - New flag `USTAAD_ENABLE_INSIGHTS_HISTORY=true` with `PROJECT_ID`. Off, the section is `unavailable` / `not_configured`. It is separate from `USTAAD_ENABLE_HISTORICAL_EVIDENCE` because this query returns counts only, no operator notes. `.env.example` does not list it yet.
 - Byte cap 50 MiB; result cached 10 minutes per instance; a failure is not cached.
@@ -393,6 +415,17 @@ Results (backend only, branch `arc/ARC-FIN-INS-04-attribution-history`; the tick
 | | A card downloaded from Cloud Storage compared with the section (F3.15) | NOT RUN | |
 | | Web change | NOT RUN | |
 
+Web results (branch `arc/ARC-FIN-INS-02-lot-cards`; independent QA NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `38e0cb1` | `npm run build` in `web/`; `PLAYWRIGHT_PORT=4399 PLAYWRIGHT_CHANNEL=chrome npx playwright test test/browser/home-insights.spec.js` on the same source before the commit | Build passed; 63 pass, 0 fail | Frontend engineer (builder), 30 November 2026 |
+| `38e0cb1` | The same spec against `web/src/pages` of `c36f6d2` | 22 fail, 41 pass | Frontend engineer (builder), 30 November 2026 |
+| `38e0cb1` | Screenshots, ready state, light 1440 px and dark 375 px, stubbed responses; not committed | Taken and looked at by the builder | Frontend engineer (builder), 30 November 2026 |
+| | Full browser and unit suites (owner instruction); live backend; empty and unavailable states by eye; real phone | NOT RUN | |
+
+- Web: pages, bytes, lot and approval date. `not_configured` reads "Job card storage is not connected."
+
 - Uses the existing job-card port: `USTAAD_ENABLE_JOB_STORAGE=true`, `USTAAD_ENABLE_BIGQUERY_WRITES=true`, `PROJECT_ID` and a bucket.
 - `sections.jobCard`: `ready` with `{ jobId, lotId, itemCode, approvedAt, bytes, pages }`; `empty` / `no_approved_plan`; `unavailable` / `not_configured` or `source_failed` (download refused or failed, or pages not countable).
 - Figures cached for 200 jobs per instance.
@@ -416,6 +449,17 @@ Results (backend only, branch `arc/ARC-FIN-INS-08-planning`; the ticket is not c
 | `359754a` | `npm test` | 1433 tests: 1431 pass, 0 fail, 2 skip | Backend engineer (builder) |
 | `359754a` | `npm run eval:offline` | 215 pass, 0 fail; suites reported NOT BUILT are unchanged | Backend engineer (builder) |
 | | Web cards, `web/src/pages/Planning.tsx` check, hand check, `npm run build` in `web/`, `npm run test:ui`, live Firestore | NOT RUN | |
+
+Web results (branch `arc/ARC-FIN-INS-02-lot-cards`; independent QA NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `38e0cb1` | `npm run build` in `web/`; `PLAYWRIGHT_PORT=4399 PLAYWRIGHT_CHANNEL=chrome npx playwright test test/browser/home-insights.spec.js` on the same source before the commit | Build passed; 63 pass, 0 fail | Frontend engineer (builder), 30 November 2026 |
+| `38e0cb1` | The same spec against `web/src/pages` of `c36f6d2` | 22 fail, 41 pass | Frontend engineer (builder), 30 November 2026 |
+| `38e0cb1` | Screenshots, ready state, light 1440 px and dark 375 px, stubbed responses; not committed | Taken and looked at by the builder | Frontend engineer (builder), 30 November 2026 |
+| | Full browser and unit suites (owner instruction); live backend; empty and unavailable states by eye; real phone | NOT RUN | |
+
+- Web: connected cards sit above "Not connected yet", which holds only Capacity; its heading text "Sketches only. They need plant data." is unchanged and needs a copy decision. Production planning is 8 columns wide (design 4) to fit the rows (design gap G21). The existing link to Planning is kept; `web/src/pages/Planning.tsx` is unchanged.
 
 - Planning lists the visible entries of the index (ADR-0015 read rules, ADR-0016 section rules): `draft`, `approving` and `approved`. Superseded, failed, pending and missing revisions are left out.
 - The late state follows the due date alone, so an approved lot past its due date is late. Nothing records dispatch.
@@ -557,11 +601,19 @@ Web part (F4.1, F4.2, F4.10 and rendering; independent QA NOT RUN)
 - Test plan: `test/gemini-budget-config.test.js`, `test/firestore-budget-store.test.js`, `test/gemini-cost-cap-overshoot.test.js`, `test/pitch-claim.test.js`; counter read-back on preview.
 - Rollback: Move traffic to the prior revision with the prior limits.
 
-Results (NOT RUN)
+Results (code and proposed limits on `arc/ARC-FIN-GEM-01-limits`; not applied, not independently tested)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `8c2ab57` | `node --test` on `test/gemini-budget-config`, `firestore-budget-store`, `gemini-cost-cap-overshoot`, `pitch-claim`, `gemini-budget-wiring`, `gemini-budget-status`, `gemini-session-limits-http`, `session-admission`, `session-limits-http`, `google-full-access` and `evals/failure-handling.test.js` | 153 of 153 passed | AI engineer |
+| `8c2ab57` | The config, budget store and failure-handling tests with `src/` at `966c65a` | 6 new cases failed, 64 passed | AI engineer |
+| `77a50b9` | The same files without `google-full-access` and the eval | 88 of 88 passed | AI engineer |
+| `d41340f` | Both proposed JSON values through `readGeminiBudgetConfig` | This code: both configured. `966c65a`: 3 to 5 December invalid, restore configured. `d67dc57`: both invalid | AI engineer |
+
+Limits, arithmetic, restore step and rollback: `../changes/2026-11-30-finals-gemini-limits.md` (NOT RUN). `src/service-ports.js` and `src/pitch-claim.js` needed no change.
+
+NOT RUN: cost per call measured again with summary and photo, counter read-back on preview, any cloud change, `npm test`, web build, browser tests. Owner values needed: `costShareInr` 230, the reserve window, photo uploads 5, presenter accounts, removal of `reserve` at restore.
+
 
 ### ARC-FIN-GEM-02 Preflight and runbook (P0)
 - Goal: a preflight that works with Google sign-in and a demo runbook.
@@ -572,11 +624,25 @@ Results (NOT RUN)
 - Test plan: Preflight run signed out and signed in (acceptance step 1); no cookie value in output or repository.
 - Rollback: Records and a local tool; revert the commit.
 
-Results (NOT RUN)
+Results (built and tested offline on 30 November 2026; preflight against a deployed revision NOT RUN; independent review NOT RUN)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `a8dc216` content (run before the commits) | `node --test test/release-preflight.test.js test/release-config-files.test.js test/release-snapshot-tool.test.js` | 25 tests: 25 pass, 0 fail, 0 skipped | Release manager |
+| `c9b652e` | `node scripts/quality/check.mjs tree` | Passed | Release manager |
+| | `npm test`, `npm run eval:offline`, web build, browser tests | NOT RUN: left to the batch milestone | |
+| | Preflight signed out and signed in against a revision, including the live counter read with `--budget` | NOT RUN: no cloud or live call in this ticket | |
+| `723b83f` | `demo-runbook.md` fallbacks, forced fallback, rollback | NOT RUN | |
+| `b2c19a4` | `changes/2026-12-finals-release.md` | Written; every item NOT RUN, costs not checked | |
+
+Behaviour to know:
+
+- Exit 1 on a failed check; 2 with `--require-all` when a check is NOT RUN; otherwise 0.
+- The preflight no longer opens a demo session, uses a gcloud identity token or reads `gemini_daily_usage`.
+- The cookie file must be outside any git repository with mode 600. Its value is sent only to `BASE` over https (or loopback) and is not printed or written.
+- `--order-upload` defaults to on and needs the code on `arc/ARC-FIN-batch2` (`runtimeAvailability.orderUploadOpen`).
+- The Insights check uses this commit's contract, so run the tool from the release commit. `not_connected` sections are listed and do not fail; revisit when INS-06 and INS-09 merge.
+- Lot revision and approve-guard flags are not in `/api/status` and are not checked.
 
 ### ARC-FIN-GEM-03 Vertex time-outs (P0)
 - Goal: no call waits without limit.
@@ -587,11 +653,19 @@ Results (NOT RUN)
 - Test plan: New cases beside `test/gemini-transient-retry.test.js` and `test/gemini-request-settings.test.js`; `evals/failure-handling.test.js`.
 - Rollback: Move traffic to the prior revision.
 
-Results (NOT RUN)
+Results (code on `arc/ARC-FIN-GEM-01-limits`; time-out values are proposals, not independently tested)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `a71d54d` | `node --test` on the 29 test and eval files that use the Vertex client, model settings or Arc turn fixtures, with `release-config-files` | 516 of 516 passed | AI engineer |
+| `77a50b9` | `test/gemini-request-settings`, `test/gemini-transient-retry` and `evals/failure-handling` with the client, settings loader and config at `d41340f` | 2, 1 and 3 new cases failed on their time limit, and 2 more settings cases failed on assertions | AI engineer |
+| `77a50b9` | The same three files on this code | 63 of 63 passed | AI engineer |
+| `77a50b9` | `npm run eval:offline` | 241 of 241 passed; failure-handling 38 of 38 | AI engineer |
+
+`timeoutMs` in `config/arc-models.json`, proposed, none measured: router 15000, writer 20000, explanation 25000 (asked twice at most, inside the 60 s route), agent 30000, summary 30000 (equal to `summaryTimeoutMs` in `config/arc.json`, held by a test), extraction 40000, photo 40000. The limit applies to each request, from the token read to the end of the response body. A time-out is not retried. A retried 429 or 503 starts a new limit.
+
+Open: set the values from rehearsal timings. The 60 s route limit also covers the work before the Gemini call, so a slow upload or BigQuery read can still reach it first. A timed-out request reports no usage, so its cost is not added to the day counter. NOT RUN: rehearsal timings, live calls, `npm test`, web build, browser tests.
+
 
 ### ARC-FIN-GEM-04 Reuse of stored results (P0)
 - Goal: a repeated summary or photo request costs nothing.

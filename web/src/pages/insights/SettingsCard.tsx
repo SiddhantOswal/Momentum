@@ -28,21 +28,21 @@ function TradeOff({ jobId }: { jobId: string }) {
 
 /** The kraft card: the setting changes of the latest planned lot and what they trade away. */
 export function SettingsCard({ lot }: { lot: LatestLot }) {
-  const changes = lot.status === "ready" ? lot.plan.changes : undefined;
+  const changes = lot.status === "ready" ? lot.data.changes : undefined;
   const title = changes ? `${WORDS[changes.length]} ${changes.length === 1 ? "setting" : "settings"} changed` : "Settings changed";
   return (
     <section className="cd kr c4" aria-labelledby="in-settings-title">
       <div className="ct"><h2 className="t" id="in-settings-title" style={{ margin: 0 }}>{title}</h2></div>
-      {lot.status !== "ready" ? <LotState lot={lot} card="settings" /> : lot.plan.changes.length === 0
+      {lot.status !== "ready" ? <LotState lot={lot} card="settings" /> : lot.data.changes.length === 0
         ? <p style={{ margin: 0, fontSize: 15 }}>The entered settings are kept.</p>
         : (
           <>
             <div style={{ fontSize: 15 }}>
-              {lot.plan.changes.map((change) => (
+              {lot.data.changes.map((change) => (
                 <div key={change.lever} className="kv" style={{ padding: "6px 0" }}><span>{leverLabel(change.lever)}</span><b className="n">{leverChange(change)}</b></div>
               ))}
             </div>
-            <TradeOff key={lot.plan.jobId} jobId={lot.plan.jobId} />
+            <TradeOff key={lot.data.jobId} jobId={lot.data.jobId} />
           </>
         )}
     </section>

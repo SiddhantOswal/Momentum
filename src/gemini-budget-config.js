@@ -46,6 +46,8 @@ const LimitsSchema = z.object({
     windowEnd: TimestampSchema,
     grant: z.literal("pitch_reserve"),
     sessionDayLimit: limit,
+    // Rupees of the day cost cap that only a presenter inside the window can spend.
+    costShareInr: z.number().positive().max(MAX_DAY_COST_CAP_INR).optional(),
   }).strict().optional(),
   blockedWindows: z.array(WindowSchema).max(8).optional(),
 }).strict().superRefine((limits, ctx) => {
@@ -53,6 +55,9 @@ const LimitsSchema = z.object({
   if (reserve === undefined) return;
   if (limits.pool !== "live") ctx.addIssue({ code: "custom", path: ["reserve"], message: "Only the live pool holds a pitch reserve." });
   if (reserve.units >= limits.dayLimit) ctx.addIssue({ code: "custom", path: ["reserve", "units"], message: "The reserve must be below the day limit." });
+  if (reserve.costShareInr >= (limits.dayCostCapInr ?? DEFAULT_DAY_COST_CAP_INR[limits.pool])) {
+    ctx.addIssue({ code: "custom", path: ["reserve", "costShareInr"], message: "The reserved rupee share must be below the day cost cap." });
+  }
   if (Date.parse(reserve.windowStart) >= Date.parse(reserve.windowEnd)) {
     ctx.addIssue({ code: "custom", path: ["reserve", "windowEnd"], message: "The reserve window must end after it starts." });
   }
