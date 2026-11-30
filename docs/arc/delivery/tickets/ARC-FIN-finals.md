@@ -517,6 +517,20 @@ Repair round 1 (independent QA: NO-GO, the word list accepted 100 of 116 wrong o
 | `a833fd6`, `5e17c8d` | Single changes: start anchor removed, end anchor removed, case ignored, form check removed, joiner added, zero rule removed | Each made `test/arc-page-summary.test.js` fail; the end anchor only after `5e17c8d` | AI engineer (builder) |
 | | Live Gemini call with the new prompt, share of replies that pass | NOT RUN | |
 
+History and job card facts (branch `arc/ARC-FIN-integration`; independent QA NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `e5f4d0c` | `node --test test/arc-page-summary.test.js test/tool-registry.test.js test/insights-*.test.js evals/numeric-fidelity.test.js` | 180 tests, 180 pass | AI engineer (builder), 30 November 2026 |
+| `e5f4d0c`, working tree before commit | The two new builders removed; `test/arc-page-summary.test.js` and `evals/numeric-fidelity.test.js` run | 8 fail | AI engineer (builder) |
+| | Full suites, other evals, browser tests, live Gemini call | NOT RUN (owner instruction: no full suites) | |
+
+- History is one fact: first to last month with lots, lots and boxes, and the top main defect of the last such month with its share of lots; tied defects are counted. Months without lots are not mentioned.
+- The job card fact gives pages and bytes of the latest approved card; the item code rule is the plan's.
+- To stay within 975 characters and 1,200 with the longest connecting text, plan, setting, difference, model attribution and dispatch phrases were shortened ("modeled entered scrap", "modeled recommended scrap ... than entered", "recommended changes:", "cost lower by", "attribution on request", "dispatch not connected", "low confidence for" without "model warnings"). The wording needs review.
+- The longest case measures 965 characters with 16 facts, so no room is left. Its history values are 9,996 lots and 9,99,99,991 boxes, its card 99 pages and 9,99,999 bytes; larger values are not covered. The code summary then shortens its longest sentence and a long Gemini reply is refused.
+- Capacity, software checks and photo score still read "not connected"; ready data for them has no builder and will need room in the same budget.
+
 ### ARC-FIN-GEM-01 Limits and pitch reserve (P0)
 - Goal: protect the pitch path within budget.
 - Acceptance criteria: F7.1, F7.2. Re-measure cost per call including summary and photo before the cap changes; check the reserve window against the 02:30 Singapore day reset. The limit schema holds one day cost cap and no date range, so the end of the 3 to 5 December cap is a second recorded change.
