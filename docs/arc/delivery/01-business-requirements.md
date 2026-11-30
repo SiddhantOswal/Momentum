@@ -195,7 +195,7 @@ Awards: F-O1, F-O4, F-O6 and F-O10 serve overall and UI/UX; F-O5 and F-O9 serve 
 | F-C3 | Gemini on Vertex AI only. Every number comes from code or SQL; Gemini supplies none | CLAUDE.md section 4; working protocol |
 | F-C4 | No synthetic generator and no invented plant data | Decision log |
 | F-C5 | Final approval stays human. Lots, jobs, uploads and conversations stay private to their account | Decision log |
-| F-C6 | Uploads are deleted after 30 days (founders, 30 November 2026; earlier 7). The bucket also has a 7 day soft delete (inventory), so a deleted object stays recoverable beyond the 7 days unless that setting is changed or the statement to users says so | Plan section 2; inventory. Open: F-Q3 |
+| F-C6 | Uploads are deleted after 30 days; the rule covers `uploads/` (photos) today, and order files under `orders/` are kept until order upload is built (founders, 30 November 2026; earlier 7). The bucket also has a 7 day soft delete (inventory), so a deleted object stays recoverable beyond the 7 days unless that setting is changed or the statement to users says so | Plan section 2; inventory. Open: F-Q3 |
 | F-C7 | Gemini day cost cap ₹800 for 3 to 5 December, applied only after a fresh cost measurement. The serving revision has ₹600, 300 attempts a day and a reserve of 80 | Decision log; inventory |
 | F-C8 | The real-orders refusal and the sample-order allowlist stay for every user | Plan section 2 |
 | F-C9 | No tags or caption badges on screen. Provenance stays in the data, API, PDF and docs; card titles and sentences may say "modeled" | CLAUDE.md section 4; ARC-M6-23 |

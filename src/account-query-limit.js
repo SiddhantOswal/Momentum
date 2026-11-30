@@ -4,11 +4,11 @@ const HOUR_MS = 60 * 60 * 1000;
 const WINDOWS = [["perHour", HOUR_MS], ["perDay", 24 * HOUR_MS]];
 const MAX_TRACKED_ACCOUNTS = 10_000;
 
-// Routes and Arc tools that run a BigQuery query for the caller. Planning is limited by the
-// daily lot-plan counter, and the impact summary is cached, so neither is listed.
+// Analysis routes and Arc tools that run a BigQuery query for the caller. Not listed: planning (daily
+// lot-plan counter), the impact summary (cached) and reads of a stored job record.
 export const QUERY_ROUTES = new Set([
   "/conditions/current", "/risk/predict", "/risk/optimize", "/risk/similar-runs", "/risk/explanation",
-  "/evidence/seen-before", "/insights/page",
+  "/evidence/seen-before",
 ]);
 export const QUERY_TOOLS = new Set(["query_metric", "search_defect_history"]);
 
@@ -30,20 +30,23 @@ export function createAccountQueryLimit({
       const accountId = principal.sessionId;
       const at = now();
       const recent = (accounts.get(accountId) ?? []).filter((time) => at - time < 24 * HOUR_MS);
-      for (const [name, length] of WINDOWS) {
+      // The wait is the longest of the full windows, so a retry after it is not refused again.
+      const waits = WINDOWS.map(([name, length]) => {
         const inWindow = recent.filter((time) => at - time < length);
-        if (inWindow.length >= limits[name]) {
-          const retryAfterSeconds = Math.max(1, Math.ceil((inWindow[inWindow.length - limits[name]] + length - at) / 1000));
-          accounts.set(accountId, recent);
-          return {
-            ok: false, status: 429,
-            error: {
-              code: "ACCOUNT_QUERY_LIMIT",
-              message: `This account has reached its limit of data requests. Try again in ${Math.ceil(retryAfterSeconds / 60)} minutes.`,
-              retryAfterSeconds,
-            },
-          };
-        }
+        return inWindow.length < limits[name] ? 0 : inWindow[inWindow.length - limits[name]] + length - at;
+      });
+      const wait = Math.max(...waits);
+      if (wait > 0) {
+        const retryAfterSeconds = Math.max(1, Math.ceil(wait / 1000));
+        accounts.set(accountId, recent);
+        return {
+          ok: false, status: 429,
+          error: {
+            code: "ACCOUNT_QUERY_LIMIT",
+            message: `This account has reached its limit of data requests. Try again in ${Math.ceil(retryAfterSeconds / 60)} minutes.`,
+            retryAfterSeconds,
+          },
+        };
       }
       // The map keeps the most recently active accounts; the oldest is dropped when it is full.
       accounts.delete(accountId);

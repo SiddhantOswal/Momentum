@@ -41,6 +41,13 @@ test("a presenter account is not counted", () => {
   assert.equal(limit.take(B).status, 429);
 });
 
+test("with both windows full the wait covers the longer one", () => {
+  let at = 0;
+  const limit = createAccountQueryLimit({ limits: { perHour: 2, perDay: 2 }, now: () => at });
+  limit.take(A); limit.take(A);
+  assert.equal(limit.take(A).error.retryAfterSeconds, 24 * 60 * 60);
+});
+
 test("limits that are not positive whole numbers are refused", () => {
   assert.throws(() => createAccountQueryLimit({ limits: { perHour: 0, perDay: 1 } }), RangeError);
 });

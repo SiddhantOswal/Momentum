@@ -46,7 +46,7 @@ Order: authenticate; same origin; size at most 8 MiB; type from the first bytes;
 
 ## Plan points that do not fit the code
 
-- **"Deleted after 7 days."** With 7 days of soft delete, a deleted object stays recoverable for up to a further 7 days, and lifecycle deletion is not instant (timing UNVERIFIED). Screen text should say removed after 7 days only if the owner accepts that meaning. Existing `defects/` objects are not covered by an `uploads/` rule.
+- **Retention wording (now 30 days).** With 7 days of soft delete, a deleted object stays recoverable for up to a further 7 days, and lifecycle deletion is not instant (timing UNVERIFIED). Screen text should say removed after the period only if the owner accepts that meaning. Existing `defects/` objects are not covered by an `uploads/` rule.
 - **Daily limit.** The plan gives no number. The owner or GEM-01 must set it (environment setting; unset means uploads off).
 - **Model confidence.** `diagnosis.confidence` is a Gemini-supplied number (`defect-diagnosis-service.js:75`), against the rule that Gemini never supplies a number. It is removed from the response above; `web/src/pages/photo/api.ts:15` must change with it.
 - **"Verified".** Structure checks do not prove an image decodes. A bad but well-formed file can still reach Gemini and be charged.

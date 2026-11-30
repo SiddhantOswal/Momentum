@@ -117,7 +117,7 @@ Results (NOT RUN)
 |---|---|---|---|
 | | NOT RUN | | |
 
-Owner values of 30 November 2026: 60 database-backed requests an hour and 500 a day for each account (`config/account-limits.json`); presenter accounts, as set in `USTAAD_PITCH_RESERVE_ACCOUNTS`, are not counted. Counted: the routes and Arc tools listed in `src/account-query-limit.js`. Planning stays under the daily lot-plan limit and the impact summary is cached, so neither is counted. Counts are kept per service instance. Not done here: a bounded result cache and a project daily BigQuery quota. `test/account-query-limit.test.js` passes (6 tests); full suites NOT RUN until the milestone merge.
+Owner values of 30 November 2026: 60 database-backed requests an hour and 500 a day for each account (`config/account-limits.json`); presenter accounts, as set in `USTAAD_PITCH_RESERVE_ACCOUNTS`, are not counted. Counted: the routes and Arc tools listed in `src/account-query-limit.js`. Planning stays under the daily lot-plan limit and the impact summary is cached, so neither is counted. Counts are kept per service instance. Not counted, so this does not yet bound database spend: reads of a stored job record (`GET /jobs/:id`, card, approval, feedback, Arc `get_job` and `get_job_card`), the history lookup after a photo upload (bounded by the upload limit), and repeated planning attempts that fail. Not done here: the general per-account request limit of ADR-0014 item 9, a bounded result cache and a project daily BigQuery quota (release owner). A cross-site page can use a signed-in account's allowance through a plain GET. `test/account-query-limit.test.js` passes (6 tests); full suites NOT RUN until the milestone merge.
 
 Stored operator notes, read on 30 November 2026 from `prepagent.feedback` (read-only query, 100 MB cap): 114 rows, 11 distinct notes, no email address or ten-digit number found by pattern. Ten are the note texts of the modeled history; one row holds a repeated "AUDIT TEST" string written during the 29 November audit. Corrected the same day: that row has no lot ID, and both history queries show a note only through a lot (`sql/similar_runs.sql` requires `lot_id`; `sql/seen_before.sql` joins on it), so no account sees it. The row is left in place and no data was changed.
 
@@ -173,13 +173,13 @@ Commits `945074a`, `e5b2a2e`.
 | `e5b2a2e` | `node scripts/quality/check.mjs tree` | Passed | Engineer, lane B |
 | base `db21bfd` with the new and changed tests and `src/photo-sanitize.js` | `node --test` on the Node test and eval files changed for PHO-01 and PHO-02 | 125 tests: 77 pass, 48 fail. Browser tests were not run against the base | Engineer, lane B |
 | | Live injection run against Gemini | NOT RUN: no cloud call. `evals/photo-injection.test.js` shows containment in code only | |
-| | Bucket lifecycle rule for `uploads/` (change record, export, apply, read back) | NOT RUN | |
+| `f7b02e8`, `0e445cc` | Bucket lifecycle rule for `uploads/` applied and read back on 30 November 2026 | One rule, delete at age 30; no aged object observed yet | Delivery lead |
 | | Upload on a real phone, including a photo with camera orientation; acceptance step 7 | NOT RUN | |
 
 Before upload is switched on:
 
 - The owner confirms the daily limit (F-Q4). Proposed: `"photoUploads": {"perSessionPerDay": 5}` in `GEMINI_BUDGET_LIMITS`. Unset, upload is off; it also needs `USTAAD_GEMINI_BUDGET_POLICY=budget-v2`.
-- The lifecycle rule is applied first. The page says uploads are deleted after 30 days and can be recovered for up to 7 more (founders, 30 November 2026). Lifecycle timing is UNVERIFIED, and older `defects/` objects are not covered.
+- The lifecycle rule is applied. The page says uploads are deleted after 30 days and can be recovered for up to 7 more (founders, 30 November 2026). Lifecycle timing is UNVERIFIED, and older `defects/` objects are not covered.
 
 Behaviour to know:
 

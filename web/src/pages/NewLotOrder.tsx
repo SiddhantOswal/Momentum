@@ -141,7 +141,7 @@ function CatalogCard({ lot }: { lot: LotState }) {
     <section className="cd c6" style={{ display: "flex", flexDirection: "column" }} aria-labelledby="nl-catalog">
       <div className="ct"><h2 className="t" id="nl-catalog">Catalog match</h2></div>
       <div className="n" style={{ fontSize: 36, lineHeight: "42px", fontWeight: 600, letterSpacing: "-.5px", overflowWrap: "anywhere" }}>{lot.itemCode || "No item code"}</div>
-      <div className="lb" style={{ marginTop: 2 }}>{matched ? "In the plant's item catalog." : "Not matched in the plant's item catalog."}</div>
+      <div className="lb" style={{ marginTop: 2 }}>{matched ? "In the plant's item catalog." : typed ? "Not checked against the catalog yet." : "Not matched in the plant's item catalog."}</div>
       {line.candidates.length > 0 && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }} role="group" aria-label="Catalog items this code matches">
           {line.candidates.map((code) => (
