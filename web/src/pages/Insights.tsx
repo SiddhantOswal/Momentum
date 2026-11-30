@@ -1,7 +1,6 @@
 import { PageHeader } from "../components/m";
 import { useLive } from "../lib/live";
-import { useResource } from "../lib/useApp";
-import { lowConfidence, type StatusResponse } from "./home/data";
+import { lowConfidence, useModelStatus } from "./home/data";
 import { Attribution } from "./insights/Attribution";
 import { LotCompare } from "./insights/LotCompare";
 import { LotTiles } from "./insights/LotTiles";
@@ -32,8 +31,7 @@ function openArc() {
 export function Insights() {
   const { view } = useLive();
   const latest = useLatestLot(view.lots);
-  const status = useResource<StatusResponse>("/api/status");
-  const flagged = lowConfidence(view.lots);
+  const status = useModelStatus();
 
   return (
     <div className="in-page">
@@ -43,12 +41,12 @@ export function Insights() {
         <>Quality, impact and next steps.{" "}
           <button type="button" className="lk in-ask" onClick={openArc}>Ask Insights</button></>
       } />
-      <LowConfidenceNotice defects={flagged} />
+      <LowConfidenceNotice status={status} />
       <div className="g">
         <LotTiles lot={latest} />
         <LotCompare lot={latest} />
         <SettingsCard lot={latest} />
-        <ModelFit status={status.result} lowConfidence={flagged} />
+        <ModelFit status={status} lowConfidence={lowConfidence(status) ?? new Set()} />
         <Attribution lots={view.lots} />
         <section className="cd c4" aria-labelledby="in-read-attr" style={{ display: "flex", flexDirection: "column" }}>
           <div className="ct"><h2 className="t" id="in-read-attr" style={{ margin: 0 }}>Reading attribution</h2></div>

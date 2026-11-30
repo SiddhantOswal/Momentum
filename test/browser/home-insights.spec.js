@@ -21,6 +21,7 @@ const LOTS = {
 const MODELS = [['WARP', 0.4111], ['DELAM', 0.5222], ['STRENGTH', 0.3333], ['PRINT', 0.6644], ['CRACK', -0.0612]];
 const STATUS = {
   ok: true,
+  modelUse: { WARP: 'optimizer', DELAM: 'optimizer', STRENGTH: 'optimizer', PRINT: 'optimizer', CRACK: 'advisory' },
   modelAcceptance: {
     status: 'accepted', requiredR2: { WARP: 0.6, DELAM: 0.6, STRENGTH: 0.45, PRINT: 0.6, CRACK: 0.3 }, prototypeThresholdsMet: false,
     split: 'holdout-2026-09: test split', evaluatedAt: '2026-11-20T09:10:00Z',
@@ -231,6 +232,7 @@ test('Home shows not-connected states, not numbers, when records are missing', a
   const trust = page.getByRole('region', { name: 'How far to trust each model' });
   await expect(trust).toContainText('Model scores could not be read from the status route, so no score is shown.');
   await expect(trust).not.toContainText('Not connected');
+  await expect(page.getByRole('status').filter({ hasText: 'Model status could not be read' })).toBeVisible();
   await expect(trust).not.toContainText(/\d\.\d\d/);
   await expect(page.locator('main').getByText('No prepared run yet. Try a sample order to make one.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Production route' })).toContainText('No stored plan yet');
@@ -251,11 +253,12 @@ test('Insights shows not-connected states when impact and scores are missing', a
   await mockApi(page, { page: DOWN, status: DOWN, lots: json(200, { ok: true, lots: [], events: [] }) });
   await open(page, '#/insights');
   for (const name of LOT_CARDS) await expect(lotCard(page, name)).toContainText('The lot could not be read.');
-  await expect(page.getByRole('region', { name: 'How well the five models hold up' })).toContainText('Model scores could not be read from the status route, so no score is shown.');
+  await expect(page.getByRole('region', { name: 'How well the five models hold up' })).toContainText('Model scores are not available right now.');
   await expect(page.getByRole('region', { name: 'How well the five models hold up' })).not.toContainText('Not connected');
   await expect(page.getByRole('region', { name: 'What moved the estimate' })).toContainText('No stored lot to explain yet.');
   await expect(page.locator('main')).not.toContainText('₹');
-  await expect(page.getByRole('status').filter({ hasText: 'low confidence' })).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'model: low confidence' })).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'Model status could not be read' })).toContainText('A low-confidence model may not be flagged.');
 });
 
 test('What moved the estimate sends the stored plan and shows the rows exactly as returned', async ({ page }) => {
@@ -522,4 +525,59 @@ test('a lot planned while the page is open replaces the earlier figures, with no
   release();
   await expect(lotCard(page, 'Planned lot')).toContainText('2,750boxes');
   expect(calls.page).toBe(before + 1);
+});
+
+const NO_LOTS = json(200, { ok: true, lots: [], events: [] });
+const warnings = page => page.locator('main .in-tst');
+const statusWith = changes => json(200, { ...STATUS, ...changes });
+
+for (const hash of ['#/home', '#/insights']) {
+  test(`${hash} warns about each model the status marks low confidence, for an account with no lots`, async ({ page }) => {
+    // Warp is flagged only by the status, so the warning cannot come from a lot or a fixed name.
+    await mockApi(page, { lots: NO_LOTS, status: statusWith({ modelUse: { ...STATUS.modelUse, WARP: 'advisory' } }) });
+    await open(page, hash);
+    await expect(warnings(page)).toHaveText(['Warp model: low confidenceSupervised use only.', 'Crack model: low confidenceSupervised use only.']);
+    await page.getByRole('button', { name: 'Dismiss Warp notice' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(warnings(page)).toHaveText(['Crack model: low confidenceSupervised use only.']);
+  });
+
+  test(`${hash} raises no warning when the status marks no model, whatever the lots say`, async ({ page }) => {
+    await mockApi(page, { status: statusWith({ modelUse: { ...STATUS.modelUse, CRACK: 'optimizer' } }) });
+    await open(page, hash);
+    await expect(page.locator('main')).toContainText('0.41');
+    await expect(warnings(page)).toHaveCount(0);
+  });
+
+  for (const [name, answer] of [['fails', DOWN], ['leaves out model use', statusWith({ modelUse: undefined })], ['lists no model', statusWith({ modelUse: {} })]]) {
+    test(`${hash} says model status could not be read when the status ${name}`, async ({ page }) => {
+      await mockApi(page, { lots: NO_LOTS, status: answer });
+      await open(page, hash);
+      await expect(warnings(page)).toHaveText(['Model status could not be readA low-confidence model may not be flagged.']);
+    });
+  }
+
+  test(`${hash} asks for model status only after the demo session exists`, async ({ page }) => {
+    await mockApi(page, { lots: NO_LOTS });
+    let session = false;
+    await page.route('**/api/auth/config', route => route.fulfill(json(200, { authorizationMode: 'HACKATHON_DEMO' })));
+    await page.route('**/api/auth/demo-session', async route => {
+      await new Promise(resolve => setTimeout(resolve, 300));
+      session = true;
+      return route.fulfill(json(200, { ok: true }));
+    });
+    // As the server does, a caller without a session gets no model use.
+    await page.route('**/api/status', route => route.fulfill(session ? json(200, STATUS) : statusWith({ modelUse: undefined })));
+    await open(page, hash);
+    await expect(warnings(page)).toHaveText(['Crack model: low confidenceSupervised use only.']);
+  });
+}
+
+test('the model chart names a model that has no recorded score', async ({ page }) => {
+  const modelAcceptance = { ...STATUS.modelAcceptance, models: STATUS.modelAcceptance.models.filter(model => model.defect !== 'PRINT') };
+  await mockApi(page, { status: statusWith({ modelAcceptance }) });
+  await open(page, '#/insights');
+  const fit = page.getByRole('region', { name: 'How well the five models hold up' });
+  await expect(fit.getByRole('listitem')).toHaveCount(4);
+  await expect(fit).toContainText('No score is recorded for Print.');
 });
