@@ -30,6 +30,7 @@ import {
 } from "./google-cloud/risk-evidence-service.js";
 import { createImpactSummaryService } from "./google-cloud/impact-summary-service.js";
 import { createInsightsHistoryService } from "./google-cloud/insights-history-service.js";
+import { servedGeminiModel } from "./google-cloud/served-gemini-model.js";
 import { readDailyGeminiCallCapConfig, withDailyGeminiCallCap } from "./daily-gemini-call-cap.js";
 import { createFirestoreGeminiAttemptStore } from "./google-cloud/firestore-gemini-attempt-store.js";
 import { budgetCapStore, createFirestoreBudgetStore } from "./google-cloud/firestore-budget-store.js";
@@ -521,7 +522,7 @@ export function createConfiguredServicePorts({
   const region = env.REGION ?? env.VERTEX_LOCATION ?? modelConfig.location;
   const vertexLocation = env.VERTEX_LOCATION ?? region;
   const bucket = env.BUCKET ?? env.USTAAD_GCS_BUCKET ?? bucketConfig.bucket?.name;
-  const model = env.GEMINI_MODEL ?? modelConfig.testModel;
+  const model = servedGeminiModel(env);
   const bigquery = createBigQueryReadClient({
     projectId,
     location: region,
