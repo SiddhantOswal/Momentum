@@ -550,6 +550,15 @@ for (const hash of ['#/home', '#/insights']) {
     await expect(warnings(page)).toHaveText(['Crack model: low confidenceSupervised use only.']);
   });
 
+  test(`${hash} warns that the planner does not use a model the status marks abstain`, async ({ page }) => {
+    await mockApi(page, { lots: NO_LOTS, status: statusWith({ modelUse: { ...STATUS.modelUse, PRINT: 'abstain' } }) });
+    await open(page, hash);
+    await expect(warnings(page)).toHaveText(['Crack model: low confidenceSupervised use only.', 'Print model: no estimateThe planner does not use it.']);
+    await page.getByRole('button', { name: 'Dismiss Print notice' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(warnings(page)).toHaveText(['Crack model: low confidenceSupervised use only.']);
+  });
+
   test(`${hash} raises no warning when the status marks no model, whatever the lots say`, async ({ page }) => {
     await mockApi(page, { status: statusWith({ modelUse: { ...STATUS.modelUse, CRACK: 'optimizer' } }) });
     await open(page, hash);

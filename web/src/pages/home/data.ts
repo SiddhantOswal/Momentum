@@ -112,6 +112,12 @@ export function lowConfidence(status: Result<StatusResponse> | undefined) {
   return new Set(DEFECT_ORDER.filter((defect) => use[defect] === "advisory"));
 }
 
+/** The models the planner leaves out: an abstain target is not shown as a number and not used (ARC-ML-03). */
+export function abstaining(status: Result<StatusResponse> | undefined) {
+  const use = status?.ok ? status.data.modelUse : undefined;
+  return DEFECT_ORDER.filter((defect) => use?.[defect] === "abstain");
+}
+
 /** The newest lot that matches, by its update time. The server already sorts newest first. */
 export const newest = (lots: LiveLot[], test: (lot: LiveLot) => boolean = () => true) => lots.find(test);
 
