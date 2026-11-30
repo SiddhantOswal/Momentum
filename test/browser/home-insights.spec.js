@@ -302,6 +302,14 @@ test('Ask Insights opens the Arc panel instead of a separate chat', async ({ pag
   await expect(page.getByRole('button', { name: 'Close Arc by Momentum' })).toBeVisible();
 });
 
+test('the measured savings card calls only the scrap and savings figures modeled', async ({ page }) => {
+  await mockApi(page);
+  await open(page, '#/insights');
+  const card = page.getByRole('region', { name: 'Measured savings are not on this page.' });
+  await expect(card).toContainText('Scrap and savings figures are modeled.');
+  await expect(card).not.toContainText('Every figure is modeled');
+});
+
 test('the pause control stops the Insights animation and is announced', async ({ page }) => {
   await mockApi(page);
   await open(page, '#/insights');
