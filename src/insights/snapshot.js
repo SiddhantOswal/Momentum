@@ -6,7 +6,8 @@ import { DefectSchema } from "../schemas.js";
 import { readTargetUse } from "../target-eligibility.js";
 import { isSessionPrincipal } from "../user-session-auth.js";
 import {
-  INSIGHTS_PAGE_VERSION, INSIGHTS_TIME_ZONE, LatestPlanSectionSchema, ModelsSectionSchema, PlanningSectionSchema,
+  HistorySectionSchema, INSIGHTS_PAGE_VERSION, INSIGHTS_TIME_ZONE, LatestPlanSectionSchema, ModelsSectionSchema,
+  PlanningSectionSchema,
 } from "./contracts.js";
 import { deliveryOf, planningRows } from "./schedule.js";
 
@@ -18,6 +19,7 @@ const PLAN_STATUS = Object.freeze({ CURRENT: "draft", APPROVING: "approving", AP
 const ready = (data) => ({ status: "ready", data });
 const noPlan = () => ({ status: "empty", reason: "no_plan" });
 const notConnected = () => ({ status: "unavailable", reason: "not_connected" });
+const notConfigured = () => ({ status: "unavailable", reason: "not_configured" });
 // en-CA writes a date as YYYY-MM-DD.
 const dayIn = (timeZone, instant) => new Intl.DateTimeFormat("en-CA", {
   timeZone, year: "numeric", month: "2-digit", day: "2-digit",
@@ -64,7 +66,7 @@ async function planning(plans, today, signal) {
 
 function models(record) {
   const targetUse = readTargetUse(record);
-  if (!isModelSetAccepted(record) || !targetUse) return { status: "unavailable", reason: "not_configured" };
+  if (!isModelSetAccepted(record) || !targetUse) return notConfigured();
   const summary = getModelAcceptanceSummary(record);
   return ready({
     split: summary.split,
@@ -73,6 +75,14 @@ function models(record) {
       return { defect, r2: model.r2 ?? null, sampleCount: model.sampleCount ?? null, useClass: targetUse[defect].useClass };
     }),
   });
+}
+
+async function history(servicePorts, signal) {
+  if (servicePorts?.availability?.queryMonthlyHistory !== true) return notConfigured();
+  const { months } = await servicePorts.queryMonthlyHistory({ signal });
+  return months.some((month) => month.lots > 0)
+    ? ready({ basis: "modeled", months })
+    : { status: "empty", reason: "no_history" };
 }
 
 async function readSection(name, schema, load, { signal, timeoutMs, log }) {
@@ -100,7 +110,7 @@ async function readSection(name, schema, load, { signal, timeoutMs, log }) {
  * the caller can be read; after that a failed source is reported in its own section.
  */
 export async function buildInsightsSnapshot({ principal, signal } = {}, {
-  lotRevisions, modelAcceptanceConfig, now = Date.now, sectionTimeoutMs = SECTION_TIMEOUT_MS, log = console.warn,
+  lotRevisions, modelAcceptanceConfig, servicePorts, now = Date.now, sectionTimeoutMs = SECTION_TIMEOUT_MS, log = console.warn,
 } = {}) {
   const store = lotRevisions?.enabled === true ? lotRevisions.store : undefined;
   if (!(isSessionPrincipal(principal) || isDemoPrincipal(principal)) || typeof store?.getAccountPlans !== "function") {
@@ -111,12 +121,13 @@ export async function buildInsightsSnapshot({ principal, signal } = {}, {
   const options = { signal, timeoutMs: sectionTimeoutMs, log };
   const plans = planReader({ store, ownerSessionId: principal.sessionId });
   const latestRead = readSection("latestPlan", LatestPlanSectionSchema, (bounded) => latestPlan(plans, bounded), options);
-  const [latest, delivery, schedule, modelSection] = await Promise.all([
+  const [latest, delivery, schedule, modelSection, historySection] = await Promise.all([
     latestRead,
     // The same entry as the latest-lot cards, so the two can never name different lots.
     latestRead.then((read) => (read.status === "ready" ? ready(deliveryOf(read.data, today)) : read)),
     readSection("planning", PlanningSectionSchema, (bounded) => planning(plans, today, bounded), options),
     readSection("models", ModelsSectionSchema, async () => models(modelAcceptanceConfig), options),
+    readSection("history", HistorySectionSchema, (bounded) => history(servicePorts, bounded), options),
   ]);
   return {
     ok: true,
@@ -127,7 +138,7 @@ export async function buildInsightsSnapshot({ principal, signal } = {}, {
     sections: {
       latestPlan: latest,
       models: modelSection,
-      history: notConnected(),
+      history: historySection,
       softwareChecks: notConnected(),
       photoAccuracy: notConnected(),
       jobCard: notConnected(),

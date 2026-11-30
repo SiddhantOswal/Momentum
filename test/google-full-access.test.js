@@ -29,6 +29,7 @@ const OPTIMIZER = { USTAAD_OPTIMIZER_CONTRACT_STATUS: "approved", USTAAD_OPTIMIZ
 const SWITCHES = [
   [{ USTAAD_ENABLE_ARC_METRICS: "true" }, ["queryMetric"]],
   [{ USTAAD_ENABLE_IMPACT_SUMMARY: "true" }, ["getImpactSummary"]],
+  [{ USTAAD_ENABLE_INSIGHTS_HISTORY: "true" }, ["queryMonthlyHistory"]],
   [{ USTAAD_PLANT_ID: "PLANT-01" }, ["currentConditions"]],
   [{ USTAAD_ENABLE_RISK_PREDICTION: "true", ...OPTIMIZER }, ["predictRisk", "optimizeRisk", "explainRisk", "explainAttribution"]],
   [{ USTAAD_ENABLE_HISTORICAL_EVIDENCE: "true" }, ["findSimilarRuns", "findSeenBefore"]],

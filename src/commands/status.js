@@ -23,6 +23,7 @@ const integrationNames = {
   createDraftJobSheet: "draft job-sheet persistence",
   getInsights: "historical production insights",
   getImpactSummary: "live Impact dashboard summary",
+  queryMonthlyHistory: "monthly modeled history",
 };
 
 const productionAdapterKeys = [

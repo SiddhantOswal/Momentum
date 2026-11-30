@@ -29,6 +29,7 @@ import {
   createSimilarRunsService,
 } from "./google-cloud/risk-evidence-service.js";
 import { createImpactSummaryService } from "./google-cloud/impact-summary-service.js";
+import { createInsightsHistoryService } from "./google-cloud/insights-history-service.js";
 import { readDailyGeminiCallCapConfig, withDailyGeminiCallCap } from "./daily-gemini-call-cap.js";
 import { createFirestoreGeminiAttemptStore } from "./google-cloud/firestore-gemini-attempt-store.js";
 import { budgetCapStore, createFirestoreBudgetStore } from "./google-cloud/firestore-budget-store.js";
@@ -73,6 +74,7 @@ const requirements = {
   getInsights: "BigQuery historical lot and feedback data are not configured.",
   getImpactSummary: "The four live Impact dashboard queries are not configured.",
   queryMetric: "The Arc metric queries are not enabled.",
+  queryMonthlyHistory: "The monthly modeled history query is not enabled.",
   getLotOrder: "BigQuery lot-to-order association lookup is not configured.",
 };
 
@@ -136,6 +138,7 @@ export function createServicePorts(adapters = {}) {
     getInsights: typeof adapters.getInsights === "function",
     getImpactSummary: typeof adapters.getImpactSummary === "function",
     queryMetric: typeof adapters.queryMetric === "function",
+    queryMonthlyHistory: typeof adapters.queryMonthlyHistory === "function",
   });
   return Object.freeze({
     availability,
@@ -171,6 +174,7 @@ export function createServicePorts(adapters = {}) {
     getInsights: adapters.getInsights ?? unavailable("getInsights"),
     getImpactSummary: adapters.getImpactSummary ?? unavailable("getImpactSummary"),
     queryMetric: adapters.queryMetric ?? unavailable("queryMetric"),
+    queryMonthlyHistory: adapters.queryMonthlyHistory ?? unavailable("queryMonthlyHistory"),
     // Resolves humidity/temperature fallbacks and checks paper moisture against
     // the plant's recorded ranges before any prediction (src/condition-guard.js).
     conditionGuard: adapters.conditionGuard ?? createConditionGuard(),
@@ -580,6 +584,10 @@ export function createConfiguredServicePorts({
     adapters.getLotOrder = createLotAssociationService({ bigquery, projectId });
     if (env.USTAAD_ENABLE_IMPACT_SUMMARY === "true") {
       adapters.getImpactSummary = createImpactSummaryService({ bigquery });
+    }
+    // Reads counts from the modeled history only, with the default byte cap and no operator notes.
+    if (env.USTAAD_ENABLE_INSIGHTS_HISTORY === "true") {
+      adapters.queryMonthlyHistory = createInsightsHistoryService({ bigquery });
     }
   }
   if (env.USTAAD_PLANT_ID) {

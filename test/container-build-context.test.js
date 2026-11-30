@@ -67,6 +67,8 @@ test("container build excludes local credentials and uses an explicit source all
     assert.equal(looksSensitive.test(configText), false,
       "A copied runtime manifest contains a credential-like value.");
   }
+  // The Insights history query is read from sql/ at start-up.
+  assert.equal(dockerignore.some((line) => !line.startsWith("!") && /^(?:sql|\*\.sql|\*\*\/\*\.sql)/.test(line)), false);
   assert.equal(packageJson.scripts.start, "node index.mjs");
   assert.ok(packageJson.engines.node.includes("20.10.0"));
   assert.match(dockerfile, /^ENV PORT=8080$/m);
