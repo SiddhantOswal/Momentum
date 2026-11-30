@@ -17,6 +17,12 @@ export type History = {
   months: { month: string; lots: number; boxes: number; mainDefect: Record<Defect, { lots: number; sharePct: number | null }> }[];
 };
 export type JobCardFigures = { itemCode: string; approvedAt: string; bytes: number; pages: number };
+export type SuiteResult = {
+  id: "unit" | "evals_offline" | "browser" | "web_build"; status: "passed" | "failed" | "not_run";
+  total: number | null; passed: number | null; failed: number | null; skipped: number | null;
+};
+export type SoftwareChecksFigures = { testedCommit: string; testedAt: string; suites: SuiteResult[] };
+export type PhotoAccuracyFigures = { ranAt: string; model: string; total: number; matched: number; mismatched: number; failed: number };
 type DueState = { dueDate: string | null; daysRemaining: number | null; late: boolean | null };
 export type Delivery = DueState & { itemCode: string; plannedAt: string; status: PlanStatus; approvedAt: string | null };
 export type Planning = { rows: (DueState & { jobId: string; itemCode: string; quantity: number; plannedAt: string; status: PlanStatus })[] };
@@ -25,6 +31,7 @@ type Section<T> = { status: "ready"; data: T } | { status: "empty" } | { status:
 type Sections = {
   latestPlan: Section<LatestPlan>; history: Section<History>; jobCard: Section<JobCardFigures>;
   delivery: Section<Delivery>; planning: Section<Planning>;
+  softwareChecks: Section<SoftwareChecksFigures>; photoAccuracy: Section<PhotoAccuracyFigures>;
 };
 type PageResponse = { generatedAt: string; sections: Sections };
 
@@ -76,6 +83,8 @@ export function useInsightsPage(lots: LiveLot[]): InsightsPage {
     jobCard: read((s) => s.jobCard),
     delivery: read((s) => s.delivery),
     planning: read((s) => s.planning),
+    softwareChecks: read((s) => s.softwareChecks),
+    photoAccuracy: read((s) => s.photoAccuracy),
   };
 }
 

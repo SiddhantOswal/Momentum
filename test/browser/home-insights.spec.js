@@ -88,7 +88,8 @@ const PLANNING = { rows: [
 ] };
 const pageBody = (latestPlan = ready(PLAN), sections = {}) => json(200, {
   ok: true, version: 'insights-page-v1', generatedAt: '2026-11-25T10:00:00.000Z', timeZone: 'Asia/Kolkata', today: '2026-11-25',
-  sections: { latestPlan, history: ready(HISTORY), jobCard: ready(JOB_CARD), delivery: ready(DELIVERY), planning: ready(PLANNING), ...sections },
+  sections: { latestPlan, history: ready(HISTORY), jobCard: ready(JOB_CARD), delivery: ready(DELIVERY), planning: ready(PLANNING),
+    softwareChecks: unavailable('not_connected'), photoAccuracy: unavailable('not_connected'), ...sections },
 });
 const DOWN = json(503, { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Down.' } });
 const LOT_CARDS = ['Planned lot', 'Modeled scrap', 'Modeled saving', 'Changed settings', /modeled comparison$/, /settings? changed$/i];
@@ -226,8 +227,8 @@ for (const theme of ['dark', 'light']) {
     await expect(settings).toContainText('Gum applicationHIGH → MEDIUM');
     await expect(settings).toContainText('No modeled defect rate rises.');
 
-    await expect(page.getByRole('region', { name: 'Software checks' })).toContainText('No stored test-run summary yet, so no count is shown.');
-    await expect(page.getByRole('region', { name: 'Photo diagnosis' })).toContainText('No stored accuracy run over the ten approved photos yet');
+    await expect(page.getByRole('region', { name: 'Software checks' })).toContainText('No test run is recorded for this release, so no count is shown.');
+    await expect(page.getByRole('region', { name: 'Photo diagnosis' })).toContainText('No run over the ten approved photos is recorded for this release');
     await expect(page.getByRole('region', { name: 'Approved job card' })).toContainText('3 pages23,456 bytes');
     for (const title of ['Software checks', 'Photo diagnosis']) {
       await expect(page.getByRole('region', { name: title })).not.toContainText('Not connected');
@@ -434,6 +435,44 @@ for (const [name, section, said] of [
     await expect(lotCard(page, 'Planned lot')).toContainText('900boxes');
   });
 }
+
+const suite = (id, status, total = null, passed = null, failed = null, skipped = null) => ({ id, status, total, passed, failed, skipped });
+const CHECKS = { testedCommit: 'abc1234'.padEnd(40, '0'), testedAt: '2026-11-24T20:00:00.000Z', suites: [
+  suite('unit', 'passed', 1203, 1201, 0, 2), suite('evals_offline', 'failed', 57, 54, 3, 0),
+  suite('browser', 'not_run'), suite('web_build', 'passed'),
+] };
+const PHOTOS = { testedCommit: CHECKS.testedCommit, ranAt: '2026-11-24T20:00:00.000Z', model: 'gemini-test-model', total: 10, matched: 6, mismatched: 3, failed: 1 };
+
+for (const theme of ['dark', 'light']) {
+  test(`the release evidence cards show the recorded run and its limits in the ${theme} theme`, async ({ page }) => {
+    await mockApi(page, { page: pageBody(ready(PLAN), { softwareChecks: ready(CHECKS), photoAccuracy: ready(PHOTOS) }) });
+    await open(page, '#/insights', theme);
+    const checks = card(page, 'Software checks');
+    await expect(checks.getByRole('listitem')).toHaveText(['Unit tests1,201 of 1,203 passed, 2 skipped',
+      'Offline evals54 of 57 passed, 3 failed', 'Browser testsNot run', 'Web buildPassed']);
+    // 20:00 UTC on 24 November is 25 November at the plant.
+    await expect(checks).toContainText('Run 25 Nov 2026 on commit abc1234. Software tests, not plant validation.');
+    await expect(card(page, 'Photo diagnosis')).toHaveText('Photo diagnosis6 of 10labels matched on the approved photos1 call returned no result' +
+      'Run 25 Nov 2026 with gemini-test-model. Ten photos are too few to call it accurate.');
+    await page.setViewportSize({ width: 375, height: 800 });
+    await expect(checks.getByRole('listitem').first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    for (const title of ['Software checks', 'Photo diagnosis']) {
+      const box = await card(page, title).boundingBox();
+      expect(box.x + box.width, title).toBeLessThanOrEqual(375);
+    }
+  });
+}
+
+test('a release evidence card that could not be read offers Retry and shows no figure', async ({ page }) => {
+  await mockApi(page, { page: pageBody(ready(PLAN), { softwareChecks: unavailable(), photoAccuracy: unavailable() }) });
+  await open(page, '#/insights');
+  for (const [title, said] of [['Software checks', 'The test run could not be read.'], ['Photo diagnosis', 'The photo run could not be read.']]) {
+    await expect(card(page, title)).toContainText(said);
+    await expect(card(page, title)).not.toContainText(/\d/);
+    await expect(card(page, title).getByRole('button', { name: /^Retry/ })).toHaveCount(1);
+  }
+});
 
 test('a card that is not configured says job card storage is not connected', async ({ page }) => {
   await mockApi(page, { page: pageBody(ready(PLAN), { jobCard: unavailable('not_configured') }) });
