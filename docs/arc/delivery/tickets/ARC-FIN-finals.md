@@ -599,10 +599,10 @@ Results (code on `arc/ARC-FIN-GEM-01-limits`; time-out values are proposals, not
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| `a71d54d` | `node --test` on the 30 test and eval files that use the Vertex client, model settings or Arc turn fixtures, with `release-config-files` | 516 of 516 passed | AI engineer |
+| `a71d54d` | `node --test` on the 29 test and eval files that use the Vertex client, model settings or Arc turn fixtures, with `release-config-files` | 516 of 516 passed | AI engineer |
 | `77a50b9` | `test/gemini-request-settings`, `test/gemini-transient-retry` and `evals/failure-handling` with the client, settings loader and config at `d41340f` | 2, 1 and 3 new cases failed on their time limit, and 2 more settings cases failed on assertions | AI engineer |
 | `77a50b9` | The same three files on this code | 63 of 63 passed | AI engineer |
-| `77a50b9` content | `npm run eval:offline` | 241 of 241 passed; failure-handling 38 of 38 | AI engineer |
+| `77a50b9` | `npm run eval:offline` | 241 of 241 passed; failure-handling 38 of 38 | AI engineer |
 
 `timeoutMs` in `config/arc-models.json`, proposed, none measured: router 15000, writer 20000, explanation 25000 (asked twice at most, inside the 60 s route), agent 30000, summary 30000 (equal to `summaryTimeoutMs` in `config/arc.json`, held by a test), extraction 40000, photo 40000. The limit applies to each request, from the token read to the end of the response body. A time-out is not retried. A retried 429 or 503 starts a new limit.
 
