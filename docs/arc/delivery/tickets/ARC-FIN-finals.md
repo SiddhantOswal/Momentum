@@ -871,3 +871,5 @@ Owner statements of 1 December, relayed by the QA-hardening session: all ten app
 ### ARC-FIN-ORD-02 Upload security findings S1 and S5 (P0)
 
 1 December 2026. S1: an uploaded order is named from its content and kept, so a refused or repeated upload writes no further object. S5: an uploaded order JPEG is rebuilt without its metadata before it is stored or sent. Checked live with Vertex AI and Cloud Storage from a developer machine: four reads, one of a turned copy twice, all read correctly, with one object per file. A turned camera photo without a turned pixel grid was not tried from a real phone. PDF metadata is kept. After review by the release session, the release may set `USTAAD_ENABLE_ORDER_UPLOAD=true`.
+
+Delivery lead review of `f083b4e` and `7aa8b9b` (1 December): merged. An uploaded order is named from account, day and content hash, an existing object is reused and uploads are not discarded; an uploaded JPEG is rebuilt before storage and Gemini while the review keeps the original digest. Remaining: a repeated upload still sends its bytes to storage, which refuses the write; a PDF keeps its own metadata. Not an independent security re-check.
