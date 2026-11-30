@@ -63,6 +63,22 @@ export const DeliverySectionSchema = section(DeliverySchema);
 export const PlanningSectionSchema = section(PlanningSchema);
 export const ModelsSectionSchema = section(ModelsSchema);
 
+export const AttributionResponseSchema = z.object({
+  ok: z.literal(true),
+  jobId: z.string().min(1),
+  source: z.literal("bigquery-ml"),
+  settings: z.literal("recommended"),
+  rows: z.array(z.object({
+    defect: DefectSchema,
+    predictedPct: z.number().finite(),
+    typicalPct: z.number().finite(),
+    driverRank: z.number().int().min(1).max(3),
+    driver: z.string().min(1),
+    attributionPts: z.number().finite(),
+    lowConfidence: z.boolean(),
+  }).strict()).min(1).max(15),
+}).strict();
+
 export const InsightsPageResponseSchema = z.object({
   ok: z.literal(true),
   version: z.literal(INSIGHTS_PAGE_VERSION),

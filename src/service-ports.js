@@ -23,6 +23,7 @@ import { createConditionGuard } from "./condition-guard.js";
 import { createRiskOptimizationService } from "./google-cloud/risk-optimization-service.js";
 import { createModelVersionBinding } from "./google-cloud/model-version-binding.js";
 import {
+  createRiskAttributionService,
   createRiskExplanationService,
   createSeenBeforeService,
   createSimilarRunsService,
@@ -64,6 +65,7 @@ const requirements = {
   findSimilarRuns: "The historical similar-run query is not configured.",
   explainRisk: "The BigQuery ML explanation query and Gemini are not configured.",
   findSeenBefore: "The historical defect-evidence query is not configured.",
+  explainAttribution: "The BigQuery ML explanation query is not configured.",
   prepareJob: "Cloud Storage, Gemini, BigQuery, and the BigQuery ML models are not configured.",
   approveJob: "Job-sheet persistence and Cloud Storage card generation are not configured.",
   getJobCard: "Cloud Storage job-card files are not configured.",
@@ -123,6 +125,7 @@ export function createServicePorts(adapters = {}) {
     findSimilarRuns: typeof adapters.findSimilarRuns === "function",
     explainRisk: typeof adapters.explainRisk === "function",
     findSeenBefore: typeof adapters.findSeenBefore === "function",
+    explainAttribution: typeof adapters.explainAttribution === "function",
     prepareJob: typeof adapters.prepareJob === "function",
     approveJob: typeof adapters.approveJob === "function",
     getJobCard: typeof adapters.getJobCard === "function",
@@ -157,6 +160,7 @@ export function createServicePorts(adapters = {}) {
     findSimilarRuns: adapters.findSimilarRuns ?? unavailable("findSimilarRuns"),
     explainRisk: adapters.explainRisk ?? unavailable("explainRisk"),
     findSeenBefore: adapters.findSeenBefore ?? unavailable("findSeenBefore"),
+    explainAttribution: adapters.explainAttribution ?? unavailable("explainAttribution"),
     prepareJob: adapters.prepareJob ?? unavailable("prepareJob"),
     approveJob: adapters.approveJob ?? unavailable("approveJob"),
     getJobCard: adapters.getJobCard ?? unavailable("getJobCard"),
@@ -595,6 +599,8 @@ export function createConfiguredServicePorts({
       tokenProvider,
     });
     adapters.predictRisk = createRiskPredictionService({ bigquery: riskBigquery, projectId, modelAcceptance, conditionGuard });
+    // BigQuery only, so it does not wait for the Gemini gate below.
+    adapters.explainAttribution = createRiskAttributionService({ bigquery: riskBigquery, modelAcceptance });
     const optimizerContractApproved = env.USTAAD_OPTIMIZER_CONTRACT_STATUS === "approved" &&
       typeof env.USTAAD_OPTIMIZER_CONTRACT_VERSION === "string" &&
       /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(env.USTAAD_OPTIMIZER_CONTRACT_VERSION);
@@ -618,6 +624,10 @@ export function createConfiguredServicePorts({
     adapters.modelVersions = modelVersions;
     if (adapters.predictRisk) adapters.predictRisk = modelVersions.guard(adapters.predictRisk, "Prediction");
     if (adapters.optimizeRisk) adapters.optimizeRisk = modelVersions.guard(adapters.optimizeRisk, "Optimization");
+    // sql/explain.sql runs ML.EXPLAIN_PREDICT on the same m2_* models.
+    if (adapters.explainAttribution) {
+      adapters.explainAttribution = modelVersions.guard(adapters.explainAttribution, "Attribution");
+    }
     modelVersions.start();
   }
 

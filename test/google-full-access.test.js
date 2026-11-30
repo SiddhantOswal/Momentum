@@ -30,7 +30,7 @@ const SWITCHES = [
   [{ USTAAD_ENABLE_ARC_METRICS: "true" }, ["queryMetric"]],
   [{ USTAAD_ENABLE_IMPACT_SUMMARY: "true" }, ["getImpactSummary"]],
   [{ USTAAD_PLANT_ID: "PLANT-01" }, ["currentConditions"]],
-  [{ USTAAD_ENABLE_RISK_PREDICTION: "true", ...OPTIMIZER }, ["predictRisk", "optimizeRisk", "explainRisk"]],
+  [{ USTAAD_ENABLE_RISK_PREDICTION: "true", ...OPTIMIZER }, ["predictRisk", "optimizeRisk", "explainRisk", "explainAttribution"]],
   [{ USTAAD_ENABLE_HISTORICAL_EVIDENCE: "true" }, ["findSimilarRuns", "findSeenBefore"]],
   [{ USTAAD_ENABLE_DEFECT_DIAGNOSIS: "true" }, ["diagnoseDefectPhoto"]],
   [{ USTAAD_ENABLE_APPROVED_PHOTO_CLASSIFICATION: "true" }, ["getApprovedPhotos", "getApprovedPhotoImage", "classifyApprovedPhoto"]],
