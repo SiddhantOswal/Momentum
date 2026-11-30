@@ -341,11 +341,23 @@ Repair round 1, after QA of `c7e9334` (conditional pass). QA of the repair NOT R
 - Test plan: New `arc-page-summary` test with adversarial outputs; `test/tool-registry.test.js`; `evals/numeric-fidelity.test.js`; browser spec; acceptance step 6.
 - Rollback: Move traffic to the prior revision. The fallback summary covers Gemini-only trouble.
 
-Results (NOT RUN)
+Results (backend only, branch `arc/ARC-FIN-SUM-01-ask-insights`; the ticket is not complete; independent QA NOT RUN)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `295d84f` | `npm test` | 1521 tests, 1519 pass, 0 fail, 2 skip | AI engineer (builder) |
+| `295d84f` | `npm run eval:offline` | 221 of 221 pass; six new cases (NF-SUM-1 to 4, PI-SUM-1, BYP-SUM-1) | AI engineer (builder) |
+| before `bf053a0`, working tree | 36 single changes to the checker, turn path, fact builder, budget wiring and tool, each run against `test/arc-page-summary.test.js` and `test/tool-registry.test.js` | Each made the run fail. Without the single-attempt rule the case is cancelled at its time limit. Two forms of refused wording added afterwards were not part of this run | AI engineer (builder) |
+| `295d84f` | Public documentation pages for Gemini 3.5 Flash and structured output, read 30 November 2026 | `gemini-3.5-flash` is GA and lists `asia-south1`; the structured output page documents `responseMimeType` and `responseSchema` | AI engineer (builder) |
+| | Live Gemini call, cost per call, web client, browser spec, `npm run test:ui`, acceptance step 6 | NOT RUN | |
+
+- One full `npm test` run on the working tree failed `each account sees only its own lots, and only the contract fields` in `test/insights-planning.test.js`; the next full run and 25 runs of that file passed. The file sets a 50 ms section limit; the cause is not confirmed.
+- F4.1, F4.2 and F4.10 are web work and are not built.
+- The snapshot serves `latestPlan`, `models`, `delivery` and `planning`. The other five sections are stated as not connected. A section that turns ready without a builder in `SUMMARY_PARTS` is described as shown on the page, with no figures.
+- Added beyond ADR-0017: every sentence needs a placeholder; connecting text is limited to ASCII letters, spaces, commas, full stops, colons and semicolons; the call has a 30 s limit (`summaryTimeoutMs`, proposed and not measured).
+- The word list cannot be complete (ADR-0017). The AI safety reviewer should attack it; a miss moves the check to a list of allowed words.
+- A model figure is shown rounded to two decimals. An approved plan reads "approved plan (approval simulated)" for every account.
+- `config/arc.json` and `config/arc-models.json` keep their version strings.
 
 ### ARC-FIN-GEM-01 Limits and pitch reserve (P0)
 - Goal: protect the pitch path within budget.
