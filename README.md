@@ -1,71 +1,110 @@
 # Momentum
 
-**Production intelligence for corrugated manufacturing.** Momentum turns an approved purchase order into a reviewed setup recommendation and supervisor-approved production card, combining Gemini, BigQuery ML and constrained optimization.
+**Supervised production preparation for corrugated packaging.** Momentum takes a purchase order to an approved job card: it reads the order, checks it against the item catalog, estimates defect risk, proposes machine settings and waits for a person to approve.
 
-[Open the application](https://momentum-ai.cloud.run/) · [Local setup and testing](docs/README.md) · [Approved PO fixtures](public/samples/)
+[Open the application](https://momentum-ai.cloud.run/) · [Repository guide](https://github.com/SiddhantOswal/Momentum/blob/v3/docs/README.md) · [Sample purchase orders](https://github.com/SiddhantOswal/Momentum/tree/v3/public/samples)
 
-## How it works
+The deployed application is built from the [`v3`](https://github.com/SiddhantOswal/Momentum/tree/v3) branch, which this page describes.
+
+## How a job is prepared
 
 ```mermaid
 flowchart LR
-    A[Purchase order] --> B[Gemini extraction]
-    B --> C[Catalog validation]
+    A[Purchase order] --> B[Gemini reads it]
+    B --> C[Catalog check]
     C --> D[Operator confirms conditions]
     D --> E[Five defect-risk estimates]
-    E --> F[Constrained setting optimization]
+    E --> F[Constrained settings search]
     F --> G[Grounded explanation]
-    G --> H[Draft JobSheet]
-    H --> I[Supervisor approval]
+    G --> H[Draft job sheet]
+    H --> I{Person approves}
     I --> J[Stored PDF job card]
 ```
 
-Gemini extracts and explains. Validated application tools and BigQuery perform catalog checks, prediction, optimization and persistence. A supervisor retains the approval decision; the system does not control machinery.
+Gemini reads and explains. Catalog checks, prediction, the settings search, costs and approval run in code and SQL. Momentum does not control machinery.
 
-## Verified reference case
+## What is in the product
 
-For PKBX0041, the recorded optimizer acceptance compared a **100.4 kg / ₹5,351** baseline with an **83.0 kg / ₹4,426** recommended result: **17.4 kg and ₹925 estimated reduction**. This is a model-based result for that evaluated case, not measured factory savings or a general performance guarantee. The private end-to-end acceptance also independently read back the JobSheet, approval audit and matching stored PDF.
-
-## Product areas
-
-| Area | Capability |
+| Area | What it does |
 |---|---|
-| **New Lot** | Approved PO intake, extraction review, confirmed conditions, risk estimates, optimized settings, explanation, approval and stored card |
-| **Defect Intelligence** | BigQuery historical cases, comparable operating-condition groups, detailed evidence and operator notes |
-| **Photo Diagnosis** | Gemini classification of the ten approved photos; selecting a photo does not itself make a provider call |
-| **Production Impact** | Held-out simulation estimates with source context; no annualized or measured-savings claims |
+| **New Lot** | Sample or uploaded purchase order, extraction review, confirmed conditions, risk estimates, proposed settings, explanation, approval and job card |
+| **Arc** | The same preparation and data questions in a few messages, through the same backend commands. Arc has no approval tool |
+| **Insights** | Planned lots, model fit, modeled history and a page summary |
+| **Photo Diagnosis** | Gemini classification of ten approved defect photos |
+
+Any verified Google account can sign in. Lots, job cards and Arc conversations are private to that account; the item catalog and modeled history are shared.
+
+## Architecture
+
+```mermaid
+flowchart TB
+    U[Browser] -->|Google sign-in| F[Firebase Authentication]
+    U --> R[Cloud Run, asia-south1]
+    R --> V[Gemini on Vertex AI]
+    R --> BQ[BigQuery and BigQuery ML]
+    R --> FS[Firestore]
+    R --> S[Cloud Storage]
+    R --> SM[Secret Manager]
+```
+
+| Service | Use |
+|---|---|
+| **Gemini on Vertex AI** | Gemini 3.5 Flash reads orders, explains recommendations, classifies photos and writes Arc's answers and summaries. Flash-Lite routes typed Arc messages |
+| **BigQuery and BigQuery ML** | Catalog, modeled history, five defect models, settings search and job sheets |
+| **Cloud Run** | Web application and API |
+| **Firebase Authentication** | Google sign-in |
+| **Firestore** | Order reviews, lot revisions, run traces, Arc sessions, duplicate-request protection and Gemini usage limits |
+| **Cloud Storage** | Orders, photos and PDF job cards |
+| **Secret Manager** | Keys used by the service |
+| **Cloud Build** | Container images |
+
+## Models and evidence
+
+The history is **modeled on a real 117-item manufacturing catalog**. It is not a set of measured factory outcomes.
+
+One BigQuery ML boosted-tree model per defect was trained on lots before July 2026 and scored on 219 modeled September 2026 lots held out from training. That month also informed the choice of models, so this is not an independent test.
+
+| Defect | September R² | Use |
+|---|---|---|
+| Print | 0.640 | Settings search |
+| Delamination | 0.519 | Settings search |
+| Warp | 0.468 | Settings search |
+| Strength | 0.388 | Settings search |
+| Crack | 0.108 | Advisory only, shown as low confidence |
+
+Details are in the [model card](https://github.com/SiddhantOswal/Momentum/blob/v3/docs/evidence/model-card-v2.md).
+
+For photos, three runs from a developer machine on 30 November 2026 each returned the expected label for 7 of the 10 approved images. Ten photos are too few to state an accuracy.
+
+## Safeguards and limits
+
+- A person approves every job card, and the approval records the signed-in account.
+- Only `TEST-` orders are written.
+- Order, document and photo content is treated as untrusted input.
+- Uploaded files are deleted after 30 days.
+- Gemini use has per-account, per-address and daily limits, including a daily cost cap.
+- Conditions are typed by the operator or taken from a public weather record or a stored simulated reading, and each source is recorded. Arc's moisture field starts at an example value. No physical sensor is connected.
+- Risk and cost figures are model estimates, not measured savings.
+- Diagnosis of a user's own photo is switched off in the deployed application.
+- Factory validation has not been done.
 
 ## Run locally
 
-Requires Node.js 22, npm and repository access.
+Requires Node.js 22 and npm.
 
 ```sh
-git clone https://github.com/SiddhantOswal/Momentum.git
+git clone --branch v3 https://github.com/SiddhantOswal/Momentum.git
 cd Momentum
 npm ci
 npm run preview:local
 ```
 
-Open `http://localhost:4173`. The ordinary preview shows honest empty states and does not invoke paid cloud services. `npm run demo:local` starts a separate, clearly labeled offline mock backup; its output is not live-cloud evidence. Setup, testing, approved fixture details and current operating boundaries are in the [repository guide](docs/README.md).
+Open `http://localhost:4173`. The preview shows empty states and makes no paid cloud calls. `npm run demo:local` runs an offline walkthrough with labelled mock outputs.
 
-## Cloud and safety
+```sh
+npm test
+npm run test:acceptance
+npm run test:ui
+```
 
-Cloud Run hosts the application in `asia-south1`. Vertex AI Gemini handles extraction, explanations and photo classification. BigQuery / BigQuery ML supports catalog/history, prediction, optimization and JobSheet persistence. Cloud Storage stores approved inputs and cards. Firestore provides the shared Gemini attempt counter.
-
-- Cloud Run maximum: **2 instances**. Gemini limit: **100 attempted calls per Asia/Kolkata day**; failed or ambiguous attempts count.
-- TEST-only writes, approved-input allowlists, request-size validation, session ownership and same-origin mutation checks.
-- Model acceptance, operator confirmation and approval audit are enforced. Firebase remains separate from the selected Approach B workflow.
-- The existing **₹5,000 budget alert** is an alert, not a hard spending cap.
-
-## Validation, Reliability & Responsible AI
-
-Momentum is designed as a supervised industrial intelligence platform, combining real manufacturing context, predictive models, controlled recommendations and human oversight.
-
-- **Industry-grounded foundation:** Built on a real 117-item manufacturing catalog, supplemented by modeled production history and operator-confirmed conditions. Factory-level accuracy and realized savings remain subject to field validation.
-
-- **Transparent model evaluation:** Five predictive models support pre-production risk assessment. Independent evaluation across 219 September lots identified performance differences, including lower confidence for crack predictions during monsoon conditions. These limitations are documented and recommendations remain subject to supervisor approval.
-
-- **Controlled execution and traceability:** Production inputs, recommendations and approval decisions follow a structured review workflow. Approved job records and PDF cards are durably stored, while temporary coordination and purchase-order review state remain instance-local.
-
-- **Evidence-based visual assessment:** Historical photo evaluation matched 7 of 10 approved reference images, establishing an initial demonstration baseline rather than a claim of production-grade inspection accuracy. Learning from completed production lots is planned beyond V1.
-
-**Our approach:** Prioritize explainability, human accountability and measurable validation as Momentum evolves toward broader industrial deployment.
+Setup, test fixtures and operating boundaries are in the [repository guide](https://github.com/SiddhantOswal/Momentum/blob/v3/docs/README.md).
