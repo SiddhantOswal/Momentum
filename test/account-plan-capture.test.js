@@ -4,7 +4,7 @@ import test from "node:test";
 import { getJob } from "../src/commands/get-job.js";
 import { planLot } from "../src/commands/plan-lot.js";
 import { mapJobSheetFromBigQuery, mapJobSheetToBigQuery } from "../src/bigquery-mapper.js";
-import { orderDueDate } from "../src/insights/account-plan.js";
+import { accountPlanFields, orderDueDate } from "../src/insights/account-plan.js";
 import { createHackathonDemoAuthenticator } from "../src/hackathon-demo-auth.js";
 import { createJobSubmissionHandler } from "../src/job-draft-persistence.js";
 import { InMemoryIdempotencyStore } from "../src/job-idempotency.js";
@@ -107,9 +107,10 @@ function storedPlanner() {
   };
   let prepared = 0;
   const submitJob = createJobSubmissionHandler({
-    prepareJob: async ({ jobId }) => {
+    prepareJob: async ({ jobId, operatorFields, operatorItemConfirmation }) => {
       prepared += 1;
-      return { ok: true, jobSheet: { ...structuredClone(sheet), jobId } };
+      const order = { ...sheet.order, orderId: operatorFields.orderId, itemCode: operatorItemConfirmation.itemCode };
+      return { ok: true, jobSheet: { ...structuredClone(sheet), jobId, order } };
     },
     createDraftJobSheet: async ({ jobSheet, plantId, savingsCost, currency }) => {
       rows.set(jobSheet.jobId, mapJobSheetToBigQuery(jobSheet, { plantId, createdAt: "2026-12-01T05:00:00.000Z", savingsCost, currency }));
@@ -127,7 +128,7 @@ function storedPlanner() {
     ...Object.fromEntries(Object.entries(sheet.baseline.levers).map(([field, value]) => [field, String(value)])),
     ...overrides,
   });
-  const plan = (overrides) => planLot({ fields: fields(overrides), idempotencyKey: "stored-plan-0001" },
+  const plan = (overrides, idempotencyKey = "stored-plan-0001") => planLot({ fields: fields(overrides), idempotencyKey },
     { ...deps, purchaseOrderPolicy: { syntheticOnly: false, acceptRealOrders: true, extractionAdapterConfigured: true }, executionMode: "offline" });
   const job = (jobId) => getJob({ jobId }, {
     principal, lotRevisions: deps.lotRevisions, lookupStoredJobSheet: createStoredJobSheetLookup({ getStoredJobSheet }),
@@ -169,10 +170,28 @@ test("a plan retried after its index write failed is listed from the stored draf
   assert.deepEqual(await entriesOf(context.backend, context.principal), [entry]);
 });
 
-test("an order ID too long for the plan index is refused before anything is planned", async () => {
-  const context = storedPlanner();
-  const refused = await context.plan({ orderId: `TEST-${"9".repeat(116)}` });
-  assert.equal(refused.error.code, "VALIDATION_ERROR");
-  assert.deepEqual(refused.error.issues.map(({ field }) => field), ["orderId"]);
-  assert.equal(context.prepared(), 0);
+for (const { field, input, bound, value } of [
+  { field: "orderId", input: "orderId", bound: 120, value: (length) => `TEST-${"9".repeat(length - 5)}` },
+  { field: "itemCode", input: "confirmedItemCode", bound: 80, value: (length) => "K".repeat(length) },
+]) {
+  test(`${field} is planned and listed at ${bound} characters and refused before planning at ${bound + 1}`, async () => {
+    const context = storedPlanner();
+    const refused = await context.plan({ [input]: value(bound + 1) }, "length-over-0001");
+    assert.equal(refused.error.code, "VALIDATION_ERROR");
+    assert.deepEqual(refused.error.issues.map((issue) => [issue.field, issue.code]), [[field, "too_long"]]);
+    assert.equal(context.prepared(), 0);
+    assert.equal(context.backend.lotFirestore.docs.size, 0);
+
+    const planned = await context.plan({ [input]: value(bound) }, "length-at-00001");
+    assert.equal(planned.ok, true, JSON.stringify(planned.error));
+    const [entry] = await entriesOf(context.backend, context.principal);
+    assert.equal(entry[field], value(bound));
+  });
+}
+
+test("a scrap percentage the job sheet does not carry stays absent in the entry", () => {
+  const { totalScrapPct: _totalScrapPct, ...risk } = jobSheetFixture.baseline.risk;
+  const side = { ...jobSheetFixture.baseline, risk };
+  const fields = accountPlanFields({ ...jobSheetFixture, baseline: side, recommended: side }, { dueDate: null, dueDateSource: "no_review" });
+  assert.deepEqual([fields.baseline.risk.scrapPct, fields.recommended.risk.scrapPct], [null, null]);
 });

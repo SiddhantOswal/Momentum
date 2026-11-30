@@ -21,6 +21,7 @@ import { PAPER_MOISTURE_EXAMPLE_PCT } from "./update-conditions.js";
 import { validateWith, validationFailure } from "./validation.js";
 
 const ORDER_ID_MAX_LENGTH = AccountPlanEntrySchema.shape.orderId.maxLength;
+const ITEM_CODE_MAX_LENGTH = AccountPlanEntrySchema.shape.itemCode.maxLength;
 
 // The request already carried these values and a supervisor confirmed them, so they are frozen as confirmed.
 // A value keeps the source the server could confirm. Paper moisture planned at its example value keeps
@@ -286,12 +287,18 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
       code: "invalid_value",
       message: "Only the paper moisture example value can be planned as the example.",
     }]),
-    // The plan index holds order IDs up to this length; a longer one would fail after planning had been paid for.
+    // The plan index bounds both lengths; a longer value would fail after planning had been paid for.
     ...(operatorFields.data?.orderId?.length > ORDER_ID_MAX_LENGTH ? [{
       field: "orderId",
       path: ["orderId"],
       code: "too_long",
       message: `The order ID can be at most ${ORDER_ID_MAX_LENGTH} characters.`,
+    }] : []),
+    ...(operatorItemConfirmation.data?.itemCode.length > ITEM_CODE_MAX_LENGTH ? [{
+      field: "itemCode",
+      path: ["operatorItemConfirmation", "itemCode"],
+      code: "too_long",
+      message: `The item code can be at most ${ITEM_CODE_MAX_LENGTH} characters.`,
     }] : []),
     // Storage accepts only TEST- orders. Saying so here avoids predicting and explaining a plan that cannot be saved.
     ...(executionMode === "live-service" && operatorFields.data?.orderId && !operatorFields.data.orderId.startsWith("TEST-") ? [{
