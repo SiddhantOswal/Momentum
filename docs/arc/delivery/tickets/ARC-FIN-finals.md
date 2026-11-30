@@ -696,7 +696,7 @@ Results (NOT RUN)
   7. Text in an uploaded file changes no tool, approval or figure.
 - Test plan: command and service tests with a fake store and a recorded model reply; an injection case in `evals/po-injection.test.js`; browser tests for both gate states; after deployment, one real PDF and one phone photo of an order read live (needs the release owner).
 
-Status 30 November 2026: built, gate closed. Affected unit tests, `npm run eval:offline` (238 pass) and four browser files (185 pass) were run; full suites NOT RUN until the batch milestone. Live read of an uploaded PDF and a phone photo NOT RUN (needs a deployment). To open the gate the release sets `USTAAD_ENABLE_ORDER_UPLOAD=true`.
+Status 30 November 2026: built, gate closed. Affected unit tests, `npm run eval:offline` (238 pass) and four browser files (185 pass) were run; full suites NOT RUN until the batch milestone. Services run live from a developer machine on 30 November (changes/2026-11-30-live-upload-check.md). On a deployment, and with a phone photo: NOT RUN. To open the gate the release sets `USTAAD_ENABLE_ORDER_UPLOAD=true`.
 
 ### ARC-FIN-PHO-03 Approved photo results (P1)
 
