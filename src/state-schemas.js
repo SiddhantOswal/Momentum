@@ -120,6 +120,8 @@ export const BUDGET_COUNTER_SHAPE = Object.freeze({
   cost_day: ["all", 8],
   // Lots planned per demo session per IST day; each plan runs BigQuery ML before any Gemini call.
   plan_session_day: ["session", 8],
+  // Distinct photos uploaded per account per IST day; each one stores an object and calls Gemini.
+  photo_session_day: ["session", 8],
 });
 const BUDGET_SUBJECT = { all: /^all$/, session: /^[a-f0-9]{32}$/, ip: /^[a-f0-9]{16}$/ };
 
@@ -130,7 +132,7 @@ export function budgetCounterId({ pool, scope, subject, window }) {
 
 export const BudgetCounterDocSchema = z.object({
   ...base,
-  counterId: z.string().regex(/^(live|eval)_[a-z_]{3,16}_(all|[a-f0-9]{16}|[a-f0-9]{32})_(\d{8}|\d{10}|\d{12})$/),
+  counterId: z.string().regex(/^(live|eval)_[a-z_]{3,17}_(all|[a-f0-9]{16}|[a-f0-9]{32})_(\d{8}|\d{10}|\d{12})$/),
   pool: z.enum(["live", "eval"]),
   scope: z.enum(Object.keys(BUDGET_COUNTER_SHAPE)),
   subject: z.string(),
@@ -153,7 +155,7 @@ export const BudgetCounterDocSchema = z.object({
 });
 
 export const BudgetPurposeSchema = z.enum(["order_extraction", "explanation", "photo_classification",
-  "photo_diagnosis", "arc_router", "arc_answer_writer", "lot_plan"]);
+  "photo_diagnosis", "arc_router", "arc_answer_writer", "lot_plan", "photo_upload"]);
 
 export const BudgetReservationDocSchema = z.object({
   ...base,

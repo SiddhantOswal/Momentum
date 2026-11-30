@@ -8,6 +8,7 @@ import { createApprovedPhotoService } from "../src/google-cloud/approved-photo-s
 import { createPdfOrderExtractionService } from "../src/google-cloud/order-extraction-service.js";
 import { VertexGeminiError } from "../src/google-cloud/vertex-gemini-client.js";
 import inventory from "../config/approved-photos.json" with { type: "json" };
+import { jpeg } from "./fixtures/photos.js";
 
 const refusal = () => { throw new VertexGeminiError("VERTEX_GENERATION_FAILED", "provider detail", { status: 429 }); };
 const pdf = { size: 5, name: "t.pdf", type: "application/pdf", arrayBuffer: async () => new Uint8Array([37, 80, 68, 70, 45]).buffer };
@@ -64,8 +65,8 @@ test("the order tool reports a Gemini failure and a safety block under their own
 });
 
 test("a failed upload diagnosis is logged without provider text", async () => {
-  const service = createDefectDiagnosisService({ storage: { upload: async () => ({}) }, gemini: { generateJson: async () => refusal() }, bucket: "prepagent-hack-data", model: "gemini-3.5-flash" });
-  const { result, lines } = await captured(() => service.diagnose({ bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]) }));
+  const service = createDefectDiagnosisService({ storage: { upload: async () => ({}) }, gemini: { generateJson: async () => refusal() }, bucket: "prepagent-hack-data", model: "gemini-3.5-flash", admit: async () => ({ ok: true, dayWindow: "20261130" }) });
+  const { result, lines } = await captured(() => service.diagnose({ bytes: jpeg(), principal: { sessionId: "a".repeat(32) } }));
   assert.equal(result.error.reasonCode, "VERTEX_GENERATION_FAILED");
   assert.deepEqual(JSON.parse(lines[0]), { event: "defect_diagnosis_failed", code: "VERTEX_GENERATION_FAILED", status: 429 });
 });

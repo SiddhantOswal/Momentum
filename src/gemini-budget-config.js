@@ -38,6 +38,8 @@ const LimitsSchema = z.object({
   demoSessionMint: z.object({ perIpPerHour: limit }).strict().optional(),
   pitchClaim: z.object({ attemptsPerIpPerHour: limit }).strict().optional(),
   lotPlans: z.object({ perSessionPerDay: limit }).strict().optional(),
+  // No default: photo upload stays off until a limit is set (ADR-0018).
+  photoUploads: z.object({ perSessionPerDay: limit }).strict().optional(),
   reserve: z.object({
     units: limit,
     windowStart: TimestampSchema,

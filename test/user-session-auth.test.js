@@ -21,9 +21,9 @@ test("a recent Google sign-in on an approved account gets a session cookie", asy
   assert.ok(canApprove(r.principal));
 });
 
-test("unsupported, unverified, non-Google, stale or wrong-project sign-ins are refused", async () => {
+test("unverified, non-Google, stale or wrong-project sign-ins are refused", async () => {
   const start = (c) => createUserSessionAuth({ auth: fakeAuth(c), projectId: "prepagent-hack", now: () => NOW }).startSession(token);
-  assert.equal((await start(claims({ email: "stranger@x.com" }))).error.code, "EMAIL_DOMAIN_NOT_SUPPORTED");
+  assert.equal((await start(claims({ email: "" }))).error.code, "INVALID_AUTHENTICATION");
   assert.equal((await start(claims({ email_verified: false }))).error.code, "INVALID_AUTHENTICATION");
   assert.equal((await start(claims({ firebase: { sign_in_provider: "password" } }))).error.code, "INVALID_AUTHENTICATION");
   assert.equal((await start(claims({ auth_time: NOW / 1000 - 3600 }))).error.code, "RECENT_SIGN_IN_REQUIRED");
@@ -31,8 +31,8 @@ test("unsupported, unverified, non-Google, stale or wrong-project sign-ins are r
   assert.equal((await createUserSessionAuth({ auth: fakeAuth(claims()), projectId: "prepagent-hack", now: () => NOW }).startSession("nope")).error.code, "VALIDATION_ERROR");
 });
 
-test("verified Gmail and Google accounts receive manager access with a stable account scope", async () => {
-  for (const email of ["new.user@Gmail.com", "returning@google.com"]) {
+test("a verified Google account on any domain receives manager access with a stable account scope", async () => {
+  for (const email of ["new.user@Gmail.com", "returning@google.com", "judge@university.edu.sg", "planner@Example.co.in"]) {
     const auth = createUserSessionAuth({ auth: fakeAuth(claims({ email })), projectId: "prepagent-hack", now: () => NOW });
     const start = await auth.startSession(token);
     const resumed = await auth.authenticate("good");

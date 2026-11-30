@@ -243,7 +243,7 @@ export function budgetCounterId({ pool, scope, subject, window }) {
 
 export const BudgetCounterDocSchema = z.object({
   ...base,
-  counterId: z.string().regex(/^(live|eval)_[a-z_]{3,16}_(all|[a-f0-9]{16}|[a-f0-9]{32})_(\d{8}|\d{10}|\d{12})$/),
+  counterId: z.string().regex(/^(live|eval)_[a-z_]{3,17}_(all|[a-f0-9]{16}|[a-f0-9]{32})_(\d{8}|\d{10}|\d{12})$/),
   pool: z.enum(["live", "eval"]),
   scope: z.enum(Object.keys(BUDGET_COUNTER_SHAPE)),
   subject: z.string(),                      // "all", an IP key or a session ID
