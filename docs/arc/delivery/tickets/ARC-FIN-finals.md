@@ -681,3 +681,30 @@ Results (NOT RUN)
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
 | | NOT RUN | | |
+
+### ARC-FIN-SEC Security review repairs (P0)
+- Goal: close the review findings M1 to M3, L1 and L2 on integration `2c0304a`.
+- Depends on: INS-04, INS-05, INS-07, GEM-01, GEM-02.
+- Rollback: Revert the commit; for a deployed change, move traffic to the prior revision.
+
+Results (branch `arc/ARC-FIN-SEC-fixes`; re-review NOT RUN; no cloud call)
+
+| Commit | Finding and change | Run by |
+|---|---|---|
+| `54dac89` | M1: monthly history and attribution share the read in flight per key and keep a failure 30 s. One caller's abort does not fail the others; the shared read has its own 60 s limit. Attribution takes from the account query limit only when it starts a read; exempt accounts are not counted | Backend engineer |
+| `9fd0f9f` | M1: an unreadable job card is not read again for 30 s; the read no longer ends with the page section's deadline | Backend engineer |
+| `1d3b996` | M2: calls in flight are about 2 x `minuteLimit`; proposed `costShareInr` 280, replacing the 230 under GEM-01; public part 520 INR | Backend engineer |
+| `f53b560` | M3: timed-out calls add nothing to the rupee counter; a billing budget alert is required | Backend engineer |
+| `779ceda` | L1: `!config` removed from `.dockerignore` | Backend engineer |
+| `2e5f181` | L2: the preflight accepts only the public origin, `momentum` run.app and tag URLs, and this machine; a failed public check skips the signed-in checks | Backend engineer |
+
+| Commit | Command or check | Observed result |
+|---|---|---|
+| `2e5f181` | `node --test` on `account-query-limit`, `insights-*`, `job-card-service`, `arc-page-summary`, `risk-evidence-service`, `model-version-*`, `gemini-cost-cap-overshoot`, `firestore-budget-store`, `gemini-budget-config`, `release-*`, `container-build-context` | 253 of 253 passed |
+| before `54dac89` | The history, attribution and job-card tests with tracked `src/` changes removed | 6 new or changed cases failed |
+| before `779ceda` | The preflight and release config tests with `.dockerignore` and `tools/` reverted | 3 new cases failed |
+
+- The new minute-boundary test records the existing behaviour. M2 changed no code path, so it passes before and after.
+- Changed assertions: failures were required to be uncached and are now kept 30 s (history, attribution, job card). The preflight request-error test uses a local target, because other hosts are now refused.
+- Open (owner): `costShareInr` 280; billing alert amount and recipients. At maximum explanation output (7.84 INR before input) 120 calls cost 941.21 INR, above the 800 INR cap.
+- NOT RUN: `npm test`, `npm run eval:offline`, web build, browser tests, Docker image build.
