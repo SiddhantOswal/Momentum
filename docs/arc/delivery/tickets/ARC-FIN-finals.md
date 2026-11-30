@@ -577,7 +577,7 @@ Results (built and tested offline on 30 November 2026; preflight against a deplo
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
 | `a8dc216` content (run before the commits) | `node --test test/release-preflight.test.js test/release-config-files.test.js test/release-snapshot-tool.test.js` | 25 tests: 25 pass, 0 fail, 0 skipped | Release manager |
-| `723b83f` content | `node scripts/quality/check.mjs tree` (run before `00-plan.md`, the runbook and the change record were written; the commit hooks ran on each commit) | Passed on tracked files | Release manager |
+| `c9b652e` | `node scripts/quality/check.mjs tree` | Passed | Release manager |
 | | `npm test`, `npm run eval:offline`, web build, browser tests | NOT RUN: left to the batch milestone | |
 | | Preflight signed out and signed in against a revision, including the live counter read with `--budget` | NOT RUN: no cloud or live call in this ticket | |
 | `723b83f` | `demo-runbook.md` fallbacks, forced fallback, rollback | NOT RUN | |
