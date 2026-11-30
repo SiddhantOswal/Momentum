@@ -542,6 +542,37 @@ test('Recovery keeps the finished numbers when the explanation step fails, and R
   expect(keys[1]).toBe(keys[0]);
 });
 
+test('a code typed over the read one is not shown as found in the catalog', async ({ page }) => {
+  await mockBackend(page);
+  await openStep(page, '#/new-lot/order', filled({ plan: undefined, checks: [false, false, false], orderConfirmed: false }));
+  const catalog = page.getByRole('region', { name: 'Catalog match' });
+  await expect(catalog).toContainText('Item code found');
+  await page.getByRole('button', { name: 'Edit Item code' }).click();
+  await page.getByRole('textbox', { name: 'Item code' }).fill('XXXX');
+  await expect(catalog).toContainText('Typed code, checked when you plan');
+  await expect(catalog).not.toContainText(/Item code found|In the plant's item catalog\.|come from the catalog/);
+  await expect(page.locator('.rd').filter({ hasText: 'Board' })).toContainText('Not found');
+});
+
+test('letters in the quantity are named as such and cannot be confirmed', async ({ page }) => {
+  await mockBackend(page);
+  await openStep(page, '#/new-lot/order', filled({ plan: undefined, checks: [false, false, false], orderConfirmed: false }));
+  await page.getByRole('button', { name: 'Edit Quantity' }).click();
+  await page.getByRole('textbox', { name: 'Quantity' }).fill('abc');
+  await expect(page.locator('main')).toContainText('abc (not a whole number)');
+  await expect(page.locator('main')).not.toContainText('NaN');
+  await expect(page.getByRole('button', { name: 'Confirm order' })).toBeDisabled();
+});
+
+test('a file that replaces a sample starts with a blank order ID and paper', async ({ page }) => {
+  await mockBackend(page);
+  await openStep(page, '#/new-lot/order');
+  await page.getByRole('combobox', { name: 'Approved samples' }).selectOption('PO1');
+  await expect(page.getByLabel('Order ID')).toHaveValue('TEST-CLA/PO/2026/1047');
+  await page.locator('input[type="file"]').setInputFiles({ name: 'other.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 other') });
+  await expect(page.getByLabel('Order ID')).toHaveValue('');
+});
+
 test('a saved review survives a reload, so the order does not need to be read again', async ({ page }) => {
   const calls = await mockBackend(page);
   await openStep(page, '#/new-lot/order');

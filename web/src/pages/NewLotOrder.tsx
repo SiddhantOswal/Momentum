@@ -22,6 +22,11 @@ function selectedLine(lot: LotState) {
   return lot.extraction?.lines.find((line) => line.lineIndex === lot.lineIndex);
 }
 
+/** Whether the code on screen is the one the catalog matched for this line, or one of its matches. */
+function catalogChecked(line: ExtractedLine, code: string) {
+  return code === line.resolvedItemCode || line.candidates.includes(code);
+}
+
 /** Why the order cannot be confirmed yet, in plain words, or undefined when it can. */
 function orderProblem(lot: LotState): string | undefined {
   const line = selectedLine(lot);
@@ -122,10 +127,14 @@ function CatalogCard({ lot }: { lot: LotState }) {
       </Card>
     );
   }
-  const matched = line.catalogStatus === "MATCHED" || line.status === "MATCHED";
+  // A typed code is not matched until planning checks it, whatever the line read as.
+  const typed = lot.itemCode.trim() !== "" && !catalogChecked(line, lot.itemCode.trim()) && lot.itemCode.trim() !== line.extractedItemCode;
+  const matched = !typed && (line.catalogStatus === "MATCHED" || line.status === "MATCHED");
+  const profiled = !typed && line.orderProfile?.ply !== undefined;
   const checks: [boolean, string][] = [
-    [matched, matched ? "Item code found" : line.catalogStatus === "AMBIGUOUS" ? "Matches more than one catalog item" : "Item code not in the catalog"],
-    [line.orderProfile?.ply !== undefined, line.orderProfile?.ply !== undefined ? "Board and size come from the catalog" : "Board and size not found in the catalog"],
+    [matched, matched ? "Item code found" : typed ? "Typed code, checked when you plan"
+      : line.catalogStatus === "AMBIGUOUS" ? "Matches more than one catalog item" : "Item code not in the catalog"],
+    [profiled, profiled ? "Board and size come from the catalog" : typed ? "Board and size follow the catalog check" : "Board and size not found in the catalog"],
     [line.quantity !== undefined, line.quantity !== undefined ? "Quantity read from the order" : "Quantity missing on the order"],
   ];
   return (
@@ -220,7 +229,9 @@ function EditableValue({ field, lot, label }: { field: "itemCode" | "quantity"; 
 function ReadCard({ lot }: { lot: LotState }) {
   const line = selectedLine(lot);
   const document = lot.extraction?.purchaseOrderDocument;
-  const profile = line?.orderProfile;
+  // The line's catalog details describe the code it was read with, not one typed over it.
+  const read = line && (lot.itemCode === line.resolvedItemCode || lot.itemCode === line.extractedItemCode);
+  const profile = read ? line.orderProfile : undefined;
   const page = line?.sourcePage ? `Page ${line.sourcePage}, line ${line.lineIndex + 1}` : line ? `Line ${line.lineIndex + 1}` : "No line picked";
   const catalogWhere = lot.itemCode ? `Catalog item ${lot.itemCode}` : "Catalog";
   const board = profile?.ply !== undefined
@@ -233,7 +244,7 @@ function ReadCard({ lot }: { lot: LotState }) {
         <>
           <ReadRow name="PO number" value={document?.poNumber} where="Order header" />
           <ReadRow name="Item code" value={lot.itemCode} where={page} edit={line && <EditableValue field="itemCode" lot={lot} label="Item code" />} />
-          <ReadRow name="Quantity" value={lot.quantity && `${formatNumber(Number(lot.quantity))} boxes`} where={page}
+          <ReadRow name="Quantity" value={/^\d+$/.test(lot.quantity.trim()) ? `${formatNumber(Number(lot.quantity))} boxes` : lot.quantity && `${lot.quantity} (not a whole number)`} where={page}
             edit={line && <EditableValue field="quantity" lot={lot} label="Quantity" />} />
           <ReadRow name="Customer" value={document?.buyer} where="Order header" />
           <ReadRow name="Board" value={board} where={catalogWhere} />
