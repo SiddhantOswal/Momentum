@@ -117,6 +117,10 @@ On `arc/ARC-FIN-integration` at `a6f3b78`, run on this laptop with Node 26.13.1:
 
 Update, 30 November, night: `884c78e` adds the security and cost fixes (ARC-FIN-SEC) and the Insights QA fixes (ARC-FIN-INS-11) to integration. Only the tests for those areas were run on it. Software checks and score cards (ARC-FIN-INS-06, `dfa2819`) are built and wait for the photo score file from the QA-hardening session. Re-check of both fix sets: NOT RUN.
 
+## 2026-12-01: both sessions' work combined
+
+`arc/ARC-FIN-integration` at `b64c778` holds batch 2 of the QA-hardening session (`2819628`) and the software checks and score cards (ARC-FIN-INS-06). Run on this laptop with Node 26.13.1: `npm test` 1710 tests, 1708 pass, 0 fail, 2 skipped; `npm run eval:offline` exit 0; web build exit 0; browser tests in Chrome 343 passed. NOT DONE: re-review of the batch 2 fixes, re-check of ARC-FIN-SEC and ARC-FIN-INS-11, review gate, release evidence run, capacity (ARC-FIN-INS-09), result reuse (ARC-FIN-GEM-04), any deployment, any live Gemini call.
+
 ## In progress
 
 - 2026-11-29: Arc Google-account access passed local verification. All eligible Firebase users receive full access to their own account. Preview verification is pending. See the [change record](changes/2026-11-29-google-account-arc.md) and [review](reviews/GOOGLE-ACCOUNT-ARC-review.md).
