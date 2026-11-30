@@ -522,6 +522,45 @@ for (const theme of ['dark', 'light']) {
       });
     }
 
+    test('a typed 7.3 stays the operator\'s value on the form redrawn after a refusal', async ({ page }) => {
+      const refused = { events: (id) => [
+        { clientTurnId: id, sequence: 1, type: 'run.started', taskRunId: RUN_ID, kind: 'lot_preparation' },
+        { clientTurnId: id, sequence: 2, type: 'step.started', stepId: 'step_1', tool: 'confirm_conditions', label: 'Saving the conditions' },
+        { clientTurnId: id, sequence: 3, type: 'step.failed', stepId: 'step_1', tool: 'confirm_conditions', label: 'Saving the conditions', errorCode: 'VALIDATION_ERROR', retrySafe: false },
+      ] };
+      const posts = await mockTurns(page, [conditionsStep, refused, refused]);
+      await page.route(/\/lots\/[^/]+$/, (route) => route.fulfill(json(200, { ok: true, lot: { ...LOT, order: { itemCode: 'PKBX0041', quantity: 1300 }, draftConditions: [] }, revision: null })));
+      const panel = await openArc(page, { theme });
+      await type(panel, 'Set the conditions');
+      const fill = async (card) => {
+        const conditions = card.getByRole('region', { name: 'Conditions' });
+        // Typed over the default, so the field changes and then holds the same number again.
+        await conditions.getByLabel('Paper moisture').fill('8');
+        await conditions.getByLabel('Paper moisture').fill('7.3');
+        await conditions.getByLabel('Humidity').fill('62');
+        await conditions.getByLabel('Ambient temperature').fill('24.5');
+        await conditions.getByLabel('Run date').fill('2026-11-25');
+        await conditions.getByLabel('Shift').selectOption('DAY');
+        await card.getByRole('tab', { name: /Planned settings/ }).click();
+        const settings = card.getByRole('region', { name: 'Planned settings' });
+        for (const [label, value] of [['Single facer speed', '48'], ['Roll temperature', '162'], ['Gum viscosity', '32'], ['Drying time', '5'], ['Print speed', '60']]) {
+          await settings.getByLabel(label).fill(value);
+        }
+        await settings.getByLabel('Gum application').selectOption('HIGH');
+        await settings.getByLabel('Pasting pressure').selectOption('MED');
+      };
+      await fill(panel.getByRole('article').last());
+      await panel.getByRole('article').last().getByRole('button', { name: 'Confirm conditions' }).click();
+      await expect.poll(() => posts.length).toBe(2);
+      const redrawn = panel.getByRole('article').last();
+      await expect(redrawn.getByRole('button', { name: 'Confirm conditions' })).toBeEnabled();
+      await expect(redrawn.getByLabel('Paper moisture')).toHaveValue('7.3');
+      await expect(redrawn.getByLabel('Paper moisture')).not.toHaveAttribute('aria-description');
+      await redrawn.getByRole('button', { name: 'Confirm conditions' }).click();
+      await expect.poll(() => posts.length).toBe(3);
+      expect(posts[2].input.params).toMatchObject({ paperMoisturePct: 7.3, paperMoistureSource: 'confirmed' });
+    });
+
     test('Arc-Lot-Approve words the model limits from the stored job', async ({ page }) => {
       await mockTurns(page, [planToJob]);
       const targetUse = { WARP: { useClass: 'optimizer', reason: 'r' }, DELAM: { useClass: 'abstain', reason: 'r' }, CRACK: { useClass: 'advisory', reason: 'r' } };
