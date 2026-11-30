@@ -557,11 +557,19 @@ Web part (F4.1, F4.2, F4.10 and rendering; independent QA NOT RUN)
 - Test plan: `test/gemini-budget-config.test.js`, `test/firestore-budget-store.test.js`, `test/gemini-cost-cap-overshoot.test.js`, `test/pitch-claim.test.js`; counter read-back on preview.
 - Rollback: Move traffic to the prior revision with the prior limits.
 
-Results (NOT RUN)
+Results (code and proposed limits on `arc/ARC-FIN-GEM-01-limits`; not applied, not independently tested)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `8c2ab57` | `node --test` on `test/gemini-budget-config`, `firestore-budget-store`, `gemini-cost-cap-overshoot`, `pitch-claim`, `gemini-budget-wiring`, `gemini-budget-status`, `gemini-session-limits-http`, `session-admission`, `session-limits-http`, `google-full-access` and `evals/failure-handling.test.js` | 153 of 153 passed | AI engineer |
+| `8c2ab57` | The config, budget store and failure-handling tests with `src/` at `966c65a` | 6 new cases failed, 64 passed | AI engineer |
+| `77a50b9` | The same files without `google-full-access` and the eval | 88 of 88 passed | AI engineer |
+| `d41340f` | Both proposed JSON values through `readGeminiBudgetConfig` | This code: both configured. `966c65a`: 3 to 5 December invalid, restore configured. `d67dc57`: both invalid | AI engineer |
+
+Limits, arithmetic, restore step and rollback: `../changes/2026-11-30-finals-gemini-limits.md` (NOT RUN). `src/service-ports.js` and `src/pitch-claim.js` needed no change.
+
+NOT RUN: cost per call measured again with summary and photo, counter read-back on preview, any cloud change, `npm test`, web build, browser tests. Owner values needed: `costShareInr` 230, the reserve window, photo uploads 5, presenter accounts, removal of `reserve` at restore.
+
 
 ### ARC-FIN-GEM-02 Preflight and runbook (P0)
 - Goal: a preflight that works with Google sign-in and a demo runbook.
@@ -587,11 +595,19 @@ Results (NOT RUN)
 - Test plan: New cases beside `test/gemini-transient-retry.test.js` and `test/gemini-request-settings.test.js`; `evals/failure-handling.test.js`.
 - Rollback: Move traffic to the prior revision.
 
-Results (NOT RUN)
+Results (code on `arc/ARC-FIN-GEM-01-limits`; time-out values are proposals, not independently tested)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `a71d54d` | `node --test` on the 30 test and eval files that use the Vertex client, model settings or Arc turn fixtures, with `release-config-files` | 516 of 516 passed | AI engineer |
+| `77a50b9` | `test/gemini-request-settings`, `test/gemini-transient-retry` and `evals/failure-handling` with the client, settings loader and config at `d41340f` | 2, 1 and 3 new cases failed on their time limit, and 2 more settings cases failed on assertions | AI engineer |
+| `77a50b9` | The same three files on this code | 63 of 63 passed | AI engineer |
+| `77a50b9` content | `npm run eval:offline` | 241 of 241 passed; failure-handling 38 of 38 | AI engineer |
+
+`timeoutMs` in `config/arc-models.json`, proposed, none measured: router 15000, writer 20000, explanation 25000 (asked twice at most, inside the 60 s route), agent 30000, summary 30000 (equal to `summaryTimeoutMs` in `config/arc.json`, held by a test), extraction 40000, photo 40000. The limit applies to each request, from the token read to the end of the response body. A time-out is not retried. A retried 429 or 503 starts a new limit.
+
+Open: set the values from rehearsal timings. The 60 s route limit also covers the work before the Gemini call, so a slow upload or BigQuery read can still reach it first. A timed-out request reports no usage, so its cost is not added to the day counter. NOT RUN: rehearsal timings, live calls, `npm test`, web build, browser tests.
+
 
 ### ARC-FIN-GEM-04 Reuse of stored results (P0)
 - Goal: a repeated summary or photo request costs nothing.
