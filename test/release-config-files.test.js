@@ -87,6 +87,13 @@ test("every config file the server reads is in the .dockerignore allowlist and t
   }, { ".dockerignore": [], CONFIG_FILES: [] }, "config files the server reads but a release list leaves out");
 });
 
+test(".dockerignore re-includes config files one by one, never the directory or a pattern", () => {
+  const exceptions = read(".dockerignore").split(/\r?\n/).map((line) => line.trim())
+    .filter((line) => /^!\/?(config|\*)/.test(line));
+  assert.ok(exceptions.length > 0);
+  assert.deepEqual(exceptions.filter((line) => !/^!config\/[A-Za-z0-9_.-]+\.json$/.test(line)), []);
+});
+
 test("every prompt named in config/arc-models.json ships with the image and the release snapshot", () => {
   const ids = promptIds();
   assert.ok(ids.length > 0, "config/arc-models.json names no prompts");
