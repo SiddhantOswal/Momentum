@@ -27,6 +27,8 @@ for (const theme of ['dark', 'light']) {
     await expect(root).toHaveCSS('color-scheme', theme);
     await expectTokens(root, {
       ...referenceColors(theme === 'light' ? '.m.lt' : '.m'),
+      // Lighter or darker than the design's muted text, which is under 4.5:1 on its own surfaces.
+      '--dim': theme === 'light' ? '#5C6772' : '#7D8792',
       '--ac': theme === 'light' ? '#F2BE00' : '#F5C518',
       '--ct': theme === 'light' ? '#7A5A00' : '#F7DC6F',
       '--ac-rgb': '245, 197, 24',
