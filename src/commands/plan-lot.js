@@ -3,6 +3,7 @@ import {
   CONDITION_UNITS, confirmClaimedSources, exampleValue, operatorValue, PROVENANCE_FIELDS, WEATHER_CLAIM_FIELDS,
 } from "../condition-provenance.js";
 import { demoJobIdentity, demoOwnsLot, isDemoPrincipal } from "../hackathon-demo-auth.js";
+import { accountPlanFields, orderDueDate } from "../insights/account-plan.js";
 import { createJobRequestIdentity } from "../job-idempotency.js";
 import {
   LeversSchema,
@@ -11,13 +12,16 @@ import {
   OrderOperatorFieldsSchema,
 } from "../schemas.js";
 import { revisionFingerprint } from "../revision-fingerprint.js";
-import { LotIdSchema } from "../state-schemas.js";
+import { AccountPlanEntrySchema, LotIdSchema } from "../state-schemas.js";
 import { accountJobIdentity, accountOwnsLot, isSessionPrincipal } from "../user-session-auth.js";
 import { liveActor, liveLot } from "./live-events.js";
 import { foreignLot, lotFailure, lotStoreFailure } from "./lot-access.js";
 import { readPurchaseOrderUpload } from "./purchase-order-upload.js";
 import { PAPER_MOISTURE_EXAMPLE_PCT } from "./update-conditions.js";
 import { validateWith, validationFailure } from "./validation.js";
+
+const ORDER_ID_MAX_LENGTH = AccountPlanEntrySchema.shape.orderId.maxLength;
+const ITEM_CODE_MAX_LENGTH = AccountPlanEntrySchema.shape.itemCode.maxLength;
 
 // The request already carried these values and a supervisor confirmed them, so they are frozen as confirmed.
 // A value keeps the source the server could confirm. Paper moisture planned at its example value keeps
@@ -104,7 +108,7 @@ async function registerRevision({ lotId: requestedLotId, identity, conditions, p
 }
 
 /** Makes the revision CURRENT once its draft is stored, or marks it FAILED when planning failed. */
-async function finishRevision({ result, lot, identity, conditions, lotRevisions, liveStore, signal }) {
+async function finishRevision({ result, lot, identity, conditions, due, lotRevisions, liveStore, signal }) {
   const { store } = lotRevisions;
   const { lotId, registered } = lot;
   const done = (revision) => ({
@@ -123,6 +127,7 @@ async function finishRevision({ result, lot, identity, conditions, lotRevisions,
   try {
     const made = await store.makeCurrent({
       lotId, jobId: identity.jobId, signal,
+      plan: accountPlanFields(result.jobSheet, due),
       revisionFingerprint: revisionFingerprint({
         jobSheet: result.jobSheet, lotId, number: registered.revision.number,
         requestFingerprint: identity.fingerprint, conditions,
@@ -282,6 +287,19 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
       code: "invalid_value",
       message: "Only the paper moisture example value can be planned as the example.",
     }]),
+    // The plan index bounds both lengths; a longer value would fail after planning had been paid for.
+    ...(operatorFields.data?.orderId?.length > ORDER_ID_MAX_LENGTH ? [{
+      field: "orderId",
+      path: ["orderId"],
+      code: "too_long",
+      message: `The order ID can be at most ${ORDER_ID_MAX_LENGTH} characters.`,
+    }] : []),
+    ...(operatorItemConfirmation.data?.itemCode.length > ITEM_CODE_MAX_LENGTH ? [{
+      field: "itemCode",
+      path: ["operatorItemConfirmation", "itemCode"],
+      code: "too_long",
+      message: `The item code can be at most ${ITEM_CODE_MAX_LENGTH} characters.`,
+    }] : []),
     // Storage accepts only TEST- orders. Saying so here avoids predicting and explaining a plan that cannot be saved.
     ...(executionMode === "live-service" && operatorFields.data?.orderId && !operatorFields.data.orderId.startsWith("TEST-") ? [{
       field: "orderId",
@@ -335,6 +353,12 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
     : undefined;
   if (lot && !lot.ok) return lot;
 
+  // Read before planning, which can outlast the review. Only a pending revision is listed.
+  const due = lot?.registered.revision.status === "PENDING" ? await orderDueDate({
+    ...(hasReviewId ? { reviewId, reviewFingerprint } : {}),
+    ownerSessionId: principal.sessionId, servicePorts, signal,
+  }) : undefined;
+
   // A retried revision keeps the sources it was registered with, so the lot and the card agree.
   const recorded = lot?.registered.reused ? lot.registered.revision.conditions : conditions;
   const planned = await submitJob({
@@ -360,7 +384,7 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
     signal,
   });
   const submissionResult = lot
-    ? await finishRevision({ result: planned, lot, identity: scopedIdentity, conditions: recorded, lotRevisions, liveStore, signal })
+    ? await finishRevision({ result: planned, lot, identity: scopedIdentity, conditions: recorded, due, lotRevisions, liveStore, signal })
     : planned;
   // A replayed request can return a job that was approved or replaced since; only a waiting draft is listed.
   // Replaying a replaced one also retires an entry an earlier failure left behind.
