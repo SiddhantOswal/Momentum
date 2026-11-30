@@ -176,60 +176,23 @@ const SummaryReplySchema = z.strictObject({
 });
 const MIN_SUMMARY_SENTENCES = 5;
 const MAX_SUMMARY_SENTENCES = 10;
+// The only text Gemini may write around the placeholders (ADR-0017). A sentence is an optional
+// opener, then placeholders joined one to the next, then a full stop, matched character for character.
+export const SUMMARY_OPENERS = Object.freeze(["The page shows", "The page lists", "It shows", "It lists"]);
+export const SUMMARY_JOINERS = Object.freeze([", ", "; ", " and ", ", and ", " alongside "]);
 const PLACEHOLDER = /\{([a-z_]+)\}/g;
-// Connecting text is plain words. Anything else, from a percent sign to a letter in another script, is refused.
-const CONNECTING_CHARACTERS = /^[A-Za-z ,.;:]*$/;
-const words = (list) => new RegExp(`\\b(?:${list})\\b`, "i");
-// A summary sentence may only join phrases, so these words are refused wherever Gemini writes them.
-// A list cannot be complete: an evals reviewer who finds a gap moves this to a list of allowed words (ADR-0017).
-const CONNECTING_RULES = [
-  ["SUMMARY_NUMBER_WORD", new RegExp(`${NUMBER_WORDS.source}|${words(
-    "none|once|twice|thrice|single|double|triple|half|halves|quarter|third|first|second|couple|pair|" +
-    "several|few|many|most|all|every|each|both|some|any|percent|percentage|tens|hundreds|thousands|lakhs|crores|millions|dozens|nil|doubled|doubles|halved|twofold").source}`, "i")],
-  ["SUMMARY_COMPARISON", words(
-    "more|less|fewer|greater|higher|lower|better|worse|best|worst|than|above|below|over|under|overdue|" +
-    "exceed(?:s|ed|ing)?|increas(?:e|es|ed|ing)|decreas(?:e|es|ed|ing)|ris(?:e|es|en|ing)|rose|f[ae]ll(?:s|en|ing)?|" +
-    "drop(?:s|ped|ping)?|gr[eo]w(?:s|n|ing)?|gain(?:s|ed|ing)?|loss(?:es)?|lost|reduc(?:e|es|ed|ing|tion|tions)|" +
-    "cuts?|improv(?:e|es|ed|ing|ement|ements)|up|down|same|equal(?:s|ly)?|similar(?:ly)?|unchanged|compar(?:e|es|ed|ing|ison)|" +
-    "versus|vs|only|just|largest|smallest|biggest|highest|lowest|top|bottom|leading|leads|strong(?:er|est|ly)?|" +
-    "weak(?:er|est|ly)?|high|low|good|great|bad|excellent|poor(?:ly)?|significant(?:ly)?|slight(?:ly)?|major|minor|" +
-    "far|much|instead|rather|ahead|behind|late|later|early|earlier|soon|sooner|worsen(?:s|ed|ing)?|beat(?:s|en|ing)?|" +
-    "outperform(?:s|ed|ing)?|optimal(?:ly)?|ideal(?:ly)?|minimal|minimum|maximum|peak")],
-  ["SUMMARY_NEGATION", words(
-    "no|non|un|not|never|neither|nor|none|without|nothing|nobody|nowhere|cannot|lack(?:s|ed|ing)?|missing|" +
-    "absent|unable|except|unless|yet|false|untrue|empty|unavailable|disconnected|" +
-    "isnt|arent|wasnt|werent|dont|doesnt|didnt|cant|wont|hasnt|havent")],
-  ["SUMMARY_CAUSAL", words(
-    "because|caus(?:e|es|ed|ing|al|ally|ation)|due to|so|therefore|thus|hence|since|driv(?:e|es|en|ing)|drove|" +
-    "lead(?:s|ing)? to|led|result(?:s|ed|ing)?|effects?|affect(?:s|ed|ing)?|thanks|owing|means?|meaning|" +
-    "explain(?:s|ed|ing)?|prov(?:e|es|ed|en|ing)|demonstrat(?:e|es|ed|ing)|impact(?:s|ed|ing)?")],
-  ["SUMMARY_MEASURED", words(
-    "measur(?:e|es|ed|ing|ement|ements)|actual(?:ly)?|observed|real(?:ly|ised|ized)?|sav(?:e|es|ed|ing|ings)|" +
-    "achiev(?:e|es|ed|ing)|recorded|sensors?|live|proven|confirm(?:s|ed|ing)?|verif(?:y|ies|ied|ying)|" +
-    "validat(?:e|es|ed|ing|ion)|tested|accura(?:te|tely|cy)")],
-  ["SUMMARY_VERDICT", words(
-    "pass(?:es|ed|ing)?|fail(?:s|ed|ing|ure|ures)?|meets?|met|ready|safe(?:ly)?|unsafe|ok|okay|fine|acceptable|" +
-    "accept(?:s|ed|ing)?|approv(?:e|es|ed|ing|al|als)|reliabl[ey]|trust(?:s|ed|worthy)?|confiden(?:t|tly|ce)|" +
-    "recommend(?:s|ation|ations)?|should|must|needs?|ought|complet(?:e|es|ed|ing|ion)|done|success(?:ful|fully)?|" +
-    "ship(?:s|ped|ping)?|dispatched|delivered|sent|released|issued|signed|track|clear(?:ed|ly)?|healthy|correct(?:ly)?")],
-];
+const SLOT = "\\{[a-z_]+\\}";
+const SUMMARY_SENTENCE = new RegExp(
+  `^(?:(?:${SUMMARY_OPENERS.join("|")}) )?${SLOT}(?:(?:${SUMMARY_JOINERS.join("|")})${SLOT})*\\.$`);
 
 function summarySentenceFailure({ group, text }, facts, used) {
   const outside = text.replace(PLACEHOLDER, " ");
   if (/\p{N}/u.test(outside)) return "SUMMARY_DIGIT";
-  if (!CONNECTING_CHARACTERS.test(outside)) return "SUMMARY_CHARACTERS";
-  // A single letter other than the article would let a refused word be spelled out.
-  if (outside.match(/\b[A-Za-z]\b/g)?.some((letter) => letter.toLowerCase() !== "a")) return "SUMMARY_CHARACTERS";
-  const rule = CONNECTING_RULES.find(([, pattern]) => pattern.test(outside.replace(/\s+/g, " ")));
-  if (rule) return rule[0];
-  if (!text.endsWith(".") || sentenceCount(text) !== 1) return "SUMMARY_ONE_SENTENCE";
   const placeholders = [...text.matchAll(PLACEHOLDER)];
   if (!placeholders.length) return "SUMMARY_NO_PLACEHOLDER";
-  for (const { 0: whole, 1: id, index } of placeholders) {
-    // Text joined to a placeholder would become part of its label or value.
-    if (!/(?:^| )$/.test(text.slice(0, index)) || !/^(?:$|[ ,.;:])/.test(text.slice(index + whole.length))) {
-      return "SUMMARY_CHARACTERS";
-    }
+  if (!text.endsWith(".") || sentenceCount(text) !== 1) return "SUMMARY_ONE_SENTENCE";
+  if (!SUMMARY_SENTENCE.test(text)) return "SUMMARY_WORDING";
+  for (const [, id] of placeholders) {
     const found = facts.get(id);
     if (!found) return "SUMMARY_PLACEHOLDER_UNKNOWN";
     if (found.group !== group) return "SUMMARY_PLACEHOLDER_GROUP";

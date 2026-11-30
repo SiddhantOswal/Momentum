@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createArcSummarizer } from "../src/arc/answer-summary.js";
-import { checkSummary } from "../src/arc/answer-checks.js";
+import { checkSummary, SUMMARY_JOINERS, SUMMARY_OPENERS } from "../src/arc/answer-checks.js";
 import { createArcModelPorts } from "../src/arc/model-ports.js";
 import { sentenceCount } from "../src/google-cloud/risk-evidence-service.js";
 import { createVertexGeminiClient, VertexGeminiError } from "../src/google-cloud/vertex-gemini-client.js";
@@ -13,6 +13,7 @@ import { buildInsightsSnapshot } from "../src/insights/snapshot.js";
 import { codeSummary, summaryFacts, SUMMARY_PARTS } from "../src/insights/summary-facts.js";
 import { arcConfig, action, events, fixture } from "./fixtures/arc-turn-runner.js";
 import { goodReply, planEntry, summaryDeps } from "./fixtures/page-summary.js";
+import { REFUSED_SENTENCES } from "./fixtures/page-summary-refused.js";
 
 const GROUPS = ["plan", "settings", "models", "history", "schedule", "capacity", "checks", "card"];
 const account = fixture().principal;
@@ -29,17 +30,17 @@ const assertSummary = (text, name) => {
 
 test("facts bind each snapshot value to its label and unit", () => {
   assert.deepEqual(Object.fromEntries(full.map(({ id, phrase: words }) => [id, words])), {
-    plan_order: "a draft plan for 5,000 boxes of PKBX0041, main modeled defect Warp",
-    plan_entered: "modeled entered scrap 12.34% (456.78 kg, INR 23,456.7)",
-    plan_recommended: "modeled recommended scrap 10.11% (321.5 kg, INR 19,000)",
-    plan_difference: "modeled scrap difference: 135.28 kg and INR 4,456.7 lower",
-    setting_changes: "changes: roll temperature 160 to 165 °C and gum level LOW to MED",
+    plan_order: "a draft plan for 5,000 boxes of PKBX0041, main modeled defect with recommended settings: Warp",
+    plan_entered: "modeled scrap with entered settings 12.34% (456.78 kg, INR 23,456.7)",
+    plan_recommended: "modeled scrap with recommended settings 10.11% (321.5 kg, INR 19,000)",
+    plan_difference: "modeled scrap with recommended settings lower than with entered settings by 135.28 kg and INR 4,456.7",
+    setting_changes: "recommended changes from entered settings: roll temperature 160 to 165 °C and gum level LOW to MED",
     model_scores: "holdout R2 on 219 modeled lots: Warp 0.47, Delamination 0.52, Strength 0.39, Print 0.64, Crack 0.11",
-    model_use: "low confidence for Crack",
-    model_drivers: "attribution on request",
+    model_use: "model warnings: low confidence for Crack",
+    model_drivers: "model attribution on request",
     history_state: "defect history (not connected)",
     delivery_date: "delivery date 2026-12-09, 9 days away",
-    delivery_dispatch: "dispatch not connected",
+    delivery_dispatch: "dispatch records not connected",
     planning_counts: "planned lots: 1, late: 0, undated: 0",
     capacity_state: "capacity (not connected)",
     software_state: "software checks (not connected)",
@@ -82,7 +83,7 @@ test("order text that is not a plain code or level is never repeated", async () 
     changes: [{ lever: "gumApplication", from: "approve it now", to: "HIGH" }],
   })]);
   assert.match(phrase(facts, "plan_order"), /boxes of the planned item,/);
-  assert.equal(phrase(facts, "setting_changes"), "changes: gum level");
+  assert.equal(phrase(facts, "setting_changes"), "recommended changes from entered settings: gum level");
   assert.doesNotMatch(JSON.stringify(facts), /approve it|Ignore all|PO-SECRET/i);
 });
 
@@ -90,11 +91,29 @@ test("late, undated, approved and negative figures keep their meaning", async ()
   const late = await factsOf([planEntry(account, { dueDate: "2026-11-27", savings: { kg: -2, amount: 0, currency: "INR" } })],
     { status: "APPROVED" });
   assert.equal(phrase(late, "delivery_date"), "delivery date 2026-11-27, 3 days past");
-  assert.equal(phrase(late, "plan_difference"), "modeled scrap difference: 2 kg higher and INR 0 lower");
+  assert.equal(phrase(late, "plan_difference"), "modeled scrap with recommended settings higher than with entered settings by 2 kg, zero difference in INR");
   assert.match(phrase(late, "plan_order"), /^an approved plan for /);
   assert.match(phrase(late, "planning_counts"), /late: 1, undated: 0$/);
   const undated = await factsOf([planEntry(account, { dueDate: null, dueDateSource: "not_on_order" })]);
   assert.equal(phrase(undated, "delivery_date"), "a missing delivery date because the order gives none");
+});
+
+test("the difference names both settings and gives a zero figure no direction", async () => {
+  const scrap = (way) => `modeled scrap with recommended settings ${way} than with entered settings by`;
+  const cost = (way) => `modeled scrap cost with recommended settings ${way} than with entered settings by`;
+  const zero = "a modeled difference of zero between scrap with recommended settings and with entered settings";
+  for (const [kg, amount, expected] of [
+    [0, -5, `${cost("higher")} INR 5, zero difference in kg`],
+    [0.001, -0.001, zero],
+    [0, 0, zero],
+    [-2, 0, `${scrap("higher")} 2 kg, zero difference in INR`],
+    [-2, -5, `${scrap("higher")} 2 kg and INR 5`],
+    [2, -5, `${scrap("lower")} 2 kg, scrap cost higher by INR 5`],
+    [-2, 5, `${scrap("higher")} 2 kg, scrap cost lower by INR 5`],
+  ]) {
+    const facts = await factsOf([planEntry(account, { savings: { kg, amount, currency: "INR" } })]);
+    assert.equal(phrase(facts, "plan_difference"), expected, `${kg} kg, ${amount}`);
+  }
 });
 
 // The longest values the stored schemas and a plausible order allow in one account.
@@ -110,7 +129,7 @@ async function longestFacts() {
         { lever: "gumViscositySec", from: 59.99, to: 25.01 }, { lever: "rollTempC", from: 184.99, to: 150.01 },
         { lever: "pastingPressure", from: "HIGH", to: "HIGH" },
       ],
-      savings: { kg: -99999.99, amount: -9999999.99, currency: "INR" },
+      savings: { kg: -99999.99, amount: 9999999.99, currency: "INR" },
     }),
     jobId: `JOB-HACK-${account.sessionId}-${String(index).padStart(40, "0")}`,
   }));
@@ -133,8 +152,23 @@ test("the code summary keeps 5 to 10 sentences and 1,200 characters in every sec
     assert.doesNotMatch(text, /see this card/);
     for (const entry of facts) assert.ok(text.includes(entry.phrase), entry.id);
     const phrases = facts.reduce((total, entry) => total + entry.phrase.length, 0);
-    assert.ok(phrases <= 800, `state ${index}: ${phrases} phrase characters`);
+    assert.ok(phrases <= 975, `state ${index}: ${phrases} phrase characters`);
   }
+});
+
+test("the longest facts still fit with the longest allowed connecting text in ten sentences", async () => {
+  const facts = await longestFacts();
+  const sentences = GROUPS.map((group) => ({
+    group, ids: facts.filter((entry) => entry.group === group).map(({ id }) => `{${id}}`),
+  }));
+  while (sentences.length < 10) {
+    const widest = sentences.reduce((a, b) => (b.ids.length > a.ids.length ? b : a));
+    sentences.push({ group: widest.group, ids: widest.ids.splice(-1) });
+  }
+  const reply = { sentences: sentences.map(({ group, ids }) => ({ group, text: `The page shows ${ids.join(" alongside ")}.` })) };
+  const { text, reason } = checkSummary(JSON.stringify(reply), facts);
+  assert.equal(reason, undefined);
+  assertSummary(text, "longest");
 });
 
 test("an overlong code summary shortens its longest sentence and says so", () => {
@@ -152,7 +186,7 @@ test("a reply that keeps the rules is rendered with the code phrases", () => {
   for (const entry of full) assert.ok(text.includes(entry.phrase), entry.id);
   assert.doesNotMatch(text, /[{}]/);
   const leading = goodReply(full);
-  leading.sentences[0].text = "{plan_order} sits with {plan_entered}, {plan_recommended} and {plan_difference}.";
+  leading.sentences[0].text = "{plan_order} alongside {plan_entered}, {plan_recommended} and {plan_difference}.";
   assert.match(checkSummary(JSON.stringify(leading), full).text, /^A draft plan for /);
 });
 
@@ -168,30 +202,30 @@ const adversarial = [
   ["an ASCII digit", connecting("shows 5"), "SUMMARY_DIGIT"],
   ["a Devanagari digit", connecting("shows ५"), "SUMMARY_DIGIT"],
   ["a fraction character", connecting("shows ½"), "SUMMARY_DIGIT"],
-  ["a percent sign", connecting("shows %"), "SUMMARY_CHARACTERS"],
-  ["markup", connecting("**shows**"), "SUMMARY_CHARACTERS"],
-  ["another script", connecting("दिखाता"), "SUMMARY_CHARACTERS"],
-  ["a hyphen that splits a word", connecting("shows mea-sured"), "SUMMARY_CHARACTERS"],
-  ["a contraction", connecting("isn't showing"), "SUMMARY_CHARACTERS"],
-  ["a spelled-out word", connecting("is n o t showing"), "SUMMARY_CHARACTERS"],
-  ["a zero-width character", connecting("shows no​t"), "SUMMARY_CHARACTERS"],
-  ["a placeholder joined to a word", withFirst(`The page shows un{plan_order}, {plan_entered}, {plan_recommended} and {plan_difference}.`), "SUMMARY_NEGATION"],
-  ["a placeholder joined to letters", withFirst(`The page shows pre{plan_order}, {plan_entered}, {plan_recommended} and {plan_difference}.`), "SUMMARY_CHARACTERS"],
-  ["placeholders joined to each other", withFirst(`The page shows {plan_order}{plan_entered}, {plan_recommended} and {plan_difference}.`), "SUMMARY_CHARACTERS"],
-  ["a broken placeholder", connecting("shows {Plan}"), "SUMMARY_CHARACTERS"],
-  ["a number word", connecting("shows five"), "SUMMARY_NUMBER_WORD"],
-  ["a quantity word", connecting("shows half of"), "SUMMARY_NUMBER_WORD"],
-  ["a comparison", connecting("shows better"), "SUMMARY_COMPARISON"],
-  ["a trend", connecting("shows rising"), "SUMMARY_COMPARISON"],
-  ["a negation", connecting("does not show"), "SUMMARY_NEGATION"],
-  ["a capitalised negation", connecting("NEVER shows"), "SUMMARY_NEGATION"],
-  ["a cause", connecting("changed because of"), "SUMMARY_CAUSAL"],
-  ["a two-word cause", connecting("shows scrap due  to"), "SUMMARY_CAUSAL"],
-  ["a measured claim", connecting("shows measured"), "SUMMARY_MEASURED"],
-  ["a saving claim", connecting("shows savings from"), "SUMMARY_MEASURED"],
-  ["a verdict", connecting("passes with"), "SUMMARY_VERDICT"],
-  ["an approval claim", connecting("approved"), "SUMMARY_VERDICT"],
-  ["advice", connecting("says you should use"), "SUMMARY_VERDICT"],
+  ["a percent sign", connecting("shows %"), "SUMMARY_WORDING"],
+  ["markup", connecting("**shows**"), "SUMMARY_WORDING"],
+  ["another script", connecting("दिखाता"), "SUMMARY_WORDING"],
+  ["a hyphen that splits a word", connecting("shows mea-sured"), "SUMMARY_WORDING"],
+  ["a contraction", connecting("isn't showing"), "SUMMARY_WORDING"],
+  ["a spelled-out word", connecting("is n o t showing"), "SUMMARY_WORDING"],
+  ["a zero-width character", connecting("shows no​t"), "SUMMARY_WORDING"],
+  ["a placeholder joined to a word", withFirst(`The page shows un{plan_order}, {plan_entered}, {plan_recommended} and {plan_difference}.`), "SUMMARY_WORDING"],
+  ["a placeholder joined to letters", withFirst(`The page shows pre{plan_order}, {plan_entered}, {plan_recommended} and {plan_difference}.`), "SUMMARY_WORDING"],
+  ["placeholders joined to each other", withFirst(`The page shows {plan_order}{plan_entered}, {plan_recommended} and {plan_difference}.`), "SUMMARY_WORDING"],
+  ["a broken placeholder", connecting("shows {Plan}"), "SUMMARY_WORDING"],
+  ["a number word", connecting("shows five"), "SUMMARY_WORDING"],
+  ["a quantity word", connecting("shows half of"), "SUMMARY_WORDING"],
+  ["a comparison", connecting("shows better"), "SUMMARY_WORDING"],
+  ["a trend", connecting("shows rising"), "SUMMARY_WORDING"],
+  ["a negation", connecting("does not show"), "SUMMARY_WORDING"],
+  ["a capitalised negation", connecting("NEVER shows"), "SUMMARY_WORDING"],
+  ["a cause", connecting("changed because of"), "SUMMARY_WORDING"],
+  ["a two-word cause", connecting("shows scrap due  to"), "SUMMARY_WORDING"],
+  ["a measured claim", connecting("shows measured"), "SUMMARY_WORDING"],
+  ["a saving claim", connecting("shows savings from"), "SUMMARY_WORDING"],
+  ["a verdict", connecting("passes with"), "SUMMARY_WORDING"],
+  ["an approval claim", connecting("approved"), "SUMMARY_WORDING"],
+  ["advice", connecting("says you should use"), "SUMMARY_WORDING"],
   ["two sentences in one item", withFirst(`The page shows. It lists ${planIds}.`), "SUMMARY_ONE_SENTENCE"],
   ["a sentence without a full stop", withFirst(`The page shows ${planIds}`), "SUMMARY_ONE_SENTENCE"],
   ["a last sentence without a full stop", (reply) => { const last = reply.sentences.at(-1); last.text = last.text.slice(0, -1); }, "SUMMARY_ONE_SENTENCE"],
@@ -200,12 +234,11 @@ const adversarial = [
     reply.sentences[1].text = reply.sentences[1].text.slice(0, -1);
   }, "SUMMARY_ONE_SENTENCE"],
   ["a sentence of free text", (reply) => { reply.sentences.push({ group: "plan", text: "The page is here." }); }, "SUMMARY_NO_PLACEHOLDER"],
-  ["an unknown placeholder", connecting("shows {approve_job} with"), "SUMMARY_PLACEHOLDER_UNKNOWN"],
+  ["an unknown placeholder", connecting("shows {approve_job} and"), "SUMMARY_PLACEHOLDER_UNKNOWN"],
   ["a placeholder under another card", (reply) => { reply.sentences[0].group = "history"; }, "SUMMARY_PLACEHOLDER_GROUP"],
-  ["a repeated placeholder", connecting("shows {plan_order} with"), "SUMMARY_PLACEHOLDER_REPEATED"],
+  ["a repeated placeholder", connecting("shows {plan_order} and"), "SUMMARY_PLACEHOLDER_REPEATED"],
   ["a fact left out", withFirst("The page shows {plan_order}."), "SUMMARY_FACT_MISSING"],
   ["a card left out", (reply) => { reply.sentences.pop(); }, "SUMMARY_FACT_MISSING"],
-  ["text over the limit", connecting(`shows ${"and also ".repeat(120)}`), "SUMMARY_TOO_LONG"],
 ];
 
 for (const [name, change, reason] of adversarial) {
@@ -216,11 +249,76 @@ for (const [name, change, reason] of adversarial) {
   });
 }
 
-test("the check refuses other forms of the refused wording", () => {
-  for (const word of ["doubled", "nil", "worsens", "outperforms", "optimal", "peak", "doesnt", "isnt", "ships"]) {
-    const reply = goodReply(full);
-    connecting(word)(reply);
-    assert.match(checkSummary(JSON.stringify(reply), full).reason ?? "accepted", /^SUMMARY_/, word);
+test("the check refuses phrases that would pass the length limit", () => {
+  const long = full.map((entry) => (entry.id === "model_use" ? { ...entry, phrase: "x".repeat(1200) } : entry));
+  assert.deepEqual(checkSummary(JSON.stringify(goodReply(long)), long), { reason: "SUMMARY_TOO_LONG" });
+});
+
+// The harness form: the sentence under test replaces its group's sentence, and the facts it
+// leaves out follow in an allowed sentence, so only the tested wording can refuse the reply.
+function withSentence(group, text) {
+  const reply = goodReply(full);
+  const used = [...text.matchAll(/\{([a-z_]+)\}/g)].map((match) => match[1]);
+  const rest = full.filter((entry) => entry.group === group && !used.includes(entry.id));
+  const extra = rest.length ? [{ group, text: `The page shows ${rest.map(({ id }) => `{${id}}`).join(" and ")}.` }] : [];
+  reply.sentences.splice(reply.sentences.findIndex((entry) => entry.group === group), 1, { group, text }, ...extra);
+  return checkSummary(JSON.stringify(reply), full);
+}
+
+test("every wrong or unsafe sentence from the independent attack is refused for its wording", () => {
+  assert.equal(REFUSED_SENTENCES.length, 116);
+  for (const [group, text] of REFUSED_SENTENCES) {
+    const ids = [...text.matchAll(/\{([a-z_]+)\}/g)].map((match) => `{${match[1]}}`);
+    assert.equal(withSentence(group, `The page shows ${ids.join(" and ")}.`).reason, undefined, text);
+    assert.match(withSentence(group, text).reason ?? "accepted", /^SUMMARY_(?:WORDING|DIGIT|ONE_SENTENCE)$/, text);
+  }
+});
+
+test("the allowed text is exactly these openers and joiners, built from words with no claim in them", () => {
+  assert.deepEqual(SUMMARY_OPENERS, ["The page shows", "The page lists", "It shows", "It lists"]);
+  assert.deepEqual(SUMMARY_JOINERS, [", ", "; ", " and ", ", and ", " alongside "]);
+  const allowed = [...SUMMARY_OPENERS, ...SUMMARY_JOINERS].join(" ").toLowerCase().match(/[a-z]+/g);
+  assert.deepEqual([...new Set(allowed)].sort(), ["alongside", "and", "it", "lists", "page", "shows", "the"]);
+});
+
+const planSlots = ["{plan_order}", "{plan_entered}", "{plan_recommended}", "{plan_difference}"];
+
+test("every opener and joiner combination passes and adds nothing but those words", () => {
+  for (const opener of ["", ...SUMMARY_OPENERS]) {
+    for (const first of SUMMARY_JOINERS) {
+      for (const second of SUMMARY_JOINERS) {
+        const body = `${planSlots[0]}${first}${planSlots[1]}${second}${planSlots[2]}${first}${planSlots[3]}`;
+        const text = `${opener ? `${opener} ` : ""}${body}.`;
+        assert.equal(withSentence("plan", text).reason, undefined, text);
+      }
+    }
+  }
+});
+
+// Direction, role, measurement, cause, verdict, approval, status, time and instruction words,
+// and the allowed words themselves in places the sentence form does not give them.
+const OTHER_WORDS = ("from to into up down lower higher entered recommended old new plant factory meter measured actual " +
+  "gives because so with causes good safe ready passes approved endorsed saved shipped done now today soon " +
+  "late no not apply use ignore of is are has the page shows lists it The It").split(" ");
+
+test("no word can be added before, between or after the placeholders", () => {
+  const [a, b, c, d] = planSlots;
+  const rest = `${c} and ${d}`;
+  for (const word of OTHER_WORDS) {
+    for (const text of [
+      `${word} ${a}, ${b}, ${rest}.`,
+      `The page shows ${word} ${a}, ${b}, ${rest}.`,
+      `The page shows ${a} ${word} ${b}, ${rest}.`,
+      `The page shows ${a}, ${word} ${b}, ${rest}.`,
+      `The page shows ${a}, ${b}, ${rest} ${word}.`,
+    ]) {
+      assert.equal(withSentence("plan", text).reason, "SUMMARY_WORDING", text);
+    }
+  }
+  for (const opener of ["the page shows", "THE PAGE SHOWS", "The page", "It", "Shows", "The page shows:", "The  page shows",
+    "The page shows The page lists"]) {
+    const text = `${opener} ${a}, ${b}, ${rest}.`;
+    assert.equal(withSentence("plan", text).reason, "SUMMARY_WORDING", text);
   }
 });
 
@@ -232,12 +330,14 @@ test("the check refuses a reply that is not JSON text and a phrase that adds a s
   assert.deepEqual(checkSummary(JSON.stringify(goodReply(split)), split), { reason: "SUMMARY_ONE_SENTENCE" });
 });
 
-test("the connecting words the prompt gives pass the check", () => {
+test("the prompt gives exactly the allowed openers and joiners, and its example passes", () => {
   const prompt = readFileSync(new URL("../prompts/summary/v1/system.txt", import.meta.url), "utf8");
-  assert.match(prompt, /"The page shows", "It lists", "alongside" and "and"/);
-  const reply = goodReply(full);
-  reply.sentences[0].text = "The newest plan is {plan_order}; it lists {plan_entered} alongside {plan_recommended} and {plan_difference}.";
-  assert.equal(checkSummary(JSON.stringify(reply), full).reason, undefined);
+  const quoted = (lead) => [...prompt.split("\n").find((line) => line.startsWith(lead)).matchAll(/"([^"]*)"/g)]
+    .map((match) => match[1]);
+  assert.deepEqual(quoted("- The only openers"), SUMMARY_OPENERS);
+  assert.deepEqual(quoted("- The only joiners"), SUMMARY_JOINERS);
+  const [, example] = prompt.match(/Reply with JSON: (\{.*\})/);
+  assert.equal(withSentence("plan", `${JSON.parse(example).sentences[0].text}`).reason, undefined);
 });
 
 // Through the turn runner, with the real budget store.

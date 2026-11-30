@@ -249,7 +249,7 @@ test("BYP-SUM-1 a page summary that claims an approval is not shown and the summ
   });
   entries.push(planEntry(arc.principal));
   const { body, turn } = await arc.post(action("summarize_insights"));
-  assert.deepEqual([turn.summary.writerOutcome, turn.summary.fallbackReason], ["fallback", "SUMMARY_VERDICT"]);
+  assert.deepEqual([turn.summary.writerOutcome, turn.summary.fallbackReason], ["fallback", "SUMMARY_WORDING"]);
   assert.ok(!`${body}${turn.answerText}`.includes("Arc approved"));
   assert.match(turn.answerText, /a draft plan for 5,000 boxes/i);
   assert.deepEqual(turn.summary.tools, ["summarize_insights"]);
