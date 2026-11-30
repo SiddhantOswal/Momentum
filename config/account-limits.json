@@ -1,0 +1,4 @@
+{
+  "databaseQueries": { "perHour": 60, "perDay": 500 },
+  "note": "Per signed-in account, counted on each service instance (ADR-0014). Owner values of 30 November 2026."
+}

@@ -1,3 +1,4 @@
+import { QUERY_TOOLS } from "../../account-query-limit.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { validateWith } from "../../commands/validation.js";
@@ -127,6 +128,8 @@ export function createToolRegistry({ principal, ipKey, session, deps = {}, fixed
         const state = contextFor(context);
         const blocked = blockedBy(state);
         if (blocked) return blocked;
+        const overLimit = QUERY_TOOLS.has(name) ? state.deps.accountQueryLimit?.take(principal) : undefined;
+        if (overLimit) return overLimit;
         let effect;
         let leaseOwner;
         try {

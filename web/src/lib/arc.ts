@@ -379,6 +379,7 @@ const WORDS: Record<string, string> = {
   ORDER_LINE_NOT_CONFIRMABLE: "This line is not matched to one catalog item with a quantity, so Arc cannot confirm it. Read the order again or use New Lot.",
   ORDER_SAMPLE_REQUIRED: "Arc reads the approved sample orders only. Choose PO1 to PO5.",
   PLAN_DAILY_LIMIT_REACHED: "This session has planned as many lots as it can today. Planning opens again at midnight IST (02:30 in Singapore).",
+  ACCOUNT_QUERY_LIMIT: "This account has reached its limit of data requests for now. Try again later.",
   PLAN_CONFLICT: "These values clash with an earlier plan for the same step. Press Confirm conditions again.",
   REVISION_CONFLICT: "The lot changed while this draft was being prepared. Plan the lot again.",
   DEMO_SCOPE_REQUIRED: "This lot belongs to another session, so Arc cannot use it here.",

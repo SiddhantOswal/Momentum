@@ -117,6 +117,8 @@ Results (NOT RUN)
 |---|---|---|---|
 | | NOT RUN | | |
 
+Owner values of 30 November 2026: 60 database-backed requests an hour and 500 a day for each account (`config/account-limits.json`); presenter accounts, as set in `USTAAD_PITCH_RESERVE_ACCOUNTS`, are not counted. Counted: the routes and Arc tools listed in `src/account-query-limit.js`. Planning stays under the daily lot-plan limit and the impact summary is cached, so neither is counted. Counts are kept per service instance. Not done here: a bounded result cache and a project daily BigQuery quota. `test/account-query-limit.test.js` passes (6 tests); full suites NOT RUN until the milestone merge.
+
 ### ARC-FIN-PHO-01 Ten approved photos (P0)
 - Goal: show and classify each approved photo on the product path.
 - Acceptance criteria: F5.1 to F5.5. Update the provenance sentence in the photo list and the consent reference to the 30 November confirmation.
