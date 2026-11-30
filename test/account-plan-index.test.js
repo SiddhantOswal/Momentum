@@ -18,8 +18,13 @@ const hex = (letter) => letter.repeat(64);
 function setup() {
   const firestore = fakeFirestore();
   const clock = { now: NOW };
+  const requests = [];
+  const fetchImpl = (url, options) => {
+    requests.push({ url: new URL(url), body: options?.body });
+    return firestore.fetchImpl(url, options);
+  };
   const store = createFirestoreLotStore({
-    projectId: "prepagent-hack", fetchImpl: firestore.fetchImpl, tokenProvider: async () => "token", now: () => clock.now,
+    projectId: "prepagent-hack", fetchImpl, tokenProvider: async () => "token", now: () => clock.now,
   });
   const read = (collection, id) => {
     const doc = firestore.docs.get(`${DOCS}/${collection}/${id}`);
@@ -32,7 +37,7 @@ function setup() {
     lotId: lot(n, session), jobId: job(n, session), revisionFingerprint: hex("c"), plan,
   });
   const entries = () => store.getAccountPlans({ ownerSessionId: owner });
-  return { firestore, store, clock, read, register, finish, entries };
+  return { firestore, requests, store, clock, read, register, finish, entries };
 }
 
 test("making a revision current lists it in the owner's index in the same commit", async () => {
@@ -50,6 +55,18 @@ test("making a revision current lists it in the owner's index in the same commit
     ...planFields(), lotId: lot(1), jobId: job(1), revisionNumber: 1, plannedAt: new Date(NOW).toISOString(),
   }]);
   assert.ok(context.firestore.docs.get(`${DOCS}/account_plans/${owner}`).fields.expiresAt.timestampValue, "the TTL field is a Timestamp");
+});
+
+test("the index is read inside the transaction that writes it", async () => {
+  const context = setup();
+  await context.register(1);
+  const from = context.requests.length;
+  await context.finish(1);
+  const made = context.requests.slice(from);
+  const reads = made.filter(({ url }) => url.pathname.endsWith(`/account_plans/${owner}`));
+  const commit = made.find(({ url }) => url.pathname.endsWith(":commit"));
+  assert.equal(reads.length, 1);
+  assert.equal(reads[0].url.searchParams.get("transaction"), JSON.parse(commit.body).transaction);
 });
 
 test("head and revision records keep the fields an older release reads", async () => {

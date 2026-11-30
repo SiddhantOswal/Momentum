@@ -199,6 +199,42 @@ test("without lot records or a verified account nothing is read", async () => {
   }
 });
 
+test("today turns over at midnight in Asia/Kolkata", async () => {
+  const principal = await principalOf("first");
+  const lotRevisions = { enabled: true, store: { getAccountPlans: async () => [] } };
+  for (const [instant, today] of [["2026-12-01T18:29:59Z", "2026-12-01"], ["2026-12-01T18:30:00Z", "2026-12-02"]]) {
+    const result = await buildInsightsSnapshot({ principal },
+      { lotRevisions, modelAcceptanceConfig, now: () => Date.parse(instant) });
+    assert.equal(result.today, today, instant);
+  }
+});
+
+test("an entry whose revision belongs to another lot is skipped", async () => {
+  const context = setup();
+  const older = await context.plan("first", 1);
+  const newer = await context.plan("first", 2);
+  const store = {
+    ...context.store,
+    getRevision: async (request) => {
+      const revision = await context.store.getRevision(request);
+      return request.jobId === newer.jobId ? { ...revision, lotId: older.lotId } : revision;
+    },
+  };
+  const result = await buildInsightsSnapshot({ principal: await principalOf("first") },
+    { lotRevisions: { enabled: true, store }, modelAcceptanceConfig });
+  assert.equal(result.sections.latestPlan.data.jobId, older.jobId);
+});
+
+test("a caller that stops waiting gets its own abort, not an unavailable section", async () => {
+  const caller = new AbortController();
+  const stopped = Object.assign(new Error("The caller stopped."), { name: "AbortError" });
+  const store = { getAccountPlans: () => { caller.abort(stopped); return new Promise(() => {}); } };
+  const logged = [];
+  await assert.rejects(buildInsightsSnapshot({ principal: await principalOf("first"), signal: caller.signal },
+    { lotRevisions: { enabled: true, store }, modelAcceptanceConfig, log: (line) => logged.push(line) }), stopped);
+  assert.deepEqual(logged, []);
+});
+
 test("a demo session reads its own index", async () => {
   const authenticator = createHackathonDemoAuthenticator({ mode: "HACKATHON_DEMO", signingKey: "a".repeat(64), syntheticOnly: true, auditEnabled: true });
   const audience = "https://momentum.example";
