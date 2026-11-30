@@ -48,16 +48,13 @@ const JOB = {
     evidence: [], explanation: 'Stored text.', savings: { kg: 8.7, amount: 435, currency: 'INR' },
   },
 };
-const EXPLANATION = {
-  ok: true, source: 'bigquery-ml-and-gemini', explanation: 'Text.',
+const row = (defect, driverRank, driver, attributionPts) => ({ defect, predictedPct: 1.7, typicalPct: 1.5, driverRank, driver, attributionPts, lowConfidence: defect === 'CRACK' });
+const ATTRIBUTION = {
+  ok: true, jobId: JOB_ID, source: 'bigquery-ml', settings: 'recommended',
   rows: [
-    { defect: 'WARP', predictedPct: 1.7, typicalPct: 1.5, driverRank: 1, driver: 'ambient_rh_pct', attributionPts: 0.512 },
-    { defect: 'WARP', predictedPct: 1.7, typicalPct: 1.5, driverRank: 2, driver: 'drying_hours', attributionPts: 0.033 },
-    { defect: 'WARP', predictedPct: 1.7, typicalPct: 1.5, driverRank: 3, driver: 'gum_application', attributionPts: -0.104 },
-    { defect: 'DELAM', predictedPct: 1.6, typicalPct: 1.4, driverRank: 1, driver: 'gum_viscosity_sec', attributionPts: 0.271 },
-    { defect: 'CRACK', predictedPct: 0.6, typicalPct: 0.5, driverRank: 1, driver: 'paper_moisture_pct', attributionPts: 0.044 },
+    row('WARP', 1, 'ambient_rh_pct', 0.512), row('WARP', 2, 'drying_hours', 0.033), row('WARP', 3, 'gum_application', -0.104),
+    row('DELAM', 1, 'gum_viscosity_sec', 0.271), row('CRACK', 1, 'rh_x_paper_moisture', 0.044),
   ],
-  evidenceRefs: [],
 };
 const planSettings = ({ levers, risk }) => ({ levers, risk: { scrapPct: risk.totalScrapPct, scrapKg: risk.totalScrapKg, scrapCost: risk.scrapCost, currency: risk.currency, primaryDefect: risk.primaryDefect } });
 /** The latest-plan entry of GET /insights/page for the job above. */
@@ -66,8 +63,32 @@ const PLAN = {
   inkColors: 1, dueDate: null, dueDateSource: 'not_on_order', baseline: planSettings(JOB.jobSheet.baseline), recommended: planSettings(JOB.jobSheet.recommended),
   changes: JOB.jobSheet.changes.map(({ lever, from, to }) => ({ lever, from, to })), savings: { kg: 8.7, amount: 435, currency: 'INR' }, status: 'draft', approvedAt: null,
 };
-const pageBody = (latestPlan = { status: 'ready', data: PLAN }) => json(200, {
-  ok: true, version: 'insights-page-v1', generatedAt: '2026-11-25T10:00:00.000Z', timeZone: 'Asia/Kolkata', today: '2026-11-25', sections: { latestPlan },
+const ready = data => ({ status: 'ready', data });
+const empty = reason => ({ status: 'empty', reason });
+const unavailable = (reason = 'source_failed') => ({ status: 'unavailable', reason });
+// May, June, July and September hold lots; August, October and November hold none.
+const month = (month, lots, boxes, warp, delam) => ({
+  month, lots, boxes, mainDefect: Object.fromEntries(['WARP', 'DELAM', 'STRENGTH', 'PRINT', 'CRACK'].map(defect => {
+    const matched = { WARP: warp, DELAM: delam }[defect] ?? 0;
+    return [defect, { lots: matched, sharePct: lots ? (matched / lots) * 100 : null }];
+  })),
+});
+const HISTORY = { basis: 'modeled', months: [
+  month('2026-05', 12, 15400, 3, 6), month('2026-06', 8, 9100, 1, 0), month('2026-07', 1, 1, 1, 0), month('2026-08', 0, 0, 0, 0),
+  month('2026-09', 20, 30800, 5, 4), month('2026-10', 0, 0, 0, 0), month('2026-11', 0, 0, 0, 0),
+] };
+const JOB_CARD = { jobId: JOB_ID, lotId: JOB_ID, itemCode: 'TESTITEM1', approvedAt: '2026-11-24T20:00:00.000Z', bytes: 23456, pages: 3 };
+const dated = { lotId: JOB_ID, jobId: JOB_ID, itemCode: 'TESTITEM1', plannedAt: '2026-11-25T09:00:00.000Z', status: 'draft' };
+const DELIVERY = { ...dated, dueDate: '2026-11-28', dueDateSource: 'order_review', daysRemaining: 3, late: false, approvedAt: null, dispatch: { status: 'not_connected' } };
+// Deliberately not in date order here: the page must keep the order the server sent.
+const PLANNING = { rows: [
+  { ...dated, jobId: 'JOB-A', itemCode: 'LATEITEM', quantity: 700, dueDate: '2026-10-05', dueDateSource: 'order_review', daysRemaining: -51, late: true, status: 'approved' },
+  { ...dated, jobId: 'JOB-B', itemCode: 'TODAYITEM', quantity: 800, dueDate: '2026-11-25', dueDateSource: 'order_review', daysRemaining: 0, late: false, status: 'approving' },
+  { ...dated, jobId: 'JOB-C', itemCode: 'AAAITEM', quantity: 1, dueDate: null, dueDateSource: 'not_on_order', daysRemaining: null, late: null },
+] };
+const pageBody = (latestPlan = ready(PLAN), sections = {}) => json(200, {
+  ok: true, version: 'insights-page-v1', generatedAt: '2026-11-25T10:00:00.000Z', timeZone: 'Asia/Kolkata', today: '2026-11-25',
+  sections: { latestPlan, history: ready(HISTORY), jobCard: ready(JOB_CARD), delivery: ready(DELIVERY), planning: ready(PLANNING), ...sections },
 });
 const DOWN = json(503, { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Down.' } });
 const LOT_CARDS = ['Planned lot', 'Modeled scrap', 'Modeled saving', 'Changed settings', /modeled comparison$/, /settings? changed$/i];
@@ -78,7 +99,7 @@ const PASS_WORDING = /pass level|meets pass|below pass|needs 0\.\d|earlier check
 /** Answers every API call the two pages make; `overrides` replaces one route's response. */
 async function mockApi(page, overrides = {}) {
   const reply = (key, fallback) => (key in overrides ? overrides[key] : fallback);
-  const calls = { explanation: [], page: 0, impact: 0 };
+  const calls = { explanation: 0, attribution: [], page: 0, impact: 0 };
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/auth/config') return route.fulfill(json(200, { enabled: false, provider: 'firebase-google' }));
@@ -100,11 +121,10 @@ async function mockApi(page, overrides = {}) {
     return route.fulfill(answer).catch(() => {});
   });
   await page.route('**/jobs/*', route => route.fulfill(reply('job', json(200, JOB))));
-  await page.route('**/risk/explanation', async route => {
-    calls.explanation.push(route.request().postDataJSON());
-    // Held open so repeated clicks land while the first request is still in flight.
-    if (overrides.explanationDelayMs) await new Promise(resolve => setTimeout(resolve, overrides.explanationDelayMs));
-    return route.fulfill(reply('explanation', json(200, EXPLANATION)));
+  await page.route('**/risk/explanation', route => { calls.explanation += 1; return route.fulfill(NOT_ENABLED); });
+  await page.route('**/insights/attribution?*', route => {
+    calls.attribution.push(new URL(route.request().url()).search);
+    return route.fulfill(reply('attribution', json(200, ATTRIBUTION)));
   });
   return calls;
 }
@@ -186,7 +206,7 @@ for (const theme of ['dark', 'light']) {
     await expect(lotCard(page, 'Changed settings')).toContainText('2of 7');
     expect(calls.impact).toBe(0);
     await expect(main).not.toContainText(/held-out month|Lots scored|Modeled board saved/i);
-    await expect(main).not.toContainText(/Every view is labelled|Recorded reference case|Approval pending|Only step one/);
+    await expect(main).not.toContainText(/Every view is labelled|Recorded reference case|Only step one/);
     await expect(main.getByText('Model estimate', { exact: true })).toHaveCount(0);
     await expect(main.getByText('Modeled records', { exact: true })).toHaveCount(0);
 
@@ -208,12 +228,12 @@ for (const theme of ['dark', 'light']) {
 
     await expect(page.getByRole('region', { name: 'Software checks' })).toContainText('No stored test-run summary yet, so no count is shown.');
     await expect(page.getByRole('region', { name: 'Photo diagnosis' })).toContainText('No stored accuracy run over the ten approved photos yet');
-    await expect(page.getByRole('region', { name: 'Approved job card' })).toContainText('The card check does not return a page count or file size yet.');
-    for (const title of ['Software checks', 'Photo diagnosis', 'Approved job card']) {
+    await expect(page.getByRole('region', { name: 'Approved job card' })).toContainText('3 pages23,456 bytes');
+    for (const title of ['Software checks', 'Photo diagnosis']) {
       await expect(page.getByRole('region', { name: title })).not.toContainText('Not connected');
     }
     await expect(page.getByRole('region', { name: 'Capacity' })).toContainText('No machine or workforce data is read today.');
-    for (const title of ['Defect intelligence', 'Delivery timeline', 'Throughput', 'Capacity', 'Production planning']) {
+    for (const title of ['Defect intelligence', 'Throughput', 'Capacity', 'Production planning']) {
       await expect(page.getByRole('region', { name: title })).not.toContainText(/Not connected|Empty until lot history is connected|Sample|Future/);
     }
     await expect(page.getByRole('status').filter({ hasText: 'Crack model: low confidence' })).toBeVisible();
@@ -255,43 +275,184 @@ test('Insights shows not-connected states when impact and scores are missing', a
   for (const name of LOT_CARDS) await expect(lotCard(page, name)).toContainText('The lot could not be read.');
   await expect(page.getByRole('region', { name: 'How well the five models hold up' })).toContainText('Model scores are not available right now.');
   await expect(page.getByRole('region', { name: 'How well the five models hold up' })).not.toContainText('Not connected');
-  await expect(page.getByRole('region', { name: 'What moved the estimate' })).toContainText('No stored lot to explain yet.');
+  await expect(page.getByRole('region', { name: 'What moved the estimate' })).toContainText('The lot could not be read.');
   await expect(page.locator('main')).not.toContainText('₹');
   await expect(page.getByRole('status').filter({ hasText: 'model: low confidence' })).toHaveCount(0);
   await expect(page.getByRole('status').filter({ hasText: 'Model status could not be read' })).toContainText('A low-confidence model may not be flagged.');
 });
 
-test('What moved the estimate sends the stored plan and shows the rows exactly as returned', async ({ page }) => {
+test('What moved the estimate loads for the latest job without a button or a Gemini call', async ({ page }) => {
   const calls = await mockApi(page);
   await open(page, '#/insights');
   const panel = page.getByRole('region', { name: 'What moved the estimate' });
-  await expect(panel.getByRole('combobox', { name: 'Lot' })).toHaveValue(JOB_ID);
-  expect(calls.explanation).toHaveLength(0);
-
-  await panel.getByRole('button', { name: 'Show what moved the estimate' }).click();
   await expect(panel.getByTestId('attribution-value')).toHaveText(['+0.512', '+0.033', '−0.104']);
-  await expect(panel).toContainText('Humidity');
+  await expect(panel).toContainText('Latest lot TESTITEM1, percentage points');
+  await expect(panel.getByRole('listitem')).toHaveText(['Humidity+0.512pts', 'Drying time+0.033pts', 'Gum application−0.104pts']);
   await expect(panel).toContainText('Orange raises Warp risk. Green lowers it.');
-  expect(calls.explanation).toHaveLength(1);
-  const [body] = calls.explanation;
-  expect(body.order).not.toHaveProperty('sourcePoNumber');
-  expect(body.conditions).toEqual({ runDate: '2026-11-25', shift: 'DAY', ambientRhPct: 55, ambientTempC: 27, paperMoisturePct: 8.1 });
-  expect(body.prediction).toEqual(JOB.jobSheet.baseline.risk);
-  expect(body.optimization.best).toEqual(JOB.jobSheet.recommended);
-  expect(body.optimization.savings).toEqual({ kg: 8.7, inr: 435 });
+  await expect(panel.getByRole('button', { name: 'Show what moved the estimate' })).toHaveCount(0);
+  await expect(panel).not.toContainText('Low confidence');
 
-  await panel.getByRole('button', { name: 'Delamination' }).click();
-  await expect(panel.getByTestId('attribution-value')).toHaveText(['+0.271']);
-  await expect(panel).toContainText('Gum viscosity');
+  await panel.getByRole('button', { name: 'Delamination' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(panel.getByRole('listitem')).toHaveText(['Gum viscosity+0.271pts']);
+  await panel.getByRole('button', { name: 'Crack' }).click();
+  await expect(panel.getByRole('listitem')).toHaveText(['Humidity and paper moistureLow confidence+0.044pts']);
+  expect(calls.attribution).toEqual([`?jobId=${JOB_ID}`]);
+  expect(calls.explanation).toBe(0);
 });
 
-test('a failed explanation shows the server message and no rows', async ({ page }) => {
-  await mockApi(page, { explanation: json(503, { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'The evidence-grounded risk explanation is temporarily unavailable.' } }) });
+test('a stored currency conflict is stated, with no rows and no Retry', async ({ page }) => {
+  const message = "This lot's record cannot be explained in its stored currency.";
+  await mockApi(page, { attribution: json(409, { ok: false, error: { code: 'CONFLICT', message } }) });
   await open(page, '#/insights');
   const panel = page.getByRole('region', { name: 'What moved the estimate' });
-  await panel.getByRole('button', { name: 'Show what moved the estimate' }).click();
-  await expect(panel.getByRole('alert')).toHaveText('The evidence-grounded risk explanation is temporarily unavailable.');
+  await expect(panel.getByRole('alert')).toHaveText(message);
   await expect(panel.getByTestId('attribution-value')).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: /Retry/ })).toHaveCount(0);
+});
+
+for (const [name, answer, said] of [
+  ['the query fails', json(503, { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'The attribution query timed out.' } }), 'The attribution query timed out.'],
+  ['the answer names another job', json(200, { ...ATTRIBUTION, jobId: 'JOB-TEST-9999' }), 'Attribution could not be read.'],
+]) {
+  test(`when ${name}, attribution shows no rows and Retry reads it again`, async ({ page }) => {
+    const overrides = { attribution: answer };
+    await mockApi(page, overrides);
+    await open(page, '#/insights');
+    const panel = page.getByRole('region', { name: 'What moved the estimate' });
+    await expect(panel.getByRole('alert')).toContainText(said);
+    await expect(panel.getByTestId('attribution-value')).toHaveCount(0);
+    delete overrides.attribution;
+    await panel.getByRole('button', { name: 'Retry, attribution' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(panel.getByTestId('attribution-value')).toHaveCount(3);
+  });
+}
+
+test('attribution asks for nothing when there is no planned lot', async ({ page }) => {
+  const calls = await mockApi(page, { page: pageBody(empty('no_plan')) });
+  await open(page, '#/insights');
+  await expect(page.getByRole('region', { name: 'What moved the estimate' })).toContainText('No planned lot yet.');
+  expect(calls.attribution).toEqual([]);
+});
+
+const card = (page, name) => page.getByRole('region', { name });
+const CARDS = ['Modeled defect intelligence', 'Modeled throughput', 'Approved job card', 'Delivery timeline', 'Production planning'];
+
+for (const theme of ['dark', 'light']) {
+  test(`defect shares are shown by month, with empty months in words, in the ${theme} theme`, async ({ page }) => {
+    await mockApi(page);
+    await open(page, '#/insights', theme);
+    const history = card(page, 'Modeled defect intelligence');
+    await expect(history).toContainText('Share of lots where this was the main defect, by month');
+    const warp = history.getByRole('list', { name: 'Warp, share of modeled lots by month' }).getByRole('listitem');
+    await expect(warp).toHaveText(['May25%, 3 of 12 lots', 'Jun12.5%, 1 of 8 lots', 'Jul100%, 1 of 1 lot', 'AugNo modeled lots',
+      'Sep25%, 5 of 20 lots', 'OctNo modeled lots', 'NovNo modeled lots']);
+    await history.getByRole('button', { name: 'Delam' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(history.getByRole('button', { name: 'Delam' })).toHaveAttribute('aria-pressed', 'true');
+    const delam = history.getByRole('list', { name: 'Delamination, share of modeled lots by month' }).getByRole('listitem');
+    await expect(delam.nth(0)).toHaveText('May50%, 6 of 12 lots');
+    await expect(delam.nth(1)).toHaveText('Jun0%, 0 of 8 lots');
+    // The column is as tall as the share, on a full scale of 100%.
+    const heights = await delam.nth(0).locator('.in-column').evaluate(column => column.firstElementChild.getBoundingClientRect().height / column.getBoundingClientRect().height);
+    expect(heights).toBeCloseTo(0.5, 1);
+  });
+}
+
+test('throughput shows modeled boxes and lots by month', async ({ page }) => {
+  await mockApi(page);
+  await open(page, '#/insights');
+  await expect(card(page, 'Modeled throughput').getByRole('listitem')).toHaveText(['May15,400 boxes12 lots', 'Jun9,100 boxes8 lots',
+    'Jul1 box1 lot', 'AugNo modeled lots', 'Sep30,800 boxes20 lots', 'OctNo modeled lots', 'NovNo modeled lots']);
+  const tracks = await card(page, 'Modeled throughput').locator('.in-bar').evaluateAll(bars => bars.map(bar => Math.round(bar.getBoundingClientRect().width)));
+  expect(new Set(tracks).size).toBe(1);
+});
+
+test('the job card shows the stored pages and bytes for the named lot', async ({ page }) => {
+  await mockApi(page);
+  await open(page, '#/insights');
+  // 20:00 UTC on 24 November is 25 November at the plant.
+  await expect(card(page, 'Approved job card')).toHaveText('Approved job card3 pages23,456 bytesStored PDF for lot TESTITEM1, approved 25 Nov 2026.');
+});
+
+for (const [name, change, timeline, headline] of [
+  ['a draft with days left', {}, ['Planned25 Nov 2026', 'Supervisor job cardApproval pending', 'Due date28 Nov 2026', 'DispatchNot connected'], '3 days remaining'],
+  ['an approved lot past due', { dueDate: '2026-11-24', daysRemaining: -1, late: true, status: 'approved', approvedAt: '2026-11-25T09:30:00.000Z' },
+    ['Planned25 Nov 2026', 'Supervisor job cardApproved 25 Nov 2026', 'Due date24 Nov 2026', 'DispatchNot connected'], 'Late, 1 day past due'],
+  ['a lot due today', { dueDate: '2026-11-25', daysRemaining: 0 }, null, 'Due today'],
+  ['no due date', { dueDate: null, dueDateSource: 'not_on_order', daysRemaining: null, late: null },
+    ['Planned25 Nov 2026', 'Supervisor job cardApproval pending', 'Due dateNot recorded', 'DispatchNot connected'], null],
+]) {
+  test(`the delivery timeline shows ${name}`, async ({ page }) => {
+    await mockApi(page, { page: pageBody(ready(PLAN), { delivery: ready({ ...DELIVERY, ...change }) }) });
+    await open(page, '#/insights');
+    const delivery = card(page, 'Delivery timeline');
+    if (timeline) await expect(delivery.getByRole('listitem')).toHaveText(timeline);
+    if (headline) await expect(delivery.locator('.in-due')).toHaveText(headline);
+    else await expect(delivery).not.toContainText(/remaining|past due|Due today/);
+    if (!change.late) await expect(delivery).not.toContainText('Late,');
+  });
+}
+
+test('production planning keeps the server order, with status and late flag, and links to Planning', async ({ page }) => {
+  await mockApi(page);
+  await open(page, '#/insights');
+  const planning = card(page, 'Production planning');
+  await expect(planning.getByRole('listitem')).toHaveText([
+    'LATEITEM700 boxes, planned 25 Nov 2026Due 5 Oct 2026Late, 51 days past dueApproved',
+    'TODAYITEM800 boxes, planned 25 Nov 2026Due 25 Nov 2026Due todayApproval pending',
+    'AAAITEM1 box, planned 25 Nov 2026Due date not recordedDraft',
+  ]);
+  await expect(planning.getByRole('link', { name: 'Open Planning' })).toHaveAttribute('href', '#/planning');
+});
+
+test('connected cards sit above the section for what is not connected', async ({ page }) => {
+  await mockApi(page);
+  await open(page, '#/insights');
+  const top = async locator => (await locator.boundingBox()).y;
+  const heading = await top(page.getByRole('heading', { name: 'Not connected yet' }));
+  for (const name of CARDS) expect(await top(card(page, name)), name).toBeLessThan(heading);
+  expect(await top(card(page, 'Capacity'))).toBeGreaterThan(heading);
+});
+
+const SECTION_NAMES = ['history', 'jobCard', 'delivery', 'planning'];
+for (const [name, section, said] of [
+  ['empty', { history: empty('no_history'), jobCard: empty('no_approved_plan'), delivery: empty('no_plan'), planning: empty('no_plan') },
+    ['No modeled lots are recorded from May to November.', 'No modeled lots are recorded from May to November.', 'No approved job card yet.', 'No planned lot yet.', 'No planned lot yet.']],
+  ['unavailable', Object.fromEntries(SECTION_NAMES.map(key => [key, unavailable()])),
+    ['Modeled history could not be read.', 'Modeled history could not be read.', 'The job card PDF could not be read.', 'The delivery dates could not be read.', 'The planned lots could not be read.']],
+]) {
+  test(`${name} sections say so on their own cards, with no figure`, async ({ page }) => {
+    await mockApi(page, { page: pageBody(ready(PLAN), section) });
+    await open(page, '#/insights');
+    for (const [index, title] of CARDS.entries()) {
+      await expect(card(page, title)).toContainText(said[index]);
+      await expect(card(page, title)).not.toContainText(/\d/);
+      await expect(card(page, title).getByRole('button', { name: /^Retry/ })).toHaveCount(name === 'unavailable' ? 1 : 0);
+    }
+    await expect(lotCard(page, 'Planned lot')).toContainText('900boxes');
+  });
+}
+
+test('a card that is not configured says job card storage is not connected', async ({ page }) => {
+  await mockApi(page, { page: pageBody(ready(PLAN), { jobCard: unavailable('not_configured') }) });
+  await open(page, '#/insights');
+  await expect(card(page, 'Approved job card')).toContainText('Job card storage is not connected.');
+});
+
+test('Retry on a failed section reads the page again', async ({ page }) => {
+  const overrides = { page: pageBody(ready(PLAN), { history: unavailable() }) };
+  const calls = await mockApi(page, overrides);
+  await open(page, '#/insights');
+  const retry = page.getByRole('button', { name: 'Retry, throughput' });
+  await expect(retry).toBeVisible();
+  delete overrides.page;
+  const before = calls.page;
+  await retry.focus();
+  await page.keyboard.press('Enter');
+  await expect(card(page, 'Modeled throughput')).toContainText('15,400 boxes');
+  expect(calls.page).toBe(before + 1);
 });
 
 test('Ask Insights opens the Arc panel instead of a separate chat', async ({ page }) => {
@@ -364,36 +525,6 @@ test('Home shows no figures from a job record that belongs to another lot', asyn
   await expect(page.locator('main')).not.toContainText('70.2');
   await expect(page.locator('main')).not.toContainText('Recycled 5-ply');
   await expect(page.getByRole('region', { name: 'Latest run steps' }).getByRole('listitem').nth(2)).toHaveText('Not done: Conditions confirmedNot known here');
-});
-
-test('attribution labels a defect the stored plan marks advisory as low confidence', async ({ page }) => {
-  await mockApi(page);
-  await open(page, '#/insights');
-  const panel = page.getByRole('region', { name: 'What moved the estimate' });
-  await panel.getByRole('button', { name: 'Show what moved the estimate' }).click();
-  await expect(panel.getByTestId('attribution-value')).toHaveText(['+0.512', '+0.033', '−0.104']);
-  await expect(panel.getByTestId('attribution-confidence')).toHaveCount(0);
-  await panel.getByRole('button', { name: 'Crack' }).click();
-  await expect(panel.getByTestId('attribution-value')).toHaveText(['+0.044']);
-  await expect(panel.getByTestId('attribution-confidence')).toHaveText('Low confidence. Supervised use only.');
-});
-
-test('a double click on the explanation button sends one request', async ({ page }) => {
-  const calls = await mockApi(page, { explanationDelayMs: 600 });
-  await open(page, '#/insights');
-  const panel = page.getByRole('region', { name: 'What moved the estimate' });
-  await panel.getByRole('button', { name: 'Show what moved the estimate' }).dblclick();
-  await expect(panel.getByTestId('attribution-value')).toHaveText(['+0.512', '+0.033', '−0.104']);
-  expect(calls.explanation).toHaveLength(1);
-});
-
-test('three clicks in one task send one explanation request', async ({ page }) => {
-  const calls = await mockApi(page, { explanationDelayMs: 600 });
-  await open(page, '#/insights');
-  const button = page.getByRole('region', { name: 'What moved the estimate' }).getByRole('button', { name: 'Show what moved the estimate' });
-  await button.evaluate(element => { element.click(); element.click(); element.click(); });
-  await expect(page.getByTestId('attribution-value')).toHaveText(['+0.512', '+0.033', '−0.104']);
-  expect(calls.explanation).toHaveLength(1);
 });
 
 // 720 px wide is the 1440 px design at 200% zoom.

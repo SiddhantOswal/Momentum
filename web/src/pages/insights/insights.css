@@ -29,6 +29,7 @@
 
 .m .in-attr { display: flex; align-items: center; min-height: 52px; border-top: 1px solid var(--ln); gap: 14px; }
 .m .in-attr > span:first-child { width: 150px; flex: none; font-size: 16px; font-weight: 600; }
+.m .in-driver small { display: block; font-size: 13px; font-weight: 400; color: var(--mu); }
 .m .in-attr .in-axis { position: relative; flex: 1; min-width: 120px; height: 24px; }
 .m .in-attr .in-axis > i { position: absolute; left: 50%; top: -8px; bottom: -8px; width: 1px; background: var(--ln2); }
 .m .in-attr .in-axis > b { position: absolute; top: 2px; height: 20px; border-radius: 4px; display: block; }
@@ -69,6 +70,37 @@
 .m .in-tl.ok i { border: 2px solid var(--ok); background: var(--ok); }
 .m .in-ck { display: flex; align-items: flex-start; gap: 12px; padding: 6px 0; font-size: 15px; line-height: 1.4; }
 .m .in-ck i { flex: none; width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid var(--ln2); margin-top: 1px; }
+
+/* Monthly modeled history: columns for defect shares, rows for volume. A month without lots
+   says so in words and draws no bar. */
+.m .in-caption { margin: 0 0 12px; white-space: normal; }
+.m .in-months, .m .in-volume, .m .in-plans { list-style: none; margin: 0; padding: 0; }
+.m .in-months { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+.m .in-months li { display: grid; grid-template-rows: 170px auto auto; grid-template-areas: "column" "share" "month"; justify-items: center; row-gap: 6px; }
+.m .in-column { grid-area: column; align-self: stretch; width: min(100%, 44px); display: flex; align-items: flex-end; border-bottom: 1px solid var(--ln2); }
+.m .in-column i { width: 100%; height: var(--share); background: var(--mu); border-radius: 4px 4px 0 0; display: block; }
+.m .in-share { grid-area: share; font-size: 15px; font-weight: 600; }
+.m .in-month { grid-area: month; font-size: 13px; color: var(--mu); }
+.m .in-months .in-none { grid-area: column; align-self: stretch; justify-self: stretch; display: flex; align-items: flex-end; justify-content: center; text-align: center; padding-bottom: 8px; border-bottom: 1px dashed var(--ln2); }
+.m .in-none { font-size: 12.5px; color: var(--mu); line-height: 1.35; }
+/* A fixed figure column keeps every bar on the same scale. */
+.m .in-volume li { display: grid; grid-template-columns: 34px minmax(0, 1fr) 104px; align-items: center; column-gap: 10px; min-height: 40px; }
+.m .in-volume .in-month { grid-area: auto; }
+.m .in-volume .in-none { grid-column: 2 / -1; }
+.m .in-bar { height: 10px; }
+.m .in-bar i { height: 100%; background: var(--mu); border-radius: 0 4px 4px 0; display: block; }
+.m .in-count { text-align: right; font-size: 12.5px; color: var(--mu); }
+.m .in-count b { display: block; font-size: 14px; color: var(--tx); }
+
+.m .in-figure { font-size: 34px; line-height: 42px; font-weight: 600; }
+.m .in-note { margin: 10px 0 0; font-size: 13px; }
+.m .in-due { margin: 0 0 12px; font-size: 18px; font-weight: 600; white-space: normal; }
+.m .in-planning { display: flex; flex-direction: column; }
+.m .in-plans li { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) minmax(0, .8fr); column-gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--ln); font-size: 14px; overflow-wrap: anywhere; }
+.m .in-plans li:first-child { border-top: 0; }
+.m .in-plans small { display: block; font-size: 13px; color: var(--mu); }
+.m .in-plans .in-late { display: flex; align-items: center; gap: 6px; color: var(--bd); font-weight: 600; }
+.m .in-late svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Conveyor scene. */
 .m .in-mo { --rail: #D7DBDF; --belt: #14171A; --crate: #656B72; --crate2: #4A4F55; --arm: #767C83; --arm2: #AEB4BA; --unit: #E4E7EA; position: relative; padding: 0; overflow: hidden; min-height: 620px; }
@@ -132,6 +164,13 @@
   .m .in-stage { position: static; flex: none; align-self: flex-start; width: calc(var(--vis) * 768 / 474); height: auto; aspect-ratio: 768 / 612; margin-left: calc((100% - var(--vis)) / 2 - var(--vis) * 294 / 474); }
   .m .in-attr { flex-wrap: wrap; padding: 8px 0; }
   .m .in-attr > span:first-child { width: 100%; }
+  .m .in-months { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .m .in-months li { grid-template-rows: auto; grid-template-columns: 34px minmax(0, 1fr) 56px; grid-template-areas: "month column share"; align-items: center; column-gap: 10px; min-height: 36px; }
+  .m .in-column { height: 10px; width: 100%; align-self: center; border-bottom: 0; }
+  .m .in-column i { height: 100%; width: var(--share); border-radius: 0 4px 4px 0; }
+  .m .in-share { justify-self: end; }
+  .m .in-months .in-none { grid-column: 2 / -1; grid-row: 1; align-self: center; justify-content: flex-start; padding: 0; border: 0; }
+  .m .in-plans li { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
 }
 .m .in-ask { background: none; border: 0; padding: 0; margin-left: 8px; cursor: pointer; font-family: inherit; }
 @media (max-width: 767px) {

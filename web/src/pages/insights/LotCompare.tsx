@@ -33,7 +33,7 @@ export function LotCompare({ lot }: { lot: LatestLot }) {
   if (lot.status !== "ready") {
     return <Card title="Latest lot, modeled comparison" span={8}><LotState lot={lot} card="modeled comparison" /></Card>;
   }
-  const { itemCode, baseline, recommended } = lot.plan;
+  const { itemCode, baseline, recommended } = lot.data;
   return (
     <Card title={`Latest lot ${itemCode}, modeled comparison`} span={8}>
       <div className="in-cmp">

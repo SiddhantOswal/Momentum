@@ -47,7 +47,7 @@ export function LotTiles({ lot }: { lot: LatestLot }) {
   return (
     <>
       {TILES.map(({ title, figure }) => {
-        const shown = lot.status === "ready" ? figure(lot.plan) : undefined;
+        const shown = lot.status === "ready" ? figure(lot.data) : undefined;
         return (
           <section key={title} className="cd c3 in-kpi" aria-label={title}>
             <h2 className="th" style={{ margin: 0 }}>{title}</h2>

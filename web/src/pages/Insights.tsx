@@ -13,7 +13,7 @@ import { DeliveryTimeline } from "./insights/DeliveryTimeline";
 import { LowConfidenceNotice } from "./insights/LowConfidenceNotice";
 import { MeasuredSavings } from "./insights/MeasuredSavings";
 import { PhotoScore } from "./insights/PhotoScore";
-import { useLatestLot } from "./insights/page";
+import { useInsightsPage } from "./insights/page";
 import { ProductionPlanning } from "./insights/ProductionPlanning";
 import { SettingsCard } from "./insights/SettingsCard";
 import { SoftwareChecks } from "./insights/SoftwareChecks";
@@ -26,11 +26,12 @@ function openArc() {
   document.querySelector<HTMLButtonElement>('button[aria-controls="arc-panel"][aria-expanded="false"]')?.click();
 }
 
-/** Insights (Insights.png). Figures come from /insights/page, the latest plan's job record,
- * /api/status, /api/lots and, on request, /risk/explanation; elements with no stored record show the not-connected state. */
+/** Insights (Insights.png). Figures come from /insights/page, /insights/attribution, the latest plan's
+ * job record and /api/status; elements with no stored record show the not-connected state. */
 export function Insights() {
   const { view } = useLive();
-  const latest = useLatestLot(view.lots);
+  const page = useInsightsPage(view.lots);
+  const latest = page.latestPlan;
   const status = useModelStatus();
 
   return (
@@ -47,7 +48,7 @@ export function Insights() {
         <LotCompare lot={latest} />
         <SettingsCard lot={latest} />
         <ModelFit status={status} lowConfidence={lowConfidence(status) ?? new Set()} />
-        <Attribution lots={view.lots} />
+        <Attribution lot={latest} />
         <section className="cd c4" aria-labelledby="in-read-attr" style={{ display: "flex", flexDirection: "column" }}>
           <div className="ct"><h2 className="t" id="in-read-attr" style={{ margin: 0 }}>Reading attribution</h2></div>
           <ul className="in-read">
@@ -55,24 +56,24 @@ export function Insights() {
             <li>Negative lowers modeled risk.</li>
           </ul>
         </section>
-        {/* U3 to U5: no stored record exists for these three yet. */}
+        {/* No stored record exists for the first two yet. */}
         <div className="c4" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <SoftwareChecks />
           <PhotoScore />
-          <ApprovedJobCard />
+          <ApprovedJobCard card={page.jobCard} />
         </div>
         <ConveyorScene />
         <MeasuredSavings />
-        {/* U6: no source data, so each card keeps the designed empty look and shows no figure. */}
+        <DefectIntelligence history={page.history} />
+        <DeliveryTimeline delivery={page.delivery} />
+        <Throughput history={page.history} />
+        <ProductionPlanning planning={page.planning} />
+        {/* No source data, so the card keeps the designed empty look and shows no figure. */}
         <div className="c12" style={{ paddingTop: 8 }}>
           <h2 className="t" style={{ margin: 0 }}>Not connected yet</h2>
           <div className="lb" style={{ fontSize: 14, marginTop: 2 }}>Sketches only. They need plant data.</div>
         </div>
-        <DefectIntelligence />
-        <DeliveryTimeline />
-        <Throughput />
         <Capacity />
-        <ProductionPlanning />
       </div>
     </div>
   );

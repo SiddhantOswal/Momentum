@@ -1,28 +1,52 @@
+import { useState, type CSSProperties } from "react";
 import { Card } from "../../components/m";
-import type { Defect } from "../../lib/api";
+import { formatNumber, type Defect } from "../../lib/api";
 import { DEFECT_NAME, DEFECT_ORDER } from "../home/data";
+import { SectionState } from "./LotState";
+import { counted, monthName } from "./months";
+import type { History, PageSection } from "./page";
 
-const MONTHS = ["May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov"];
+const chipName = (defect: Defect) => (defect === "DELAM" ? "Delam" : DEFECT_NAME[defect]);
 
-export function DefectIntelligence() {
+function Shares({ history }: { history: History }) {
+  const [defect, setDefect] = useState<Defect>(DEFECT_ORDER[0]);
   return (
-    <Card span={8} title="Defect intelligence">
-      <div className="in-chips" style={{ marginBottom: 10 }}>
-        {DEFECT_ORDER.map((defect, index) => (
-          <span key={defect} className="in-chip" aria-disabled="true" style={index === 0 ? { borderColor: "var(--tx)", color: "var(--inv)", background: "var(--tx)" } : undefined}>
-            {defect === "DELAM" ? "Delam" : DEFECT_NAME[defect as Defect]}
-          </span>
+    <>
+      <div className="in-chips" role="group" aria-label="Defect shown" style={{ marginBottom: 10 }}>
+        {DEFECT_ORDER.map((key) => (
+          <button key={key} type="button" className="in-chip" aria-pressed={key === defect} onClick={() => setDefect(key)}>{chipName(key)}</button>
         ))}
-        <span className="mt" style={{ marginLeft: "auto" }}>Share of lots with the defect, by month</span>
       </div>
-      <svg viewBox="0 0 726 256" width="100%" style={{ display: "block" }} role="img" aria-label="No lot history connected yet. The trend appears when real lot outcomes are recorded.">
-        {[20, 80, 140, 200].map((y) => <line key={y} x1="0" y1={y} x2="726" y2={y} stroke="var(--ln)" strokeDasharray="3 5" />)}
-        <line x1="0" y1="230" x2="726" y2="230" stroke="var(--ln2)" />
-        {MONTHS.map((month, index) => <text key={month} x={40 + index * 108} y="246" fontFamily="'Inter',sans-serif" fontSize="12" fill="var(--dim)" textAnchor="middle">{month}</text>)}
-        <rect x="143" y="86" width="440" height="76" rx="8" fill="var(--bg)" stroke="var(--ln2)" strokeDasharray="4 4" />
-        <text x="363" y="118" textAnchor="middle" fontFamily="'Inter Tight','Inter',sans-serif" fontSize="17" fontWeight="600" fill="var(--tx)">No lot history connected yet</text>
-        <text x="363" y="142" textAnchor="middle" fontFamily="'Inter',sans-serif" fontSize="13" fill="var(--mu)">The trend appears when real lot outcomes are recorded.</text>
-      </svg>
+      <p className="mt in-caption" id="in-share-caption">Share of lots where this was the main defect, by month</p>
+      <ol className="in-months" aria-label={`${DEFECT_NAME[defect]}, share of modeled lots by month`} aria-describedby="in-share-caption">
+        {history.months.map(({ month, lots, mainDefect }) => {
+          const { lots: matched, sharePct } = mainDefect[defect];
+          return (
+            <li key={month}>
+              <span className="in-month">{monthName(month)}</span>
+              {lots === 0 || sharePct === null
+                ? <span className="in-none">No modeled lots</span>
+                : (
+                  <>
+                    <span className="in-column" aria-hidden="true"><i style={{ "--share": `${sharePct}%` } as CSSProperties} /></span>
+                    <span className="n in-share">{formatNumber(sharePct, 1)}%<span className="sr-only">, {matched} of {counted(lots, "lot", "lots")}</span></span>
+                  </>
+                )}
+            </li>
+          );
+        })}
+      </ol>
+    </>
+  );
+}
+
+export function DefectIntelligence({ history }: { history: PageSection<History> }) {
+  return (
+    <Card span={8} title="Modeled defect intelligence">
+      {history.status === "ready"
+        ? <Shares history={history.data} />
+        : <SectionState section={history} card="defect history" reading="Reading modeled history…"
+          empty="No modeled lots are recorded from May to November." unavailable="Modeled history could not be read." />}
     </Card>
   );
 }
