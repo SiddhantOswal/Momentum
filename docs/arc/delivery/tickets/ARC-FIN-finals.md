@@ -787,3 +787,15 @@ Open: F36, SE-02, V15, the landing stamp overlap, ARC-QA-04 leftovers and the tw
 30 November 2026, AR-34, AR-41 and F36: typed conditions and settings are kept when the Arc panel is closed and reopened (until the page reloads or they are confirmed); a page link inside Arc closes the panel; the phone menu closes on a tap outside it and on any of its links. Three new browser tests failed without the change and pass with it; `arc-shell`, `arc-screens` and `ask-insights` 104 passed.
 
 30 November 2026, SE-02 and V15: a request refused with `AUTHENTICATION_REQUIRED` or `INVALID_AUTHENTICATION` sends the browser to `/login` (an ended demo session does not). The Plant Explorer defect list, which changed nothing, is removed; the Insights link stays. Browser files `explorer-photo`, `arc-shell`, `arc-screens`, `new-lot`, `ask-insights` and `home-insights`: 251 passed. Not checked against a live Google session.
+
+### ARC-FIN-V19 Arc response times (P2)
+
+Measured 30 November 2026 from a developer machine against live Vertex AI, one call at a time. These are not task-run records of a deployed app, so they do not confirm the targets in spec 3.5 (still proposed).
+
+| Step | Successful runs | p50 | p95 | Slowest | Target p50 / p95 |
+|---|---|---|---|---|---|
+| Router call (no app retry; 6 of 63 failed) | 57 | 1.3 s | 4.8 s | 12.5 s | 2 s / 4 s |
+| Order read, with upload and catalog match | 20 | 7.4 s | 10.0 s | 12.3 s | 8 s / 15 s |
+| Photo diagnosis, with upload | 20 | 6.3 s | 9.0 s | 13.6 s | 6 s / 10 s |
+
+Router p95 and photo p50 are over their targets. Each role now has a time limit (ARC-FIN-GEM-03). No code change here. NOT MEASURED: first visible event, explanation, answer writer, `plan_lot`, a typed data question end to end; they need a deployment.

@@ -20,3 +20,7 @@ Result: run on 30 November 2026. Eight objects are under the test prefix (two ru
 | Wordmark drawn on a cardboard background (`docs/arc/design/source/assets/logo-momentum.jpg`) | Recognised as board with no defect. The earlier test plan expected a logo to be refused; this graphic imitates board |
 
 Not covered: the deployed app, its daily limit and durable review store, planning and approval of the uploaded order, a photo from a phone, and other wordings of planted text.
+
+## Response time runs, 30 November 2026
+
+Same script style and test account: 20 order reads of the made-up order and 20 photo diagnoses of two approved photos, to measure response times. Cost: 40 Gemini calls, catalog queries, and up to 22 more small objects under the same `uploads/` test prefix. Rollback: none needed.
