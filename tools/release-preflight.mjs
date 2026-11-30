@@ -3,7 +3,8 @@
 //
 // Usage: BASE=https://<url> node tools/release-preflight.mjs [options]
 //   --cookie-file <path>   value of the __Host-momentum-session cookie, in a file outside any
-//                          repository with mode 600. Without it the signed-in checks are NOT RUN.
+//                          repository with mode 600. Without it, or if a public check fails, the
+//                          signed-in checks are NOT RUN.
 //   --budget               read today's budget-v2 counters from Firestore with the gcloud login
 //   --limits-file <path>   the revision's GEMINI_BUDGET_LIMITS JSON, to report what is left
 //   --require-lot          the account must have a latest plan and an approved job card
@@ -33,6 +34,12 @@ export const REQUIRED_INTEGRATIONS = Object.freeze([
   "getJobCard", "getImpactSummary", "queryMetric", "queryMonthlyHistory",
   "getApprovedPhotos", "getApprovedPhotoImage", "classifyApprovedPhoto", "diagnoseDefectPhoto",
 ]);
+
+// The session cookie is sent only to these: the public origin, and the Cloud Run URLs and tag URLs of
+// service `momentum` in project prepagent-hack.
+const PUBLIC_HOST = "momentum-ai.cloud.run";
+const SERVICE_HOST = /^(?:[a-z0-9-]+---)?momentum-(?:26mwt2n7ba-el\.a|514663464609\.asia-south1)\.run\.app$/;
+const PUBLIC_CHECKS = ["health", "public status", "sign-in configuration", "sign-in page", "signed-out refusals"];
 
 const PUBLIC_STATUS_ONLY = ["runtimeAvailability", "integrations", "unconfiguredIntegrations"];
 const PHOTO_IDS = Array.from({ length: 10 }, (_, index) => `photo-${String(index + 1).padStart(2, "0")}`);
@@ -82,6 +89,10 @@ function checkedBase(base) {
   const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
   if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) {
     throw new TypeError("BASE must use https, or http on this machine.");
+  }
+  const deployed = url.port === "" && (url.hostname === PUBLIC_HOST || SERVICE_HOST.test(url.hostname));
+  if (!loopback && !deployed) {
+    throw new TypeError(`BASE must be https://${PUBLIC_HOST}, a run.app URL of this project's momentum service, or this machine.`);
   }
   return url.origin;
 }
@@ -144,8 +155,11 @@ export async function runPreflight({
   });
 
   let signedIn = false;
-  if (!cookieFile) {
-    for (const name of SIGNED_IN_CHECKS) record("NOT RUN", name, "no --cookie-file");
+  // A target that fails a public check may not be the service, so it is not given the cookie.
+  const publicFailed = results.some((result) => PUBLIC_CHECKS.includes(result.name) && result.status === "FAIL");
+  const skipped = !cookieFile ? "no --cookie-file" : publicFailed ? "a public check failed" : undefined;
+  if (skipped) {
+    for (const name of SIGNED_IN_CHECKS) record("NOT RUN", name, skipped);
   } else {
     signedIn = await check("session", async () => {
       cookie = readSessionCookie(cookieFile);

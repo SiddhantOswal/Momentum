@@ -18,7 +18,6 @@ test
 tools
 docs
 config
-!config
 !config/gcp-storage.json
 !config/gcp-vertex-ai.json
 !config/model-acceptance.json

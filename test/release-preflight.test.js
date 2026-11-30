@@ -189,9 +189,13 @@ test("a cookie file that is unsafe or refused is never used or quoted", async ()
 });
 
 test("a request error is reported without its message", async () => {
+  const { base } = await fakeService();
   const results = await runPreflight({
-    base: "https://momentum.invalid", cookieFile: cookieFile(),
-    fetchImpl: async (_url, options) => { throw new TypeError(`bad header ${options.headers.Cookie}`); },
+    base, cookieFile: cookieFile(),
+    fetchImpl: async (url, options) => {
+      if (options.headers.Cookie) throw new TypeError(`bad header ${options.headers.Cookie}`);
+      return fetch(url, options);
+    },
   });
   assert.ok(failed(results).includes("session"));
   assert.ok(!JSON.stringify(results).includes(SECRET));
@@ -199,6 +203,35 @@ test("a request error is reported without its message", async () => {
 
 test("the cookie is not sent over plain http to another host", async () => {
   await assert.rejects(runPreflight({ base: "http://momentum.example" }), /https/);
+});
+
+test("the session cookie goes only to this service's own hosts", async () => {
+  const sent = [];
+  const fetchImpl = async (url) => { sent.push(url); return new Response("{}", { status: 404 }); };
+  for (const base of [
+    "https://momentum.example", "https://evil.run.app", "https://momentum-ai.cloud.run.evil.test",
+    "https://momentum-26mwt2n7ba-el.a.run.app.evil.test", "https://prepagent-26mwt2n7ba-el.a.run.app",
+    "https://momentum-999999999999.asia-south1.run.app", "https://momentum-ai.cloud.run:8443",
+  ]) {
+    await assert.rejects(runPreflight({ base, cookieFile: cookieFile(), fetchImpl }), /BASE must be/, base);
+  }
+  assert.deepEqual(sent, []);
+  for (const base of [
+    "https://momentum-ai.cloud.run", "https://momentum-26mwt2n7ba-el.a.run.app",
+    "https://arc-test---momentum-26mwt2n7ba-el.a.run.app", "https://rc---momentum-514663464609.asia-south1.run.app",
+  ]) {
+    await runPreflight({ base, fetchImpl });
+  }
+});
+
+test("a failed public check keeps the cookie back and leaves the signed-in checks NOT RUN", async () => {
+  const { base, requests } = await fakeService((s) => { s.signedOutInsights = 200; });
+  const results = await runPreflight({ base, cookieFile: cookieFile() });
+  assert.deepEqual(failed(results), ["signed-out refusals"]);
+  for (const name of ["session", "status flags", "insights page", "approved photos"]) {
+    assert.deepEqual([byName(results)[name].status, byName(results)[name].detail], ["NOT RUN", "a public check failed"]);
+  }
+  assert.ok(requests.every((r) => r.cookie === undefined));
 });
 
 const limits = { dayLimit: 300, dayCostCapInr: 800, reserve: { units: 80 } };

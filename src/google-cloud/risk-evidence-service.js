@@ -15,6 +15,7 @@ import { HUMIDITY_BAND_POINTS } from "../humidity-band.js";
 import { BigQueryReadError } from "./bigquery-read-client.js";
 import { geminiUsageFailure } from "../daily-gemini-call-cap.js";
 import { arcModelSettings } from "../arc-model-settings.js";
+import { createSharedReads } from "../shared-read.js";
 
 const EXPLANATION_PROMPT = arcModelSettings.taskPrompt("explanation");
 
@@ -606,18 +607,17 @@ const ATTRIBUTION_CACHE_LIMIT = 100;
  * Attribution for a stored plan from BigQuery ML alone, with no model-written text. Rows are kept
  * per job and accepted model versions, because neither a stored plan nor an accepted model changes.
  */
-export function createRiskAttributionService({ bigquery, sql, modelAcceptance, cacheLimit = ATTRIBUTION_CACHE_LIMIT } = {}) {
+export function createRiskAttributionService({ bigquery, sql, modelAcceptance, cacheLimit = ATTRIBUTION_CACHE_LIMIT, now } = {}) {
   if (!bigquery || typeof bigquery.query !== "function") {
     throw new TypeError("A bounded BigQuery read client is required.");
   }
   const query = validateSql(sql, "explain.sql", "explain");
   const versions = JSON.stringify(modelAcceptance?.currentModelVersions ?? null);
   const cache = new Map();
-  /** `loadPlan` is called only when the job is not cached; it returns `{ ok: true, plan }` or a failure. */
-  return async function explainAttribution({ jobId, loadPlan, signal } = {}) {
-    const key = `${jobId} ${versions}`;
-    if (cache.has(key)) return { ok: true, rows: cache.get(key) };
-    const loaded = await loadPlan();
+  const shared = createSharedReads({ now });
+
+  async function attribute(key, loadPlan, signal) {
+    const loaded = await loadPlan(signal);
     if (!loaded.ok) return loaded;
     const { order, conditions, levers, risk } = loaded.plan;
     try {
@@ -629,10 +629,19 @@ export function createRiskAttributionService({ bigquery, sql, modelAcceptance, c
       cache.set(key, attributed);
       return { ok: true, rows: attributed };
     } catch (error) {
-      if (error?.name === "AbortError") throw error;
       console.error(JSON.stringify({ event: "risk_attribution_failed", code: /^[A-Z_]{1,64}$/.test(error?.code ?? "") ? error.code : "UNEXPECTED_ERROR" }));
       return unavailable("The estimate attribution is temporarily unavailable.");
     }
+  }
+
+  /**
+   * `loadPlan` and `admit` are used only when a new read starts: `loadPlan` returns
+   * `{ ok: true, plan }` or a failure, and `admit` returns a refusal or nothing.
+   */
+  return async function explainAttribution({ jobId, loadPlan, admit, signal } = {}) {
+    const key = `${jobId} ${versions}`;
+    if (cache.has(key)) return { ok: true, rows: cache.get(key) };
+    return shared(key, (bounded) => attribute(key, loadPlan, bounded), { signal, admit });
   };
 }
 
