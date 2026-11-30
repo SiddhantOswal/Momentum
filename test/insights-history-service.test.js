@@ -6,6 +6,7 @@ import { createInsightsHistoryService, HISTORY_CACHE_MS } from "../src/google-cl
 import { buildInsightsSnapshot } from "../src/insights/snapshot.js";
 import { InsightsPageResponseSchema } from "../src/insights/contracts.js";
 import { createConfiguredServicePorts } from "../src/service-ports.js";
+import { READ_FAILURE_CACHE_MS } from "../src/shared-read.js";
 import { createUserSessionAuth } from "../src/user-session-auth.js";
 
 const response = (rows, fields = ["month", "primary_defect", "lots", "boxes"]) => ({
@@ -90,7 +91,9 @@ test("no rows is empty, not seven months of zero", async () => {
   assert.deepEqual(await ports([response([])]).history(), { status: "empty", reason: "no_history" });
 });
 
-test("a failed or malformed result is unavailable and is not cached", async () => {
+test("a failed or malformed result is unavailable and is not queried again for a short time", async (t) => {
+  let clock = 0;
+  t.mock.method(Date, "now", () => clock);
   const broken = [
     { status: 500, body: { error: { message: "no" } } },
     response(ROWS, ["month", "defect", "lots", "boxes"]),
@@ -102,10 +105,33 @@ test("a failed or malformed result is unavailable and is not cached", async () =
   ];
   for (const result of broken) {
     const context = ports([result, response(ROWS)]);
-    assert.deepEqual(await context.history(), { status: "unavailable", reason: "source_failed" }, JSON.stringify(result));
+    const unavailable = { status: "unavailable", reason: "source_failed" };
+    assert.deepEqual(await context.history(), unavailable, JSON.stringify(result));
+    clock += READ_FAILURE_CACHE_MS - 1;
+    assert.deepEqual(await context.history(), unavailable);
+    assert.equal(context.requests.length, 1);
+    clock += 1;
     assert.equal((await context.history()).status, "ready");
     assert.equal(context.requests.length, 2);
   }
+});
+
+test("readers share one query in flight, and one leaving does not fail the others", async () => {
+  const queries = [];
+  const query = createInsightsHistoryService({ bigquery: { query: ({ signal }) => new Promise((resolve, reject) => {
+    signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+    queries.push(resolve);
+  }) } });
+  const leaving = new AbortController();
+  const first = query({ signal: leaving.signal });
+  const second = query();
+  leaving.abort(new Error("left"));
+  await assert.rejects(first, /left/);
+  assert.equal(queries.length, 1);
+  queries[0](response(ROWS));
+  assert.equal((await second).ok, true);
+  assert.equal((await query()).ok, true);
+  assert.equal(queries.length, 1);
 });
 
 test("with the flag off the section is not configured and nothing is queried", async () => {
