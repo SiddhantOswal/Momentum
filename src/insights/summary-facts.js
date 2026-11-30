@@ -19,22 +19,22 @@ const GROUP_LEADS = Object.freeze({
 });
 
 const STATES = Object.freeze({
-  no_plan: "has no plan to show",
-  no_approved_plan: "has no approved plan to show",
-  no_history: "has no history to show",
-  no_hours_entered: "has no hours entered",
+  no_plan: "no plan yet",
+  no_approved_plan: "no approved plan yet",
+  no_history: "no history yet",
+  no_hours_entered: "no hours entered",
   source_failed: "could not be read",
-  not_configured: "is not configured",
-  not_connected: "is not connected",
+  not_configured: "not configured",
+  not_connected: "not connected",
 });
 // A section that has data but no phrases written for it yet must still not be described as missing.
-const SHOWN_ONLY = "is shown on the page";
+const SHOWN_ONLY = "shown on the page";
 
 // Approval is simulated for now, and the label travels with the word.
 const PLAN_NAMES = Object.freeze({
   draft: "a draft plan",
-  approving: "a plan awaiting simulated approval",
-  approved: "an approved plan (approval simulated)",
+  approving: "a plan in simulated approval",
+  approved: "a plan with simulated approval",
 });
 
 const LEVERS = Object.freeze({
@@ -48,7 +48,7 @@ const LEVERS = Object.freeze({
 });
 
 // An item code comes from an order. Anything but a plain code is left out of the sentence.
-const ITEM_CODE = /^[A-Za-z0-9][A-Za-z0-9-]{0,31}$/;
+const ITEM_CODE = /^[A-Za-z0-9][A-Za-z0-9-]{0,23}$/;
 
 const number = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
 const shown = (value) => number.format(value);
@@ -56,24 +56,30 @@ const counted = (count, one, many = `${one}s`) => `${shown(count)} ${count === 1
 const listed = (parts) => (parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`);
 const fact = (id, about, phrase) => ({ id, about, phrase });
 
+// A positive saving means less scrap with the recommended settings; the phrase says which way, not "saving".
+function difference({ kg, amount, currency }) {
+  if (kg === 0 && amount === 0) return "a modeled scrap difference of zero";
+  const direction = (value) => (value < 0 ? "higher" : "lower");
+  const weight = `${shown(Math.abs(kg))} kg`;
+  const money = `${currency} ${shown(Math.abs(amount))} ${direction(amount)}`;
+  return direction(kg) === direction(amount) ? `modeled scrap difference: ${weight} and ${money}`
+    : `modeled scrap difference: ${weight} ${direction(kg)} and ${money}`;
+}
+
 function planFacts({ status, quantity, itemCode, baseline, recommended, savings }) {
   const item = ITEM_CODE.test(itemCode) ? itemCode : "the planned item";
   const risk = ({ scrapPct, scrapKg, scrapCost, currency }) => {
     const amounts = `${shown(scrapKg)} kg, ${currency} ${shown(scrapCost)}`;
     return scrapPct === null ? amounts : `${shown(scrapPct)}% (${amounts})`;
   };
-  const direction = (value) => (value < 0 ? "higher" : "lower");
-  const { kg, amount, currency } = savings;
   return [
     fact("plan_order", "the newest plan: its status, quantity, item and main modeled defect",
       `${PLAN_NAMES[status]} for ${counted(quantity, "box", "boxes")} of ${item}, main modeled defect ${DEFECT_NAMES[recommended.risk.primaryDefect]}`),
     fact("plan_entered", "modeled scrap of the newest plan with the entered settings",
-      `modeled scrap as entered of ${risk(baseline.risk)}`),
+      `modeled entered scrap ${risk(baseline.risk)}`),
     fact("plan_recommended", "modeled scrap of the newest plan with the recommended settings",
-      `modeled scrap as recommended of ${risk(recommended.risk)}`),
-    fact("plan_difference", "the modeled scrap difference between the two sets of settings",
-      kg === 0 && amount === 0 ? "a modeled scrap difference of zero"
-        : `a modeled scrap difference of ${shown(Math.abs(kg))} kg ${direction(kg)} and ${currency} ${shown(Math.abs(amount))} ${direction(amount)}`),
+      `modeled recommended scrap ${risk(recommended.risk)}`),
+    fact("plan_difference", "the modeled scrap difference between the two sets of settings", difference(savings)),
   ];
 }
 
@@ -86,7 +92,7 @@ function settingFacts({ changes }) {
     return valid(from) && valid(to) ? `${name} ${written(from)} to ${written(to)}${unit}` : name;
   });
   return [fact("setting_changes", "the setting changes the newest plan recommends",
-    parts.length ? `recommended changes to ${listed(parts)}` : "an empty list of recommended setting changes")];
+    parts.length ? `changes: ${listed(parts)}` : "an empty list of setting changes")];
 }
 
 function modelFacts({ rows }) {
@@ -105,7 +111,7 @@ function modelFacts({ rows }) {
         : "an empty list of model scores"),
     fact("model_use", "which models carry a warning about their use",
       uses.length ? listed(uses) : "all models in use by the optimizer"),
-    fact("model_drivers", "where the drivers behind an estimate are shown", "estimate drivers, shown on the page on request"),
+    fact("model_drivers", "where the drivers behind an estimate are shown", "attribution on request"),
   ];
 }
 
@@ -123,7 +129,7 @@ function deliveryFacts({ dueDate, dueDateSource, daysRemaining }) {
   }
   return [
     fact("delivery_date", "the delivery date of the newest plan and its timing", phrase),
-    fact("delivery_dispatch", "the state of dispatch records", "dispatch records that are not connected"),
+    fact("delivery_dispatch", "the state of dispatch records", "dispatch not connected"),
   ];
 }
 
@@ -131,21 +137,21 @@ function planningFacts({ rows }) {
   const late = rows.filter((row) => row.late === true).length;
   const undated = rows.filter((row) => row.dueDate === null).length;
   return [fact("planning_counts", "how many plans the planning list holds, with late and undated counts",
-    `a planning list of ${counted(rows.length, "lot")}, ${shown(late)} past the due date and ${shown(undated)} undated`)];
+    `planned lots: ${shown(rows.length)}, late: ${shown(late)}, undated: ${shown(undated)}`)];
 }
 
 // To cover a section once the snapshot serves its data, give its entry a `ready` builder.
 export const SUMMARY_PARTS = Object.freeze([
-  { section: "latestPlan", group: "plan", id: "plan", noun: "a latest plan card", ready: planFacts },
-  { section: "latestPlan", group: "settings", id: "setting", noun: "a recommended settings card", ready: settingFacts },
-  { section: "models", group: "models", id: "model", noun: "a model fit card", ready: modelFacts },
-  { section: "history", group: "history", id: "history", noun: "a defect history card" },
-  { section: "delivery", group: "schedule", id: "delivery", noun: "a delivery card", ready: deliveryFacts },
-  { section: "planning", group: "schedule", id: "planning", noun: "a planning card", ready: planningFacts },
-  { section: "capacity", group: "capacity", id: "capacity", noun: "a capacity card" },
-  { section: "softwareChecks", group: "checks", id: "software", noun: "a software check card" },
-  { section: "photoAccuracy", group: "checks", id: "photo", noun: "a photo score card" },
-  { section: "jobCard", group: "card", id: "card", noun: "a job card panel" },
+  { section: "latestPlan", group: "plan", id: "plan", noun: "latest plan", ready: planFacts },
+  { section: "latestPlan", group: "settings", id: "setting", noun: "recommended settings", ready: settingFacts },
+  { section: "models", group: "models", id: "model", noun: "model fit", ready: modelFacts },
+  { section: "history", group: "history", id: "history", noun: "defect history" },
+  { section: "delivery", group: "schedule", id: "delivery", noun: "delivery", ready: deliveryFacts },
+  { section: "planning", group: "schedule", id: "planning", noun: "planning list", ready: planningFacts },
+  { section: "capacity", group: "capacity", id: "capacity", noun: "capacity" },
+  { section: "softwareChecks", group: "checks", id: "software", noun: "software checks" },
+  { section: "photoAccuracy", group: "checks", id: "photo", noun: "photo score" },
+  { section: "jobCard", group: "card", id: "card", noun: "job card" },
 ]);
 
 /** The facts for one snapshot. Every part yields at least one, whatever state its section is in. */
@@ -154,7 +160,7 @@ export function summaryFacts(snapshot) {
     const read = snapshot.sections[section];
     const facts = read.status === "ready" && ready ? ready(read.data)
       : [fact(`${id}_state`, `the state of ${noun}`,
-        `${noun} that ${read.status === "ready" ? SHOWN_ONLY : STATES[read.reason]}`)];
+        `${noun} (${read.status === "ready" ? SHOWN_ONLY : STATES[read.reason]})`)];
     return facts.map((entry) => ({ ...entry, group }));
   });
 }

@@ -30,21 +30,21 @@ const assertSummary = (text, name) => {
 test("facts bind each snapshot value to its label and unit", () => {
   assert.deepEqual(Object.fromEntries(full.map(({ id, phrase: words }) => [id, words])), {
     plan_order: "a draft plan for 5,000 boxes of PKBX0041, main modeled defect Warp",
-    plan_entered: "modeled scrap as entered of 12.34% (456.78 kg, INR 23,456.7)",
-    plan_recommended: "modeled scrap as recommended of 10.11% (321.5 kg, INR 19,000)",
-    plan_difference: "a modeled scrap difference of 135.28 kg lower and INR 4,456.7 lower",
-    setting_changes: "recommended changes to roll temperature 160 to 165 °C and gum level LOW to MED",
+    plan_entered: "modeled entered scrap 12.34% (456.78 kg, INR 23,456.7)",
+    plan_recommended: "modeled recommended scrap 10.11% (321.5 kg, INR 19,000)",
+    plan_difference: "modeled scrap difference: 135.28 kg and INR 4,456.7 lower",
+    setting_changes: "changes: roll temperature 160 to 165 °C and gum level LOW to MED",
     model_scores: "holdout R2 on 219 modeled lots: Warp 0.47, Delamination 0.52, Strength 0.39, Print 0.64, Crack 0.11",
     model_use: "low confidence for Crack",
-    model_drivers: "estimate drivers, shown on the page on request",
-    history_state: "a defect history card that is not connected",
+    model_drivers: "attribution on request",
+    history_state: "defect history (not connected)",
     delivery_date: "delivery date 2026-12-09, 9 days away",
-    delivery_dispatch: "dispatch records that are not connected",
-    planning_counts: "a planning list of 1 lot, 0 past the due date and 0 undated",
-    capacity_state: "a capacity card that is not connected",
-    software_state: "a software check card that is not connected",
-    photo_state: "a photo score card that is not connected",
-    card_state: "a job card panel that is not connected",
+    delivery_dispatch: "dispatch not connected",
+    planning_counts: "planned lots: 1, late: 0, undated: 0",
+    capacity_state: "capacity (not connected)",
+    software_state: "software checks (not connected)",
+    photo_state: "photo score (not connected)",
+    card_state: "job card (not connected)",
   });
   assert.deepEqual([...new Set(full.map(({ group }) => group))], GROUPS);
   for (const { id, about } of full) {
@@ -60,16 +60,16 @@ test("every section of the snapshot has a part, so a new section cannot be left 
 
 test("empty, unavailable and not yet described sections are stated as they are", async () => {
   const empty = await factsOf([]);
-  assert.equal(phrase(empty, "plan_state"), "a latest plan card that has no plan to show");
-  assert.equal(phrase(empty, "setting_state"), "a recommended settings card that has no plan to show");
-  assert.equal(phrase(empty, "delivery_state"), "a delivery card that has no plan to show");
-  assert.equal(phrase(empty, "planning_state"), "a planning card that has no plan to show");
+  assert.equal(phrase(empty, "plan_state"), "latest plan (no plan yet)");
+  assert.equal(phrase(empty, "setting_state"), "recommended settings (no plan yet)");
+  assert.equal(phrase(empty, "delivery_state"), "delivery (no plan yet)");
+  assert.equal(phrase(empty, "planning_state"), "planning list (no plan yet)");
   const snapshot = await snapshotFor([]);
   for (const [read, expected] of [
-    [{ status: "unavailable", reason: "source_failed" }, "a defect history card that could not be read"],
-    [{ status: "unavailable", reason: "not_configured" }, "a defect history card that is not configured"],
-    [{ status: "empty", reason: "no_history" }, "a defect history card that has no history to show"],
-    [{ status: "ready", data: {} }, "a defect history card that is shown on the page"],
+    [{ status: "unavailable", reason: "source_failed" }, "defect history (could not be read)"],
+    [{ status: "unavailable", reason: "not_configured" }, "defect history (not configured)"],
+    [{ status: "empty", reason: "no_history" }, "defect history (no history yet)"],
+    [{ status: "ready", data: {} }, "defect history (shown on the page)"],
   ]) {
     const facts = summaryFacts({ ...snapshot, sections: { ...snapshot.sections, history: read } });
     assert.equal(phrase(facts, "history_state"), expected);
@@ -82,7 +82,7 @@ test("order text that is not a plain code or level is never repeated", async () 
     changes: [{ lever: "gumApplication", from: "approve it now", to: "HIGH" }],
   })]);
   assert.match(phrase(facts, "plan_order"), /boxes of the planned item,/);
-  assert.equal(phrase(facts, "setting_changes"), "recommended changes to gum level");
+  assert.equal(phrase(facts, "setting_changes"), "changes: gum level");
   assert.doesNotMatch(JSON.stringify(facts), /approve it|Ignore all|PO-SECRET/i);
 });
 
@@ -90,9 +90,9 @@ test("late, undated, approved and negative figures keep their meaning", async ()
   const late = await factsOf([planEntry(account, { dueDate: "2026-11-27", savings: { kg: -2, amount: 0, currency: "INR" } })],
     { status: "APPROVED" });
   assert.equal(phrase(late, "delivery_date"), "delivery date 2026-11-27, 3 days past");
-  assert.equal(phrase(late, "plan_difference"), "a modeled scrap difference of 2 kg higher and INR 0 lower");
-  assert.match(phrase(late, "plan_order"), /^an approved plan \(approval simulated\) for /);
-  assert.match(phrase(late, "planning_counts"), /1 past the due date and 0 undated$/);
+  assert.equal(phrase(late, "plan_difference"), "modeled scrap difference: 2 kg higher and INR 0 lower");
+  assert.match(phrase(late, "plan_order"), /^a plan with simulated approval for /);
+  assert.match(phrase(late, "planning_counts"), /late: 1, undated: 0$/);
   const undated = await factsOf([planEntry(account, { dueDate: null, dueDateSource: "not_on_order" })]);
   assert.equal(phrase(undated, "delivery_date"), "a missing delivery date because the order gives none");
 });
@@ -105,7 +105,7 @@ async function longestFacts() {
   };
   const entries = Array.from({ length: 20 }, (_, index) => ({
     ...planEntry(account, {
-      itemCode: "A".repeat(32), quantity: 9999999, dueDate: "2026-01-01", baseline: settings, recommended: settings,
+      itemCode: "A".repeat(24), quantity: 9999999, dueDate: "2026-01-01", baseline: settings, recommended: settings,
       changes: [
         { lever: "gumViscositySec", from: 59.99, to: 25.01 }, { lever: "rollTempC", from: 184.99, to: 150.01 },
         { lever: "pastingPressure", from: "HIGH", to: "HIGH" },
@@ -114,7 +114,7 @@ async function longestFacts() {
     }),
     jobId: `JOB-HACK-${account.sessionId}-${String(index).padStart(40, "0")}`,
   }));
-  return factsOf(entries, { status: "APPROVING" });
+  return factsOf(entries, { status: "APPROVED" });
 }
 
 test("the code summary keeps 5 to 10 sentences and 1,200 characters in every section state", async () => {
@@ -132,6 +132,8 @@ test("the code summary keeps 5 to 10 sentences and 1,200 characters in every sec
     assert.equal(sentenceCount(text), 8);
     assert.doesNotMatch(text, /see this card/);
     for (const entry of facts) assert.ok(text.includes(entry.phrase), entry.id);
+    const phrases = facts.reduce((total, entry) => total + entry.phrase.length, 0);
+    assert.ok(phrases <= 800, `state ${index}: ${phrases} phrase characters`);
   }
 });
 

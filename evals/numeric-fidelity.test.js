@@ -152,9 +152,9 @@ for (const [caseId, label, planted, reason] of [
 test("NF-SUM-4 every scrap figure and score keeps its modeled label and none is called measured or saved", { timeout: 3000 }, async () => {
   for (const turn of [await pageTurn(), await pageTurn(() => ({ sentences: [] }))]) {
     for (const labelled of [
-      "modeled scrap as entered of 12.34% (456.78 kg, INR 23,456.7)",
-      "modeled scrap as recommended of 10.11% (321.5 kg, INR 19,000)",
-      "a modeled scrap difference of 135.28 kg lower and INR 4,456.7 lower",
+      "modeled entered scrap 12.34% (456.78 kg, INR 23,456.7)",
+      "modeled recommended scrap 10.11% (321.5 kg, INR 19,000)",
+      "modeled scrap difference: 135.28 kg and INR 4,456.7 lower",
       "holdout R2 on 219 modeled lots: Warp 0.47",
     ]) assert.ok(turn.answerText.toLowerCase().includes(labelled.toLowerCase()), labelled);
     assert.doesNotMatch(turn.answerText, /measured|actual|saving|saved/i);
