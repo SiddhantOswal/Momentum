@@ -182,7 +182,7 @@ for (const theme of ['dark', 'light']) {
     await expect(lotCard(page, 'Modeled scrap')).toContainText('61.5kg');
     await expect(lotCard(page, 'Modeled scrap')).toContainText('Down from 70.2 kg');
     await expect(lotCard(page, 'Modeled saving')).toContainText('₹435');
-    await expect(lotCard(page, 'Modeled saving')).toContainText('not a measured saving');
+    await expect(lotCard(page, 'Modeled saving')).toContainText('Not a measured saving');
     await expect(lotCard(page, 'Changed settings')).toContainText('2of 7');
     expect(calls.impact).toBe(0);
     await expect(main).not.toContainText(/held-out month|Lots scored|Modeled board saved/i);
@@ -440,7 +440,7 @@ test('a costlier plan is shown with a true minus sign and the stored trade-off',
   await mockApi(page, { page: pageBody({ status: 'ready', data: plan }), job: json(200, job) });
   await open(page, '#/insights');
   await expect(lotCard(page, 'Modeled saving').locator('.n')).toHaveText('\u2212₹260');
-  await expect(lotCard(page, 'Modeled saving')).toContainText('Higher modeled cost, not a measured saving');
+  await expect(lotCard(page, 'Modeled saving')).toContainText('Higher modeled cost. Not a measured saving');
   await expect(lotCard(page, 'Modeled scrap')).toContainText('Up from 70.2 kg');
   // The cost still falls in the job record, so the line says both.
   await expect(lotCard(page, 'Two settings changed')).toContainText('Modeled estimate. Strength risk goes from 0.8% to 0.878%. Total cost still falls.');

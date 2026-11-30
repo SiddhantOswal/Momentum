@@ -24,7 +24,7 @@ function modeledScrap({ baseline, recommended }: LatestPlan): Figure {
 function modeledSaving({ savings }: LatestPlan): Figure {
   return {
     value: money(savings.amount, savings.currency), good: savings.amount > 0,
-    sub: `${savings.amount < 0 ? "Higher modeled cost, " : ""}not a measured saving`,
+    sub: `${savings.amount < 0 ? "Higher modeled cost. " : ""}Not a measured saving`,
   };
 }
 
