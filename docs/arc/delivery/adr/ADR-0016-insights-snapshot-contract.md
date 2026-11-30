@@ -142,7 +142,7 @@ Body `{ "operatorHours": number | null, "expectedVersion": number | null }`. `re
           driver: string; attributionPts: number; lowConfidence: boolean }[] }
 ```
 
-Runs `sql/explain.sql` with the stored order, conditions and recommended levers, as the explanation service does (`src/google-cloud/risk-evidence-service.js`, `levers = inputOptimization.best.levers`). Same row checks (abstain dropped, no Print without ink, prediction within 0.001 of the stored rate), model acceptance and version guard. Cached in a bounded in-process map keyed by job ID and model versions. 503 `SERVICE_UNAVAILABLE` or `MODEL_VERSION_MISMATCH` otherwise.
+Runs `sql/explain.sql` with the stored order, conditions and recommended levers, as the explanation service does (`src/google-cloud/risk-evidence-service.js`, `levers = inputOptimization.best.levers`). Same row checks (abstain dropped, no Print without ink, prediction within 0.001 of the stored rate), model acceptance and version guard. Cached in a bounded in-process map keyed by job ID and model versions. A stored record whose savings are not in INR is 409 `CONFLICT`. 503 `SERVICE_UNAVAILABLE`, `MODEL_VERSION_MISMATCH` or `MODEL_VERSION_UNVERIFIED` otherwise.
 
 The existing explanation adapter is built only when Gemini calls are allowed (`src/service-ports.js:641-662`). This route needs its own BigQuery-only adapter built outside that gate, with the 80 MiB cap and the version guard.
 

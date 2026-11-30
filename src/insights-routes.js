@@ -1,21 +1,38 @@
-import { validationFailure } from "./commands/validation.js";
+import { validateWith, validationFailure } from "./commands/validation.js";
+import { getAttribution } from "./insights/attribution.js";
 import { InsightsPageResponseSchema } from "./insights/contracts.js";
 import { buildInsightsSnapshot } from "./insights/snapshot.js";
+import { JobIdSchema } from "./schemas.js";
+
+// The account comes from the session; no parameter may name one.
+function refuseUnknownParameters(c, allowed, message) {
+  const unexpected = Object.keys(c.req.query()).filter((name) => !allowed.includes(name));
+  if (unexpected.length === 0) return undefined;
+  return c.json(validationFailure(unexpected.map((field) => ({
+    field, path: [field], code: "unrecognized_key", message,
+  })), message), 400);
+}
 
 export function registerInsightsRoutes(app, { requireSupervisor, commandResponse, commandContext }) {
   app.get("/insights/page", async (c) => {
     c.header("Cache-Control", "private, no-store");
     const authorizationFailure = await requireSupervisor(c);
     if (authorizationFailure) return authorizationFailure;
-    // The account comes from the session; no parameter may name one.
-    const unexpected = Object.keys(c.req.query());
-    if (unexpected.length > 0) {
-      return c.json(validationFailure(unexpected.map((field) => ({
-        field, path: [field], code: "unrecognized_key", message: "This route takes no query parameters.",
-      })), "This route takes no query parameters."), 400);
-    }
+    const refused = refuseUnknownParameters(c, [], "This route takes no query parameters.");
+    if (refused) return refused;
     const context = commandContext(c);
     const result = await buildInsightsSnapshot({ principal: context.principal, signal: context.signal }, context);
     return commandResponse(c, result.ok ? InsightsPageResponseSchema.parse(result) : result);
+  });
+
+  app.get("/insights/attribution", async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const authorizationFailure = await requireSupervisor(c);
+    if (authorizationFailure) return authorizationFailure;
+    const refused = refuseUnknownParameters(c, ["jobId"], "This route takes only jobId.");
+    if (refused) return refused;
+    const jobId = validateWith(JobIdSchema, c.req.query("jobId"), "Job ID failed validation.");
+    if (!jobId.ok) return c.json(jobId.failure, 400);
+    return commandResponse(c, await getAttribution({ jobId: jobId.data }, commandContext(c)));
   });
 }

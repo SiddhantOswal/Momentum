@@ -155,7 +155,7 @@ export const BudgetCounterDocSchema = z.object({
 });
 
 export const BudgetPurposeSchema = z.enum(["order_extraction", "explanation", "photo_classification",
-  "photo_diagnosis", "arc_router", "arc_answer_writer", "lot_plan", "photo_upload"]);
+  "photo_diagnosis", "arc_router", "arc_answer_writer", "arc_summary", "lot_plan", "photo_upload"]);
 
 export const BudgetReservationDocSchema = z.object({
   ...base,
@@ -234,7 +234,8 @@ export const ArcTurnSummarySchema = z.object({
   versions: z.record(z.string().max(48), z.string().max(48)),
 }).strict();
 
-// Never holds tool results, prompts or order-derived text; the card under an answer is rebuilt from resultRefs.
+// Never holds tool results or prompts; the card under an answer is rebuilt from resultRefs. The one answer
+// with order-derived values is the account's own page summary (item code, quantity, date), ADR-0017.
 export const ArcTurnDocSchema = z.object({
   ...base,
   clientTurnId: uuid,

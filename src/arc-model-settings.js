@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { z } from "zod";
 import arcModels from "../config/arc-models.json" with { type: "json" };
 
-export const ARC_MODEL_ROLES = Object.freeze(["extraction", "explanation", "photo", "router", "writer", "agent"]);
+export const ARC_MODEL_ROLES = Object.freeze(["extraction", "explanation", "photo", "router", "writer", "summary", "agent"]);
 export const HARM_CATEGORIES = Object.freeze([
   "HARM_CATEGORY_HATE_SPEECH",
   "HARM_CATEGORY_DANGEROUS_CONTENT",

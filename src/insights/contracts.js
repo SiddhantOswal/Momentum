@@ -58,10 +58,50 @@ export const PlanningSchema = z.object({
   rows: z.array(z.object({ ...scheduledPlan, quantity: entry.quantity }).strict()).min(1).max(20),
 }).strict();
 
+const count = z.number().int().nonnegative();
+const MainDefectSchema = z.object({ lots: count, sharePct: z.number().min(0).max(100).nullable() }).strict();
+
+export const HistorySchema = z.object({
+  basis: z.literal("modeled"),
+  months: z.array(z.object({
+    month: z.string().regex(/^\d{4}-\d{2}$/),
+    lots: count,
+    boxes: count,
+    mainDefect: z.object(Object.fromEntries(DefectSchema.options.map((defect) => [defect, MainDefectSchema]))).strict(),
+  }).strict()).length(7),
+}).strict();
+
+export const JobCardSchema = z.object({
+  jobId: AccountPlanEntrySchema.shape.jobId,
+  lotId: AccountPlanEntrySchema.shape.lotId,
+  itemCode: AccountPlanEntrySchema.shape.itemCode,
+  approvedAt: TimestampSchema,
+  bytes: z.number().int().positive(),
+  pages: z.number().int().positive(),
+}).strict();
+
+export const JobCardSectionSchema = section(JobCardSchema);
+export const HistorySectionSchema = section(HistorySchema);
 export const LatestPlanSectionSchema = section(LatestPlanSchema);
 export const DeliverySectionSchema = section(DeliverySchema);
 export const PlanningSectionSchema = section(PlanningSchema);
 export const ModelsSectionSchema = section(ModelsSchema);
+
+export const AttributionResponseSchema = z.object({
+  ok: z.literal(true),
+  jobId: z.string().min(1),
+  source: z.literal("bigquery-ml"),
+  settings: z.literal("recommended"),
+  rows: z.array(z.object({
+    defect: DefectSchema,
+    predictedPct: z.number().finite(),
+    typicalPct: z.number().finite(),
+    driverRank: z.number().int().min(1).max(3),
+    driver: z.string().min(1),
+    attributionPts: z.number().finite(),
+    lowConfidence: z.boolean(),
+  }).strict()).min(1).max(15),
+}).strict();
 
 export const InsightsPageResponseSchema = z.object({
   ok: z.literal(true),
@@ -73,10 +113,10 @@ export const InsightsPageResponseSchema = z.object({
     latestPlan: LatestPlanSectionSchema,
     models: ModelsSectionSchema,
     // Not built yet. Each gains its data shape with the ticket that connects it.
-    history: UnavailableSchema,
+    history: HistorySectionSchema,
     softwareChecks: UnavailableSchema,
     photoAccuracy: UnavailableSchema,
-    jobCard: UnavailableSchema,
+    jobCard: JobCardSectionSchema,
     delivery: DeliverySectionSchema,
     planning: PlanningSectionSchema,
     capacity: UnavailableSchema,

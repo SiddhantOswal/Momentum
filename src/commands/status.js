@@ -13,6 +13,7 @@ const integrationNames = {
   findSimilarRuns: "historical similar-run evidence",
   explainRisk: "evidence-grounded risk explanation",
   findSeenBefore: "historical defect evidence",
+  explainAttribution: "estimate attribution",
   prepareJob: "production job preparation",
   approveJob: "job approval and card generation",
   getJobCard: "approved job-card retrieval",
@@ -22,6 +23,7 @@ const integrationNames = {
   createDraftJobSheet: "draft job-sheet persistence",
   getInsights: "historical production insights",
   getImpactSummary: "live Impact dashboard summary",
+  queryMonthlyHistory: "monthly modeled history",
 };
 
 const productionAdapterKeys = [
@@ -32,6 +34,7 @@ const productionAdapterKeys = [
   "findSimilarRuns",
   "explainRisk",
   "findSeenBefore",
+  "explainAttribution",
   "createDraftJobSheet",
   "getStoredJobSheet",
   "approveJob",

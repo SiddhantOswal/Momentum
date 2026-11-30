@@ -25,17 +25,18 @@ type Fact = { id: string;      // lower-case letters and underscores only, for e
               phrase: string } // label, value and unit bound by code; never sent to the model
 ```
 
-All eight groups always have at least one fact. An empty or unavailable section yields a fact saying so. `delivery` and `planning` form `schedule`; software checks and photo score form `checks`. The `models` group carries a fixed phrase that attribution is shown on the page on request. The phrases together must not exceed 800 characters (a unit test with the longest values), leaving room for connecting words inside 1,200.
+All eight groups always have at least one fact. An empty or unavailable section yields a fact saying so. `delivery` and `planning` form `schedule`; software checks and photo score form `checks`. The `models` group carries a fixed phrase that attribution is shown on the page on request. Each phrase names its own subject, so a sentence cannot give it another role; the difference phrase says which settings are lower or higher than which, and a figure written as zero gets no direction. The phrases together must not exceed 975 characters (800 before repair round 1; a unit test with the longest values), and a second test fits those values with the longest allowed connecting text inside 1,200.
 
 3. Model request: role `summary`, prompt `prompts/summary/v1`, input `{ facts: [{ id, group, about }] }`. No values, order text, buyer or order ID is sent. Output JSON:
 
 ```json
-{ "sentences": [ { "group": "plan", "text": "The newest plan covers {plan_quantity} with {plan_scrap}." } ] }
+{ "sentences": [ { "group": "plan", "text": "The page shows {plan_order}." } ] }
 ```
 
 4. Checker, in `answer-checks.js`, one reason code per failure. Reject when:
    - the JSON does not match the schema, or fewer than 5 or more than 10 sentences, or an item is not exactly one sentence by `sentenceCount`;
-   - outside placeholders there is any digit (any script), number word, or comparison, negation, causal, measured or verdict word, or markup;
+   - outside placeholders there is any digit (any script);
+   - a sentence is not exactly: an optional opener and one space, then placeholders with one joiner between each pair, then a full stop. Openers: `The page shows`, `The page lists`, `It shows`, `It lists`. Joiners: `, `, `; `, ` and `, `, and `, ` alongside `. The match is character for character, so case, spacing and punctuation are fixed;
    - a placeholder is unknown, belongs to a group other than its sentence's, or appears twice;
    - a required fact is missing or a group has no sentence;
    - the rendered text exceeds 1,200 characters.
@@ -49,10 +50,20 @@ Code changes this needs: `summary` added to `ARC_MODEL_ROLES` and `config/arc-mo
 
 - "Covers every card" and 5 to 10 sentences with 1,200 characters only fit with grouped cards as above. Attribution has no snapshot figure (it is an on-request query) and the static cards carry none; the summary does not state attribution values.
 - The turn schema comment says a turn never holds tool results or order-derived text (`state-schemas.js:230`). This answer stores item code, quantity and dates in `answerText`. It is the user's own data under their own session and expires with the turn. The comment should be amended, or the owner should say otherwise.
-- A denylist of words cannot be complete ("rose", "best", "only" change meaning without matching an obvious list). An allowlist of connecting words would be stronger. The plan's denylist is specified; the evals reviewer should attack it, and a miss moves us to the allowlist.
+- The plan specified a denylist of words. Independent QA of that check returned NO-GO: it accepted 100 of 116 wrong or unsafe sentences. It is replaced by the sentence form in decision 4.
+
+## Allowed connecting text
+
+Fixed openers and joiners were chosen over a list of allowed words. With free words, order and repetition are open, and neutral words still combine into claims ("{a} shows {b}" reads as one figure demonstrating another; "list the {a}" reads as an instruction). With a fixed form the possible text is finite and a test enumerates it.
+
+The words are `the`, `page`, `shows`, `lists`, `it`, `and` and `alongside`. None states a direction, role, measurement, cause, verdict, approval, status, time or instruction. A verb appears only at the start of a sentence with `The page` or `It` as its subject. Between two phrases there is only a list separator.
+
+Limits: Gemini still chooses the order of sentences and of phrases within a group. The check does not judge the text inside a phrase, including the item code (plain letters, digits and hyphens, at most 24 characters). The wording is repetitive by design.
 
 ## Alternatives
 
+- A list of refused words: tried, NO-GO. Rejected.
+- A list of allowed words in any order: neutral words still combine into claims. Rejected.
 - Free writer text with number matching: a right number on a wrong label passes. Rejected.
 - Code-only summary with no model: safe, but removes the Gemini role. Kept as the fallback.
 - Reusing the writer role: different prompt, output shape and checks; its cost could not be separated. Rejected.
