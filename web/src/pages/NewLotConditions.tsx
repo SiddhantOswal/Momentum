@@ -135,9 +135,10 @@ function PlanBar({ lot }: { lot: LotState }) {
     setBusy(true); setError(undefined);
     const result = await planLot();
     setBusy(false);
-    // The person may have gone elsewhere while this ran; the result is kept for when they return.
+    // The person may have gone elsewhere while this ran, and is not pulled back.
     if (!location.hash.startsWith("#/new-lot/conditions")) return;
-    if (result.ok || getLot().partial) { location.hash = "#/new-lot/settings"; return; }
+    const unexplained = !result.ok && (result.body as { blockedAt?: string } | undefined)?.blockedAt === "explainRisk";
+    if (result.ok || (unexplained && getLot().partial)) { location.hash = "#/new-lot/settings"; return; }
     setError(result.message);
   };
   return (

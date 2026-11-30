@@ -101,16 +101,21 @@ export function useCurrentPlan(): PlanState {
       const session = await getJson<ArcSession>("/api/arc/session", signal);
       if (signal.aborted) return;
       const own = session.ok ? (session.data.session?.activeLots ?? []).filter((lot) => lot.currentJobId).at(-1) : undefined;
-      const ownJobId = own?.currentJobId ?? getLot().plan?.jobSheet.jobId;
+      const kept = getLot();
+      const ownJobId = own?.currentJobId ?? (kept.stale ? undefined : kept.plan?.jobSheet.jobId);
       if (ownJobId) {
         const job = await getJson<{ jobSheet: StoredSheet }>(`/jobs/${encodeURIComponent(ownJobId)}`, signal);
         if (signal.aborted) return;
-        if (!job.ok) return setState({ kind: "error", message: job.error });
-        const sheet = job.data.jobSheet;
-        return setState({ kind: "plan", plan: {
-          source: "session", itemCode: sheet.order.itemCode, changes: knownChanges(sheet.changes), levers: sheet.recommended.levers,
-          rh: { value: sheet.conditions.ambientRhPct, confirmed: sheet.conditions.supervisorConfirmed === true },
-        } });
+        // A plan kept in this tab can belong to an account signed in earlier.
+        const unreadable = !job.ok && !own?.currentJobId && (job.status === 403 || job.status === 404);
+        if (!job.ok && !unreadable) return setState({ kind: "error", message: job.error });
+        if (job.ok) {
+          const sheet = job.data.jobSheet;
+          return setState({ kind: "plan", plan: {
+            source: "session", itemCode: sheet.order.itemCode, changes: knownChanges(sheet.changes), levers: sheet.recommended.levers,
+            rh: { value: sheet.conditions.ambientRhPct, confirmed: sheet.conditions.supervisorConfirmed === true },
+          } });
+        }
       }
       const floor = await getJson<{ lots: LiveLot[] }>("/api/lots", signal);
       if (signal.aborted) return;

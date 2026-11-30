@@ -173,8 +173,14 @@ WHERE job_id = @jobId AND status = 'DRAFT'
       // A slow update answers before it finishes, so its result is asked for before giving up.
       const queryId = payload.jobReference?.jobId;
       for (let poll = 0; poll < APPROVAL_POLLS && payload.jobComplete === false && queryId; poll += 1) {
-        payload = await request(`${BIGQUERY_API}/projects/${encodeURIComponent(projectId)}/queries/${encodeURIComponent(queryId)}` +
-          `?location=${encodeURIComponent(location)}&timeoutMs=${APPROVAL_POLL_MS}`, { method: "GET" }, signal);
+        try {
+          payload = await request(`${BIGQUERY_API}/projects/${encodeURIComponent(projectId)}/queries/${encodeURIComponent(queryId)}` +
+            `?location=${encodeURIComponent(location)}&timeoutMs=${APPROVAL_POLL_MS}`, { method: "GET" }, signal);
+        } catch (error) {
+          if (error?.name === "AbortError") throw error;
+          // Not being able to ask says nothing about the update, which may still finish.
+          break;
+        }
       }
       if (payload.jobComplete !== true) {
         throw new BigQueryWriteError("BIGQUERY_APPROVAL_PENDING", "The approval update has not finished.");

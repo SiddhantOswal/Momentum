@@ -96,6 +96,7 @@ function firestoreBackend(db, ownerId) {
     console.error(JSON.stringify({ event: "live_listener_failed", code: String(error?.code ?? "unknown").slice(0, 40) }));
     unsubscribe();
     unsubscribe = undefined;
+    lotsReady = eventsReady = false;
     setTimeout(() => { if (listeners.size > 0 && !unsubscribe) start(); }, LISTENER_RETRY_MS);
   };
   const start = () => {

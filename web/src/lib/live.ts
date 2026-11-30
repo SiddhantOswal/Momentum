@@ -44,7 +44,12 @@ async function connect() {
   source.onerror = () => {
     const closed = source.readyState === EventSource.CLOSED;
     set({ status: closed ? "offline" : "connecting" });
-    if (closed && hub.source === source) setTimeout(() => void connect(), RECONNECT_MS);
+    if (!closed || hub.source !== source) return;
+    setTimeout(() => {
+      // With no screen reading the feed, the next one that does opens it again.
+      if (hub.listeners.size > 0) void connect();
+      else hub.connecting = false;
+    }, RECONNECT_MS);
   };
 }
 

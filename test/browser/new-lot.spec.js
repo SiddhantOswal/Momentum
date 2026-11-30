@@ -255,7 +255,7 @@ test('the manual route reads the order, plans the lot and approves through the b
   await expect(page.locator('main')).not.toContainText(/Draft, not approved|Changed|Card checked/);
   const approve = page.getByRole('button', { name: 'Approve Rev 1' });
   await expect(approve).toBeDisabled();
-  await page.getByLabel('I reviewed the settings on this card.').check();
+  await page.getByLabel('I reviewed the settings and limits on this card.').check();
   await approve.click();
 
   const sent = calls.filter((call) => call.key === 'POST /jobs/:job/approve');
@@ -270,7 +270,7 @@ test('Approve stays disabled until the box is ticked, and nothing is sent before
   const calls = await mockBackend(page);
   await openStep(page, '#/new-lot/approve', filled());
   const approve = page.getByRole('button', { name: 'Approve Rev 1' });
-  const box = page.getByLabel('I reviewed the settings on this card.');
+  const box = page.getByLabel('I reviewed the settings and limits on this card.');
   await expect(box).toBeEnabled();
   await expect(approve).toBeDisabled();
   await approve.click({ force: true });
@@ -354,7 +354,7 @@ test('a card opened by its ID shows that stored card, approves it and leaves the
   await expect(page.getByRole('heading', { name: 'Job card, PKBX0041, Rev 1' })).toBeVisible();
   const approve = page.getByRole('button', { name: 'Approve Rev 1' });
   await expect(approve).toBeDisabled();
-  await page.getByLabel('I reviewed the settings on this card.').check();
+  await page.getByLabel('I reviewed the settings and limits on this card.').check();
   await approve.click();
   await expect(page.getByRole('link', { name: 'Open the job card PDF' })).toBeVisible();
   const sent = calls.find((call) => call.key === 'POST /jobs/:job/approve');
@@ -390,7 +390,7 @@ test('the approval page follows a change of card in the address and returns to t
 test('a card opened by its ID that the guard refuses as replaced cannot be approved again', async ({ page }) => {
   await mockBackend(page, { 'POST /jobs/:job/approve': json(409, { ok: false, error: { code: 'REVISION_SUPERSEDED', message: 'Replaced.' } }) });
   await openStep(page, `#/new-lot/approve?job=${JOB_ID}`, OTHER_LOT());
-  await page.getByLabel('I reviewed the settings on this card.').check();
+  await page.getByLabel('I reviewed the settings and limits on this card.').check();
   await page.getByRole('button', { name: 'Approve Rev 1' }).click();
   await expect(page.getByRole('heading', { name: 'This draft was replaced' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Approve/ })).toHaveCount(0);
@@ -401,14 +401,14 @@ test('a card that is being approved elsewhere offers no second approval', async 
   await mockBackend(page, { 'GET /jobs/:job': json(200, { ok: true, jobSheet: SHEET, revision: { ...REVISION, status: 'APPROVING' } }) });
   await openStep(page, `#/new-lot/approve?job=${JOB_ID}`, OTHER_LOT());
   await expect(page.getByRole('heading', { name: 'Job card, PKBX0041, Rev 1' })).toBeVisible();
-  await expect(page.getByLabel('I reviewed the settings on this card.')).toBeDisabled();
+  await expect(page.getByLabel('I reviewed the settings and limits on this card.')).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Approve Rev 1' })).toBeDisabled();
 });
 
 test('the address of the lot in this tab approves that lot, not a separate copy', async ({ page }) => {
   await mockBackend(page);
   await openStep(page, `#/new-lot/approve?job=${JOB_ID}`, filled());
-  await page.getByLabel('I reviewed the settings on this card.').check();
+  await page.getByLabel('I reviewed the settings and limits on this card.').check();
   await page.getByRole('button', { name: 'Approve Rev 1' }).click();
   await expect(page.getByRole('link', { name: 'Open the job card PDF' })).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('momentum-new-lot')).approved?.jobSheet.jobId)).toBe(JOB_ID);
@@ -419,10 +419,10 @@ test('moving to another card by its address starts that card unticked', async ({
   const other = 'JOB-OTHER-CARD';
   await page.route(`**/jobs/${other}`, (route) => route.fulfill(json(200, { ok: true, jobSheet: { ...SHEET, jobId: other, order: { ...SHEET.order, itemCode: 'PKBX0089' } }, revision: REVISION })));
   await openStep(page, `#/new-lot/approve?job=${JOB_ID}`, OTHER_LOT());
-  await page.getByLabel('I reviewed the settings on this card.').check();
+  await page.getByLabel('I reviewed the settings and limits on this card.').check();
   await page.evaluate((id) => { location.hash = `#/new-lot/approve?job=${id}`; }, other);
   await expect(page.getByRole('heading', { name: 'Job card, PKBX0089, Rev 1' })).toBeVisible();
-  await expect(page.getByLabel('I reviewed the settings on this card.')).not.toBeChecked();
+  await expect(page.getByLabel('I reviewed the settings and limits on this card.')).not.toBeChecked();
 });
 
 test('a sample started from Home after the lot list shows this lot approved opens a new lot', async ({ page }) => {
@@ -501,7 +501,7 @@ test('a stale revision conflict from the approve guard shows the Stale state', a
     'POST /jobs/:job/approve': json(409, { ok: false, error: { code: 'REVISION_SUPERSEDED', message: 'An input changed after this draft was prepared, so it is replaced and read only.' } }),
   });
   await openStep(page, '#/new-lot/approve', filled());
-  await page.getByLabel('I reviewed the settings on this card.').check();
+  await page.getByLabel('I reviewed the settings and limits on this card.').check();
   await page.getByRole('button', { name: 'Approve Rev 1' }).click();
 
   await expect(page.getByText('Out of date. Nothing has been approved.')).toBeVisible();
@@ -619,7 +619,7 @@ test('a read-back without a revision keeps Approve off and says why', async ({ p
   const calls = await mockBackend(page, { 'GET /jobs/:job': json(200, { ok: true, jobSheet: SHEET }) });
   await openStep(page, '#/new-lot/approve', filled());
   await expect(page.getByRole('alert').filter({ hasText: 'This draft has no registered revision.' })).toBeVisible();
-  await expect(page.getByLabel('I reviewed the settings on this card.')).toBeDisabled();
+  await expect(page.getByLabel('I reviewed the settings and limits on this card.')).toBeDisabled();
   await expect(page.getByRole('button', { name: /^Approve/ })).toBeDisabled();
   expect(calls.filter((call) => call.key === 'POST /jobs/:job/approve')).toHaveLength(0);
 });
@@ -632,7 +632,7 @@ test('planning again after the approve guard replaced the draft sends a new idem
   await page.getByRole('button', { name: 'Plan this lot' }).click();
   await expect(page).toHaveURL(/#\/new-lot\/settings$/);
   await page.getByRole('link', { name: 'Review job card' }).click();
-  await page.getByLabel('I reviewed the settings on this card.').check();
+  await page.getByLabel('I reviewed the settings and limits on this card.').check();
   await page.getByRole('button', { name: 'Approve Rev 1' }).click();
   await expect(page.getByText('Out of date. Nothing has been approved.')).toBeVisible();
 
@@ -718,4 +718,16 @@ test('leaving and returning while a plan runs sends it once and does not pull th
   await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('momentum-new-lot')).plan !== undefined)).toBe(true);
   await expect(page).toHaveURL(/#\/home$/);
   expect(calls.filter((call) => call.key === 'held POST /jobs')).toHaveLength(1);
+});
+
+test('a message is on screen on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await mockBackend(page);
+  await openStep(page, '#/new-lot/order');
+  await page.getByRole('combobox', { name: 'Approved samples' }).selectOption('PO1');
+  await page.getByRole('button', { name: 'Read order with Gemini' }).click();
+  const message = page.locator('.tst').first();
+  await expect(message).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(message).toBeInViewport();
 });

@@ -804,10 +804,23 @@ Router p95 and photo p50 are over their targets. Each role now has a time limit 
 
 30 November 2026, at `5716aa6`: an independent tester reproduced 28 findings, found 24 gone and left COLD-01, LOAD-01 and SLOW-01 NOT RUN (they need a deployment). The full table is kept with the audit records.
 
-Fixed: F09, F16, F20, F22, F23, F24, F26, F28, F30, F31, F37, F42, F43, SR-10, SR-11c, SR-16, B16, B18, C03, D01, D02, D03. B16 changes the approval checkbox to "I reviewed the settings on this card." because the card lists no limits to review there.
+Fixed: F09, F16, F20, F22, F23, F24, F26, F28, F30, F31, F37, F42, F43, SR-10, SR-11c, SR-16, B16, B18, C03, D01, D02, D03. B16: the New Lot card now shows the same limits line as Arc, and the approval checkbox keeps "I reviewed the settings and limits on this card."
 
 Not changed: B02 (`/classic` is kept for the offline backup, owner decision); B03 (the approval line shows no demo wording, ARC-M6-21); C02 (needs the domain expert); C04, C05 (wording variants, no change); F40 (removing or rewiring Revise is a design change).
 
 Skipped by owner decision, 30 November: the landing stamp overlap, ARC-QA-04 leftovers and the two intermittent tests.
 
 After the fixes: `npm test` 1690 tests, 1688 pass, 2 skipped; evals 242 of 242; web and site builds ok; browser 337 passed. Of the fixes, F09, F20, F24, F26, F28, F30, F31, F37, F42, F43, SR-11c and SR-16 have no new test.
+
+### ARC-FIN-B2-REVIEW Batch 2 review and test, 1 December 2026
+
+An independent code review and an independent test of `3c1282b` both returned conditional go. The test re-ran every suite with the same counts as above.
+
+Fixed after them: an unconfirmed typed value no longer shows on a later Arc card; a failed status check keeps a running approval pending; a first plan whose inputs changed keeps its lot ID; a discarded or second failed plan no longer shows an older partial result; the review tick is cleared when a failed approval re-reads the card; phone messages are on screen; New Lot shows the limits line; the upload gate requires Google sign-in and counts an order separately from a photo; Explorer skips a replaced or unreadable tab plan; the trace read returns to sign-in; the live listener and stream retries are tidied; a modified click on an Arc link leaves Arc open; Recovery says when its comparison is out of date.
+
+Owner decision, 1 December (operator card): while a newer revision waits for approval, the approved card shows no settings and says to check with the supervisor.
+
+After the fixes: `npm test` 1691 tests, 1689 pass, 2 skipped; evals 243 of 243; web build ok; browser 340 passed (two untracked probe files left by the tester were not run). Five new tests were confirmed to fail without the fixes. These fixes were not reviewed again independently.
+
+Not changed: "Nothing was stored" on a blocked order is said even if removing the file failed; an identity-provider error during a session check sends the browser to sign-in; the planned limit counts an attempt whose result is discarded. NOT RUN: anything on a deployment, a live Google session, a phone.
+

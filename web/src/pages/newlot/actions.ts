@@ -49,6 +49,7 @@ async function fetchSample(id: SampleId): Promise<File | undefined> {
 }
 
 export async function chooseSample(id: SampleId): Promise<string | undefined> {
+  running.clear();
   const file = await fetchSample(id);
   if (!file) return "The sample order is unavailable. Choose another sample.";
   const sample = SAMPLES.find((entry) => entry.id === id)!;
@@ -67,6 +68,8 @@ export function chooseUpload(file: File): string | undefined {
   if (!pdf && !jpeg) return "Choose a PDF or a JPEG image of the order.";
   if (file.size < 1 || file.size > MAX_ORDER_BYTES) return "Choose a file of up to 10 MiB.";
   setOrderFile(file);
+  // A newly chosen file may share its name and size with one still being read.
+  running.clear();
   // The order ID and paper belong to the order they were entered for, so a replacing file starts them blank.
   updateLot((lot) => ({
     ...AFTER_ORDER, file: { name: file.name, size: file.size },
@@ -196,6 +199,8 @@ export function planLot(): Promise<Outcome<PlanResult>> {
 
 const planInputs = (lot: LotState) => JSON.stringify([lot.file, lot.context, lot.extraction?.reviewFingerprint, lot.lineIndex, lot.itemCode, lot.quantity, lot.conditions, lot.levers, sourceClaims(lot)]);
 
+const orderLine = (lot: LotState) => JSON.stringify([lot.file, lot.context, lot.extraction?.reviewFingerprint, lot.lineIndex]);
+
 async function planChosenLot(): Promise<Outcome<PlanResult>> {
   const lot = getLot();
   if (!lot.extraction || lot.lineIndex === undefined) return { ok: false, message: "Read and confirm the order first." };
@@ -207,7 +212,15 @@ async function planChosenLot(): Promise<Outcome<PlanResult>> {
   const result = await call<PlanResult>("/jobs", { method: "POST", body: planBody(lot, file), headers: { "Idempotency-Key": key } });
   const inputs = { conditions: { ...lot.conditions }, levers: { ...lot.levers } };
   // A result for inputs that have since changed does not describe the lot on screen.
-  if (planInputs(getLot()) !== planInputs(lot)) return { ok: false, message: "The inputs changed while the lot was being planned. Plan it again." };
+  if (planInputs(getLot()) !== planInputs(lot)) {
+    // The server may have opened a lot for this order. Keeping its ID lets the next plan replace that draft.
+    const lotId = result.ok ? result.data.revision?.lotId : undefined;
+    updateLot((current) => ({
+      ...(lotId && !current.lotId && orderLine(current) === orderLine(lot) ? { lotId } : {}),
+      ...(current.partial ? { partial: undefined, plannedInputs: undefined } : {}),
+    }));
+    return { ok: false, message: "The inputs changed while the lot was being planned. Plan it again." };
+  }
   if (result.ok) {
     const revision = result.data.revision;
     updateLot({

@@ -156,7 +156,7 @@ function sentenceFor(facts) {
 const RETRIEVAL = Object.freeze({
   list_samples: "Choose one of the sample orders, PO1 to PO5.",
   list_approved_photos: "Choose one of the approved photos to check.",
-  list_next_actions: "These are the stages of this session's lots.",
+  list_next_actions: "Arc checked this session's lots.",
   get_job: "Here is the job card from this session.",
   get_job_card: "Here is the job card from this session.",
 });

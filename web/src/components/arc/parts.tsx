@@ -14,6 +14,10 @@ export type ArcScreen = {
 export const ArcScreenContext = createContext<ArcScreen>({ send: () => undefined, busy: false, setWorkingOn: () => undefined });
 export const useArcScreen = () => useContext(ArcScreenContext);
 
+/** The ID of the exchange a card belongs to, so each card is told apart from a later one like it. */
+export const ExchangeContext = createContext("");
+export const useExchangeId = () => useContext(ExchangeContext);
+
 /** The four New Lot steps: the page stepper at desktop width, bars and "Step n of 4" on a phone (Arc-Phone). */
 export function ArcSteps({ current }: { current: 1 | 2 | 3 | 4 }) {
   return (

@@ -11,7 +11,7 @@ Owner decision of 30 November 2026: a signed-in account may upload its own purch
 
 ## Decision
 
-1. The gate opens only when `USTAAD_ENABLE_ORDER_UPLOAD=true`, durable PO reviews are on, the shared upload limit is configured and the existing test-order restrictions are on. Otherwise only the samples are read.
+1. The gate opens only when `USTAAD_ENABLE_ORDER_UPLOAD=true`, sign-in is Google accounts (`USTAAD_AUTH_MODE=FIREBASE_SESSION`), durable PO reviews are on, the shared upload limit is configured and the existing test-order restrictions are on. Otherwise only the samples are read.
 2. One daily limit per account covers photos and purchase orders together (`photoUploads.perSessionPerDay`, 5). The same file sent again on the same day is not counted again. The order is counted before it is stored or sent to Gemini.
 3. An uploaded order is stored at `uploads/<account>/<date>/<random>`, so the 30 day deletion rule on `uploads/` applies. Samples keep their `orders/` prefix. The response names no storage object.
 4. The operator enters the order ID, paper type and supplier. In the live service the ID starts with `TEST-` and is checked before the order is counted. It must equal the printed PO number, or `TEST-` followed by it.

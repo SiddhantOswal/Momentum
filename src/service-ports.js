@@ -712,7 +712,7 @@ export function createConfiguredServicePorts({
     } : {}),
   });
   // Uploaded orders need the test-order restrictions, owner-bound durable reviews and the daily limit (ADR-0020).
-  const orderUpload = env.USTAAD_ENABLE_ORDER_UPLOAD === "true" && env.USTAAD_SYNTHETIC_ONLY === "true" &&
+  const orderUpload = env.USTAAD_ENABLE_ORDER_UPLOAD === "true" && firebaseSession && env.USTAAD_SYNTHETIC_ONLY === "true" &&
     env.USTAAD_ENABLE_DURABLE_PO_REVIEWS === "true" && admitUpload
     ? Object.freeze({ admit: admitUpload }) : undefined;
   return createServicePorts({

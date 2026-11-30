@@ -5,6 +5,7 @@ import { cardPdfHref, readJob, REPLACED_MESSAGE } from "./newlot/actions";
 import { CardSettings, RouteOnCard, cardSummary } from "./newlot/card-view";
 import { IdsBar, NewLotPage, StatusIcon, StatusRow, Toasts, kg, useToasts } from "./newlot/parts";
 import { inputsChanged, lotFromRecord, markStale, updateLot, useLot, type LotState } from "./newlot/store";
+import { modelLimits } from "../lib/model-limits";
 import { href, useHashParam } from "../lib/routes";
 import { NewLotStale } from "./NewLotStale";
 
@@ -81,7 +82,8 @@ function ApproveView({ lot, plan, record, onApproved, onStale }: { lot: LotState
       onStale({ jobId, number, message: result.message });
       return;
     }
-    // The card may have changed or been approved elsewhere, so it is read again.
+    // The card may have changed or been approved elsewhere, so it is read again and reviewed again.
+    setReviewed(false);
     reload();
     setApproveError(result.message);
   };
@@ -124,6 +126,7 @@ function ApproveView({ lot, plan, record, onApproved, onStale }: { lot: LotState
           <div className="lb" style={{ margin: "-8px 0 10px" }}>{cardSummary(sheet)}</div>
           <CardSettings sheet={sheet} columns="1fr 150px 130px" />
           <div className="lb" style={{ fontSize: 13, padding: "10px 0 12px", borderTop: "1px solid var(--ln)" }}>The card shows every value with its unit.</div>
+          <div className="lb" style={{ marginTop: 12, lineHeight: 1.45 }}><b>Limits</b> {modelLimits(sheet)}</div>
           <RouteOnCard sheet={sheet} />
         </section>
         <div className="c4" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -140,7 +143,7 @@ function ApproveView({ lot, plan, record, onApproved, onStale }: { lot: LotState
                 </div>
                 <label className="ck" style={{ marginTop: 12, fontSize: 15 }}>
                   <input type="checkbox" checked={reviewed} disabled={!canApprove} onChange={(event) => setReviewed(event.target.checked)} />
-                  I reviewed the settings on this card.
+                  I reviewed the settings and limits on this card.
                 </label>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 14 }}>
                   <Button style={{ flex: 1 }} disabled={!reviewed || !canApprove || busy} onClick={approve} aria-describedby="nl-approve-note">

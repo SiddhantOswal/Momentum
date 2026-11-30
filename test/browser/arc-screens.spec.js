@@ -596,7 +596,7 @@ for (const theme of ['dark', 'light']) {
       await expect(panel.locator('.cl')).toContainText('Working on');
       await expect(panel.locator('.cl')).toContainText('PKBX0041, Rev 1');
 
-      const box = panel.getByRole('checkbox', { name: 'I reviewed the settings on this card.' });
+      const box = panel.getByRole('checkbox', { name: 'I reviewed the settings and limits on this card.' });
       const approve = panel.getByRole('button', { name: 'Approve job card' });
       await expect(box).not.toBeChecked();
       await expect(approve).toBeDisabled();
@@ -652,7 +652,7 @@ for (const theme of ['dark', 'light']) {
       const panel = await openArc(page, { theme });
       await type(panel, 'Plan the lot');
       await panel.getByRole('button', { name: 'Prepare job-card draft' }).click();
-      await panel.getByRole('checkbox', { name: 'I reviewed the settings on this card.' }).check();
+      await panel.getByRole('checkbox', { name: 'I reviewed the settings and limits on this card.' }).check();
       await panel.getByRole('button', { name: 'Approve job card' }).click();
       await expect(panel.getByRole('button', { name: 'Approve Rev 1' })).toBeDisabled();
       expect(approvals).toHaveLength(1);
@@ -907,7 +907,7 @@ async function toApproveCard(page) {
   const panel = await openArc(page);
   await type(panel, 'Plan the lot');
   await panel.getByRole('button', { name: 'Prepare job-card draft' }).click();
-  await panel.getByRole('checkbox', { name: 'I reviewed the settings on this card.' }).check();
+  await panel.getByRole('checkbox', { name: 'I reviewed the settings and limits on this card.' }).check();
   return panel;
 }
 
@@ -982,7 +982,7 @@ test('the keyboard path from Prepare to Approve keeps focus in the panel', async
 
   // From the heading, Tab reaches the tick box first, then Approve.
   await page.keyboard.press('Tab');
-  await expect(panel.getByRole('checkbox', { name: 'I reviewed the settings on this card.' })).toBeFocused();
+  await expect(panel.getByRole('checkbox', { name: 'I reviewed the settings and limits on this card.' })).toBeFocused();
   await page.keyboard.press('Space');
   await page.keyboard.press('Tab');
   await expect(panel.getByRole('button', { name: 'Approve job card' })).toBeFocused();
@@ -1030,7 +1030,7 @@ test('Arc-Phone: a full-width sheet at 375 px with no sideways scroll, and appro
   await expectNoSidewaysScroll(page);
   await panel.getByRole('button', { name: 'Prepare job-card draft' }).click();
   await expect(panel.getByText('Step 4 of 4')).toBeVisible();
-  const box = panel.getByRole('checkbox', { name: 'I reviewed the settings on this card.' });
+  const box = panel.getByRole('checkbox', { name: 'I reviewed the settings and limits on this card.' });
   const approve = panel.getByRole('button', { name: 'Approve job card' });
   await expect(approve).toBeDisabled();
   await expectNoSidewaysScroll(page);
@@ -1129,4 +1129,17 @@ test('following a next step link closes Arc and shows the page', async ({ page }
   await panel.getByRole('link', { name: 'Confirm conditions' }).click();
   await expect(page).toHaveURL(/#\/new-lot\/conditions$/);
   await expect(panel).toBeHidden();
+});
+
+test('a later conditions card shows the newer saved value, not one typed on an earlier card', async ({ page }) => {
+  const setConditions = { events: (id) => oneStep(id, { tool: 'set_conditions', kind: 'lot_preparation', resultRef: { kind: 'lot', id: LOT_ID } }) };
+  await mockTurns(page, [setConditions, setConditions]);
+  let lot = LOT;
+  await page.route(/\/lots\/[^/]+$/, (route) => route.fulfill(json(200, { ok: true, lot, revision: null })));
+  const panel = await openArc(page);
+  await type(panel, 'Humidity is 44 percent');
+  await panel.getByRole('region', { name: 'Conditions' }).getByLabel('Humidity').fill('51');
+  lot = { ...LOT, draftConditions: LOT.draftConditions.map((entry) => (entry.field === 'ambientRhPct' ? { ...entry, value: 62 } : entry)) };
+  await type(panel, 'Humidity is 62 percent');
+  await expect(panel.getByRole('region', { name: 'Conditions' }).last().getByLabel('Humidity')).toHaveValue('62');
 });

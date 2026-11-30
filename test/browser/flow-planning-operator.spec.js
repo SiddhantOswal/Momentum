@@ -347,6 +347,15 @@ for (const [name, revision, head] of [
   });
 }
 
+test('a newer draft that waits for approval pauses the approved card and says so', async ({ page }) => {
+  const waiting = json(200, { ok: true, lot: { lotId: 'LOT-1', stage: 'draft_review', currentRevision: 2, currentJobId: OTHER_JOB }, revision: null });
+  await mockBackend(page, operatorRoutes('APPROVED', APPROVED_REVISION, waiting));
+  await open(page, `/app/?job=${JOB_ID}#/operator`, { width: 375, height: 812 });
+  const card = page.getByRole('region', { name: 'Approved job card' });
+  await expect(card).toContainText('A newer revision is waiting for approval. Check with your supervisor before running this card.');
+  await expect(card.getByRole('list', { name: 'Settings' })).toHaveCount(0);
+});
+
 for (const theme of ['dark', 'light']) {
   test(`the operator card renders at 375 px in the ${theme} theme with no horizontal scroll`, async ({ page }) => {
     await mockBackend(page, operatorRoutes('APPROVED', APPROVED_REVISION, headOf(JOB_ID)));

@@ -1,5 +1,5 @@
 import { hashParam } from "../../lib/routes";
-import { getJson, type Defect, type Result } from "../../lib/api";
+import { getJson, type Defect, type Result, leaveIfSignedOut } from "../../lib/api";
 import type { LeverKey, Levers } from "../../lib/session";
 
 /** One lot on the live floor view, as `GET /api/lots` returns it (`src/google-cloud/live-store.js`). */
@@ -77,7 +77,11 @@ export async function readTrace(runId: string, signal: AbortSignal): Promise<Res
     const response = await fetch(`/api/runs/${encodeURIComponent(runId)}/events`, {
       credentials: "same-origin", signal: controller.signal, headers: { Accept: "text/event-stream" },
     });
-    if (!response.ok || !response.body) return { ok: false, status: response.status, error: `Request failed (${response.status})` };
+    if (!response.ok || !response.body) {
+      const body = await response.json().catch(() => undefined);
+      leaveIfSignedOut(response.status, body?.error?.code);
+      return { ok: false, status: response.status, error: `Request failed (${response.status})` };
+    }
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffered = "";

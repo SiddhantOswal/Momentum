@@ -5,7 +5,7 @@ import { ArcMark, ButtonLink, Icon, NotConnected, PATHS } from "../m";
 import { AnswerView, type Ask } from "./AnswerView";
 import { DefectCheck } from "./DefectScreens";
 import { JobFlow, LotConditions, LotReview, LotSource, PlanStopped, type StepProblem } from "./LotScreens";
-import { ArcScreenContext, Loading, Problem, type ArcScreen } from "./parts";
+import { ArcScreenContext, Loading, Problem, type ArcScreen, ExchangeContext } from "./parts";
 import type { ArcConversation, Exchange } from "./useArcConversation";
 
 const MAX_TEXT = 1000;
@@ -288,7 +288,11 @@ export function ArcPanel({ hostName, conversation, onClose }: { hostName: string
   return (
     // A link to a page leaves Arc, so the page it opens is not left hidden behind the panel.
     <aside id="arc-panel" className="arcp" role="dialog" aria-label="Arc by Momentum"
-      onClick={(event) => { if ((event.target as Element).closest('a[href]:not([target="_blank"])')) onClose(); }}>
+      onClick={(event) => {
+        // A click that opens the link elsewhere leaves this page, and Arc, as they are.
+        const elsewhere = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+        if (!elsewhere && (event.target as Element).closest('a[href]:not([target="_blank"])')) onClose();
+      }}>
       <div className="ah">
         <ArcMark size={36} />
         <div className="nm"><b>Arc</b><span>by Momentum</span></div>
@@ -310,7 +314,9 @@ export function ArcPanel({ hostName, conversation, onClose }: { hostName: string
                 {exchanges.length > 0 && (
                   <div role="log" aria-label="Arc messages" aria-live="polite" className="stl" style={{ gap: 28 }}>
                     {exchanges.map((exchange) => (
-                      <ExchangeView key={exchange.id} exchange={exchange} ask={ask} busy={busy} retry={retry} latest={exchange.id === current?.id} />
+                      <ExchangeContext.Provider key={exchange.id} value={exchange.id}>
+                        <ExchangeView exchange={exchange} ask={ask} busy={busy} retry={retry} latest={exchange.id === current?.id} />
+                      </ExchangeContext.Provider>
                     ))}
                   </div>
                 )}

@@ -141,16 +141,16 @@ const GATE = {
     pool: "live", dayLimit: 300, sessionDayLimit: 40, ipDayLimit: 120, minuteLimit: 20, sessionMinuteLimit: 6,
     photoUploads: { perSessionPerDay: 5 },
   }),
-  USTAAD_ENABLE_ORDER_UPLOAD: "true", USTAAD_SYNTHETIC_ONLY: "true", USTAAD_ENABLE_DURABLE_PO_REVIEWS: "true",
+  USTAAD_ENABLE_ORDER_UPLOAD: "true", USTAAD_AUTH_MODE: "FIREBASE_SESSION", USTAAD_SYNTHETIC_ONLY: "true", USTAAD_ENABLE_DURABLE_PO_REVIEWS: "true",
 };
 
-test("the upload gate opens only with its switch, test-order restrictions, durable reviews and the daily limit", () => {
+test("the upload gate opens only with its switch, Google sign-in, test-order restrictions, durable reviews and the daily limit", () => {
   const open = (env) => Boolean(createConfiguredServicePorts({
     env, modelConfig: { modelCallsEnabled: true, testModel: "test", location: "asia-south1" },
     tokenProvider: async () => "test-token",
   }).orderUpload);
   assert.equal(open(GATE), true);
-  for (const key of ["USTAAD_ENABLE_ORDER_UPLOAD", "USTAAD_SYNTHETIC_ONLY", "USTAAD_ENABLE_DURABLE_PO_REVIEWS", "GEMINI_BUDGET_LIMITS"]) {
+  for (const key of ["USTAAD_ENABLE_ORDER_UPLOAD", "USTAAD_AUTH_MODE", "USTAAD_SYNTHETIC_ONLY", "USTAAD_ENABLE_DURABLE_PO_REVIEWS", "GEMINI_BUDGET_LIMITS"]) {
     const env = { ...GATE };
     delete env[key];
     assert.equal(open(env), false, key);

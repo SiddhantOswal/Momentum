@@ -3,7 +3,7 @@ import { Banner, Button, Card } from "../components/m";
 import { planLot } from "./newlot/actions";
 import { IdsBar, NewLotPage, StatusIcon, StatusRow, Toasts, useToasts } from "./newlot/parts";
 import { ChangesTable, ScrapFigures } from "./newlot/plan-view";
-import type { LotState } from "./newlot/store";
+import { inputsChanged, type LotState } from "./newlot/store";
 
 /**
  * The plan stopped at the explanation step (G3). The server returns the prediction and the
@@ -54,7 +54,7 @@ export function NewLotRecovery({ lot }: { lot: LotState }) {
         </section>
         <div className="c4" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <Card title="What retrying does">
-            <div className="lb" style={{ lineHeight: 1.45 }}>Plans the lot again with the same inputs. A draft needs an explanation before it is stored. Nothing is approved.</div>
+            <div className="lb" style={{ lineHeight: 1.45 }}>Plans the lot again with the inputs now on the Conditions step. A draft needs an explanation before it is stored. Nothing is approved.</div>
           </Card>
           <section className="cd" style={{ padding: "14px 20px" }}>
             <details>
@@ -69,7 +69,9 @@ export function NewLotRecovery({ lot }: { lot: LotState }) {
         </div>
         <section className="cd c12 bar" style={{ display: "flex", gap: 28, alignItems: "center", padding: "14px 20px", flexWrap: "wrap" }}>
           <span className="sx wn"><StatusIcon kind="warn" />Approval is held while the explanation is missing.</span>
-          <span className="lb">If an input changes, the kept comparison is marked out of date.</span>
+          <span className="lb">{inputsChanged(lot)
+            ? "An input changed, so the kept comparison is out of date."
+            : "If an input changes, the kept comparison is marked out of date."}</span>
         </section>
       </div>
     </NewLotPage>

@@ -18,7 +18,8 @@ async function admitUploadedOrder({ fileBytes }, { orderId }, { principal, signa
       message: "Enter an order ID that starts with TEST- followed by the PO number.",
     }], "Operator-supplied order context is invalid.");
   }
-  const photoHash = createHash("sha256").update(fileBytes).digest("hex");
+  // Marked as an order, so a photo already counted today is not taken for it.
+  const photoHash = createHash("sha256").update("purchase-order\n").update(fileBytes).digest("hex");
   const admission = await servicePorts.orderUpload.admit({ principal, photoHash, signal });
   if (admission.ok) return admission;
   if (admission.code !== "PHOTO_DAILY_LIMIT_REACHED") {

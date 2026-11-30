@@ -249,3 +249,4 @@ Asked only when a ticket needs them.
 | 2026-11-30 | Uploaded files are deleted after 30 days. Replaces the 7 day default in `finals-plan.md` and ADR-0018 | Owner decision | Siddhant |
 | 2026-11-30 | PDF purchase orders uploaded by users and read by Gemini are in scope, in the QA-hardening session. Replaces the plan default that kept uploads to the approved sample orders | Owner decision | Siddhant |
 | 2026-11-30 | Each account may upload 5 photos a day. Database reads are limited to 60 an hour and 500 a day per account, with presenter accounts exempt | Owner decision; the database figures were proposed subject to a count of one demo run | Siddhant |
+| 2026-12-01 | While a newer revision waits for approval, the operator card shows no settings and says to check with the supervisor | A draft usually exists because an input changed (ARC-FIN-B2-REVIEW) | Siddhant |
