@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readDailyGeminiCallCapConfig, withDailyGeminiCallCap } from "../src/daily-gemini-call-cap.js";
 import { runAsGeminiCaller } from "../src/gemini-caller-context.js";
+import { arcModelSettings } from "../src/arc-model-settings.js";
 import { createVertexGeminiClient, VertexGeminiError } from "../src/google-cloud/vertex-gemini-client.js";
 
 const config = readDailyGeminiCallCapConfig({ GEMINI_DAILY_ATTEMPT_CAP: "50" });
@@ -102,6 +103,26 @@ test("cancelling during the wait ends it at once", async () => {
   await assert.rejects(gemini.generateContent({ role: "extraction", signal: controller.signal }), { name: "AbortError" });
   assert.ok(performance.now() - started < 500, "the full wait of about a second did not run");
   assert.equal(calls, 1);
+});
+
+test("a call that times out is sent and charged once", { timeout: 3000 }, async () => {
+  let requests = 0;
+  let reservations = 0;
+  const router = { ...arcModelSettings.roles.router, timeoutMs: 20 };
+  const client = createVertexGeminiClient({
+    projectId: "prepagent-hack", tokenProvider: async () => "token",
+    settings: { ...arcModelSettings, roles: { ...arcModelSettings.roles, router, extraction: { ...arcModelSettings.roles.extraction, timeoutMs: 20 } } },
+    fetchImpl: (_url, { signal }) => new Promise((_resolve, reject) => {
+      requests += 1;
+      signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+    }),
+  });
+  const gemini = withDailyGeminiCallCap(client, config, { store: {
+    scope: "shared-firestore-transaction", reserveAttempt: async () => { reservations += 1; return { ok: true }; },
+  } });
+  await assert.rejects(gemini.generateJson({ role: "extraction", fileUri: "gs://prepagent-hack-data/orders/a.pdf",
+    mimeType: "application/pdf", prompt: "Read it", responseSchema: { type: "OBJECT" } }), { code: "VERTEX_UNAVAILABLE" });
+  assert.deepEqual([requests, reservations], [1, 1]);
 });
 
 test("a refusal with an unreadable body keeps its status", async () => {

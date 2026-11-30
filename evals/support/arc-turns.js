@@ -28,10 +28,11 @@ export const text = (value) => ({ kind: "text", text: value });
 export const action = (actionId, params) => ({ kind: "action", actionId, ...(params && { params }) });
 
 /** A Vertex client whose requests are captured instead of sent. */
-export function recordingVertexClient(respond) {
+export function recordingVertexClient(respond, options = {}) {
   const transport = createRecordingVertexTransport(respond);
   const client = createVertexGeminiClient({
     projectId: FAKE_PROJECT_ID, tokenProvider: async () => "offline-eval", fetchImpl: transport.fetchImpl,
+    ...options,
   });
   return { client, requests: transport.requests };
 }

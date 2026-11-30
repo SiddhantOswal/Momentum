@@ -31,6 +31,8 @@ const RoleSchema = z.object({
   location: z.string().regex(/^[a-z0-9-]+$/),
   temperature: z.number().min(0).max(2).nullable(),
   maxOutputTokens: z.number().int().min(1).max(8192),
+  // The longest one request may take, so no call waits without limit. The ceiling is Arc's turn limit.
+  timeoutMs: z.number().int().min(1000).max(120000),
   thinkingLevel: z.enum(["MINIMAL", "LOW", "MEDIUM", "HIGH"]),
   includeThoughts: z.literal(false),
   functionCallingMode: z.enum(["AUTO", "ANY", "NONE"]).nullable(),

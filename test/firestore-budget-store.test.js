@@ -160,6 +160,63 @@ test("the pitch claim session uses the reserve session limit, not the normal one
   assert.equal((await reserve(pitchLaptop)).code, "BUDGET_SESSION_EXHAUSTED");
 });
 
+const SHARED = {
+  ...LIMITS, dayCostCapInr: 10, minuteLimit: 2, sessionMinuteLimit: 3,
+  reserve: { units: 80, windowStart: "2026-12-04T00:00:00+08:00", windowEnd: "2026-12-04T23:59:59+08:00",
+    grant: "pitch_reserve", sessionDayLimit: 120, costShareInr: 4 },
+};
+
+test("a presenter inside the window neither waits on nor fills the shared minute, and keeps a session minute bound", async () => {
+  const presenter = session();
+  const { reserve, fake, clock } = setup({ limits: SHARED, at: PITCH_NOON, hasPitchClaim: (principal) => principal === presenter });
+  for (let i = 0; i < 2; i += 1) assert.equal((await reserve(session())).ok, true);
+  assert.equal((await reserve(session())).code, "BUDGET_RATE_LIMITED");
+  for (let i = 0; i < 3; i += 1) {
+    const admitted = await reserve(presenter);
+    assert.equal(admitted.ok, true);
+    assert.equal(admitted.remaining.minute, null);
+  }
+  assert.equal((await reserve(presenter)).code, "BUDGET_SESSION_RATE_LIMITED");
+  assert.equal(counter(fake, "live_minute_all_202612040930").units, 2);
+  clock.now += 60_000;
+  for (let i = 0; i < 3; i += 1) assert.equal((await reserve(presenter)).ok, true);
+  // The room still has its whole minute after the presenter's calls.
+  assert.equal((await reserve(session())).ok, true);
+});
+
+test("outside the window a presenter is held to the shared minute", async () => {
+  const presenter = session();
+  const { reserve } = setup({ limits: SHARED, hasPitchClaim: (principal) => principal === presenter });
+  for (let i = 0; i < 2; i += 1) assert.equal((await reserve(session())).ok, true);
+  assert.equal((await reserve(presenter)).code, "BUDGET_RATE_LIMITED");
+});
+
+test("public spend stops short of the reserved rupee share, which only a presenter in the window can spend", async () => {
+  const presenter = session();
+  const { reserve, store } = setup({ limits: SHARED, at: PITCH_NOON, hasPitchClaim: (principal) => principal === presenter });
+  const first = await reserve(session());
+  assert.equal(first.remaining.costInr, 6);
+  await store.recordUsage({ dayWindow: first.dayWindow, costMicroInr: 6_000_000 });
+  const refused = await reserve(session());
+  assert.equal(refused.code, "BUDGET_RESERVED_FOR_PITCH");
+  assert.equal(refused.remaining.costInr, 0);
+  assert.equal((await store.peek({ principal: session() })).costInr, 0);
+  assert.equal((await store.peek({ principal: presenter })).costInr, 4);
+  assert.equal((await reserve(presenter)).remaining.costInr, 4);
+  await store.recordUsage({ dayWindow: first.dayWindow, costMicroInr: 4_000_000 });
+  assert.equal((await reserve(presenter)).code, "BUDGET_COST_EXHAUSTED");
+  assert.equal((await reserve(session())).code, "BUDGET_COST_EXHAUSTED");
+});
+
+test("the rupee share is held before the window too, from the presenter as well", async () => {
+  const presenter = session();
+  const { reserve, store } = setup({ limits: SHARED, hasPitchClaim: (principal) => principal === presenter });
+  const first = await reserve(session());
+  await store.recordUsage({ dayWindow: first.dayWindow, costMicroInr: 6_000_000 });
+  assert.equal((await reserve(session())).code, "BUDGET_COST_EXHAUSTED");
+  assert.equal((await reserve(presenter)).code, "BUDGET_COST_EXHAUSTED");
+});
+
 test("until ARC-M1-17 issues pitch claims, no session can spend the reserve", async () => {
   assert.equal(hasPitchReserveClaim(session()), false);
   assert.equal(hasPitchReserveClaim({ sessionId: "a".repeat(32), grants: ["pitch_reserve"] }), false);

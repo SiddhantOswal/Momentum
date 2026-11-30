@@ -6,6 +6,9 @@
  * a replayed key is charged once. Attempts are never refunded. The rupee spend
  * per IST day (founder decision F2) is a separate counter that `recordUsage`
  * adds to after each response; `reserve` refuses once it reaches the cap.
+ * A configured reserve holds back its attempts and its rupee share from every
+ * other caller. Inside the reserve window a presenter can spend both, and is
+ * bound per minute by its own session counter only.
  *
  * This store uses only `budget_counters` and `budget_reservations`. It never
  * reads or writes the `gemini_daily_usage` document shared with `prepagent`
@@ -76,6 +79,7 @@ export function createFirestoreBudgetStore({
   const { pool } = limits;
   const reserveUnits = limits.reserve?.units ?? 0;
   const costCapMicroInr = microInr(limits.dayCostCapInr);
+  const reserveCostMicroInr = microInr(limits.reserve?.costShareInr ?? 0);
   const documentName = (collection, id) => `${databaseName}/documents/${collection}/${id}`;
 
   /** Who is charged and against which caps, for one instant. */
@@ -92,6 +96,7 @@ export function createFirestoreBudgetStore({
       ip: limits.ipDayLimit,
       minute: limits.minuteLimit,
       sessionMinute: limits.sessionMinuteLimit,
+      cost: pitch ? costCapMicroInr : costCapMicroInr - reserveCostMicroInr,
     };
     const counter = (key, scope, subject, window, limit, kind) => ({
       key, kind, limit, id: budgetCounterId({ pool, scope, subject, window }), scope, subject, window,
@@ -101,7 +106,8 @@ export function createFirestoreBudgetStore({
       ...(sessionId ? [counter("session", "session_day", sessionId, windows.day, caps.session, "day")] : []),
       // The pitch laptop is not charged to the shared venue address (ADR-0004 decision 5).
       ...(ipKey && !pitch ? [counter("ip", "ip_day", ipKey, windows.day, limits.ipDayLimit, "day")] : []),
-      counter("minute", "minute", "all", windows.minute, limits.minuteLimit, "minute"),
+      // A busy room must not rate-limit the pitch, so a presenter neither fills nor waits on the shared minute.
+      ...(pitch ? [] : [counter("minute", "minute", "all", windows.minute, limits.minuteLimit, "minute")]),
       ...(sessionId ? [counter("sessionMinute", "session_minute", sessionId, windows.minute, limits.sessionMinuteLimit, "minute")] : []),
     ];
     const cost = counter("cost", "cost_day", "all", windows.day, costCapMicroInr, "day");
@@ -117,7 +123,7 @@ export function createFirestoreBudgetStore({
       ip: left("ip"),
       minute: left("minute"),
       sessionMinute: sessionId ? left("sessionMinute") : null,
-      costInr: Math.max(0, costCapMicroInr - (current.cost ?? 0)) / 1e6,
+      costInr: Math.max(0, caps.cost - (current.cost ?? 0)) / 1e6,
     };
   }
 
@@ -125,8 +131,13 @@ export function createFirestoreBudgetStore({
     const { caps, sessionId, reserveWindowActive, pitch, counters } = planned;
     const used = (key) => current[key] ?? 0;
     const has = (key) => counters.some((counter) => counter.key === key);
-    // Spend is recorded after each response, so calls in flight can pass the cap by up to minuteLimit calls (test/gemini-cost-cap-overshoot.test.js).
-    if (used("cost") >= costCapMicroInr) return { code: "BUDGET_COST_EXHAUSTED" };
+    // Spend is recorded after each response, so calls in flight can pass a cost cap: by up to minuteLimit calls
+    // (test/gemini-cost-cap-overshoot.test.js), plus sessionMinuteLimit for each presenter session in the window.
+    if (used("cost") >= caps.cost) {
+      return reserveWindowActive && !pitch && used("cost") < costCapMicroInr
+        ? { code: "BUDGET_RESERVED_FOR_PITCH" }
+        : { code: "BUDGET_COST_EXHAUSTED" };
+    }
     if (used("day") + units > caps.day) {
       return reserveWindowActive && !pitch && used("day") + units <= limits.dayLimit
         ? { code: "BUDGET_RESERVED_FOR_PITCH" }
@@ -134,7 +145,7 @@ export function createFirestoreBudgetStore({
     }
     if (sessionId && used("session") + units > caps.session) return { code: "BUDGET_SESSION_EXHAUSTED" };
     if (has("ip") && used("ip") + units > caps.ip) return { code: "BUDGET_IP_EXHAUSTED" };
-    if (used("minute") + units > caps.minute) {
+    if (has("minute") && used("minute") + units > caps.minute) {
       return { code: "BUDGET_RATE_LIMITED", retryAfterSeconds: secondsToNextMinute(instant) };
     }
     if (sessionId && used("sessionMinute") + units > caps.sessionMinute) {
