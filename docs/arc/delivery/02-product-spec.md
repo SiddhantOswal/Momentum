@@ -700,7 +700,7 @@ On screen: no tags or caption badges (ARC-M6-23). The chips, "Prototype data, no
 | AC2.5, section 3.2 and O10: a picked button costs 0 attempts | Still true for every earlier button. Ask Insights is the exception: it may spend one Gemini attempt (F4.9) | SUM-01 |
 | AC6.4: exactly one attempt per diagnosis | One attempt for a new input; none when a stored result for the same account and input is reused (F7.4) | GEM-04 |
 | AC6.1: fixed "7 of 10 labels matched" sentence; section 6 photo row | The score from the release run on the tested commit, or "not connected" (F3.14) | INS-06 |
-| AC6.10: retention to be documented | 7 days, with the soft-delete point in open question F-Q3 | Plan section 2 |
+| AC6.10: retention to be documented | 30 days, with the soft-delete point in open question F-Q3 | Plan section 2 |
 | AC10.6: 403 `DEMO_SCOPE_REQUIRED` for another session's job | For Google accounts, 404 for another account's jobs, cards, lots, turns and uploads (F1.3) | ACC-01 |
 | Section 1.3: Google sign-in out of scope | Google sign-in is the product sign-in, with full access | Decision log, 29 and 30 November |
 | S7 "ten approved photos", and `changes/2026-11-29-google-account-arc.md` access table | Photos, history, impact route, conditions and metrics on for Google accounts | Decision log, 30 November |
@@ -874,7 +874,7 @@ Steps: press Other photo; the browser re-encodes the image; Run; the server vali
 - F6.2 A photo uploaded with location metadata is stored without it, whether sent by the page or directly to the route.
 - F6.3 The object sits under a per-account private prefix; no response holds a storage URI; another account cannot reach it.
 - F6.4 A daily admission limit per account applies, with its value confirmed by the owner (F-Q4).
-- F6.5 Objects under `uploads/` are deleted after 7 days by a lifecycle rule; the user-facing text states the retention truthfully.
+- F6.5 Objects under `uploads/` are deleted after 30 days by a lifecycle rule; the user-facing text states the retention truthfully.
 - F6.6 Model text is filtered before display; text drawn in an image triggers no action, approval or number in an answer (six or more synthetic cases, and a separate live run).
 - F6.7 The control says "Do not upload photos of people."
 - F6.8 If upload safety is not proven by the gate, uploads stay off and the owner is told.

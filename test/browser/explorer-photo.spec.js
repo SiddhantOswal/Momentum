@@ -349,7 +349,7 @@ test('an uploaded photo is labelled as uploaded, never as an approved reference'
 test('the privacy note is on the upload control before any file is chosen', async ({ page }) => {
   await mockBackend(page);
   await open(page, '#/photo');
-  const note = 'Do not upload photos of people. JPEG, PNG or WebP, up to 8 MiB. Uploaded photos are stored privately and deleted after 7 days. A deleted copy can be recovered for up to 7 more days.';
+  const note = 'Do not upload photos of people. JPEG, PNG or WebP, up to 8 MiB. Uploaded photos are stored privately and deleted after 30 days. A deleted copy can be recovered for up to 7 more days.';
   await expect(page.getByText(note)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Other photo' })).toHaveAccessibleDescription(note);
   await expect(page.getByLabel('Choose a photo to upload')).toHaveAttribute('aria-describedby', 'pd-upload-note');

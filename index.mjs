@@ -2,7 +2,7 @@ import { isSameApplicationOrigin, sessionOrigin } from "./src/request-origin.js"
 import { getCookie, setCookie } from "hono/cookie";
 import { createHackathonDemoAuthenticator, HACKATHON_APPROVAL_NOTE } from "./src/hackathon-demo-auth.js";
 import { createGeminiCallerMiddleware } from "./src/gemini-caller-context.js";
-import { createPitchClaimExchange, PITCH_RESERVE_GRANT } from "./src/pitch-claim.js";
+import { createPitchReserveEligibility, createPitchClaimExchange, PITCH_RESERVE_GRANT } from "./src/pitch-claim.js";
 import { z } from "zod";
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -27,6 +27,7 @@ import { readServerPort } from "./src/runtime-config.js";
 import { homePage } from "./src/operator-ui.js";
 import { createTraceRoutes } from "./src/trace-routes.js";
 import { isSampleDocument } from "./src/synthetic-po-allowlist.js";
+import { createAccountQueryLimit, QUERY_ROUTES } from "./src/account-query-limit.js";
 import { createArcModelPorts } from "./src/arc/model-ports.js";
 import { createArcRoutes } from "./src/arc/routes.js";
 import { createArcTurnRunner } from "./src/arc/turn-runner.js";
@@ -312,7 +313,12 @@ const privilegedPortNames = [
 const localPrivilegedAdapterConfigured = privilegedPortNames.some((name) => servicePorts.availability[name] === true);
 
 // Shared by every command call from a route; Arc tools build the same set.
+// Presenters are the accounts already eligible for the pitch reserve.
+const accountQueryLimit = createAccountQueryLimit({
+  isExempt: createPitchReserveEligibility(process.env.USTAAD_PITCH_RESERVE_ACCOUNTS),
+});
 const commandDeps = Object.freeze({
+  accountQueryLimit,
   userSessionAuth,
   hackathonAuth,
   supervisorAuthenticator,
@@ -371,6 +377,13 @@ async function requireSupervisor(c) {
   }, commandDeps);
   if (!result.ok) return commandResponse(c, result);
   if (result.principal) c.set(SUPERVISOR_PRINCIPAL_CONTEXT_KEY, result.principal);
+  if (isSessionPrincipal(result.principal) && QUERY_ROUTES.has(c.req.path)) {
+    const refused = accountQueryLimit.take(result.principal);
+    if (refused) {
+      c.header("Retry-After", String(refused.error.retryAfterSeconds));
+      return commandResponse(c, refused);
+    }
+  }
   return undefined;
 }
 
@@ -1096,6 +1109,11 @@ app.post("/jobs/:id/feedback", async (c) => {
 });
 
 app.get("/conditions/weather", async (c) => {
+  // The public weather record is shared, but fetching it is paid, so Google mode asks for a session.
+  if (userSessionAuth) {
+    const authorizationFailure = await requireSupervisor(c);
+    if (authorizationFailure) return authorizationFailure;
+  }
   const result = await readWeather({}, commandContext(c));
   if (!result.ok) return commandResponse(c, result);
   return c.json(result, 200, { "Cache-Control": "no-store" });

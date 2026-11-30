@@ -65,7 +65,12 @@ export function chooseUpload(file: File): string | undefined {
   if (!pdf && !jpeg) return "Choose a PDF or a JPEG image of the order.";
   if (file.size < 1 || file.size > MAX_ORDER_BYTES) return "Choose a file of up to 10 MiB.";
   setOrderFile(file);
-  updateLot({ ...AFTER_ORDER, file: { name: file.name, size: file.size } });
+  // The order ID and paper belong to the order they were entered for, so a replacing file starts them blank.
+  updateLot((lot) => ({
+    ...AFTER_ORDER, file: { name: file.name, size: file.size },
+    // Choosing the same file again, as later steps ask after a reload, keeps what was entered for it.
+    ...(lot.file && (lot.file.name !== file.name || lot.file.size !== file.size) ? { context: { orderId: "", paperType: "", paperSupplier: "" } } : {}),
+  }));
   return undefined;
 }
 

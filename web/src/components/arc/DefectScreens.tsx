@@ -143,7 +143,7 @@ function HistoryTab() {
     const asked = { defect: DEFECTS.find(({ key }) => key === defect)?.name ?? defect, humidity };
     setSearch({ pending: true, asked });
     const read = await searchDefectHistory({ defect, ambientRhPct: humidity });
-    setSearch(read.ok ? { pending: false, result: read.data, asked } : { pending: false, words: arcWords(read.code), asked });
+    setSearch(read.ok ? { pending: false, result: read.data, asked } : { pending: false, words: arcWords(read.code, read.retryAfterSeconds), asked });
   };
 
   return (

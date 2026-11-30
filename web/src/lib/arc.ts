@@ -397,6 +397,12 @@ const WORDS: Record<string, string> = {
 };
 
 /** Plain words for an Arc error code. `retryAfterSeconds` comes from the server, never from model text. */
+function waitWords(seconds: number) {
+  const minutes = Math.ceil(seconds / 60);
+  if (minutes < 120) return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  return `${Math.ceil(minutes / 60)} hours`;
+}
+
 export function arcWords(code: string, retryAfterSeconds?: number): string {
   if (code === "BUDGET_RATE_LIMITED") {
     return retryAfterSeconds
@@ -407,6 +413,11 @@ export function arcWords(code: string, retryAfterSeconds?: number): string {
     return retryAfterSeconds
       ? `Too many requests from this network. Try again in ${retryAfterSeconds} s.`
       : "Too many requests from this network. Try again in a minute.";
+  }
+  if (code === "ACCOUNT_QUERY_LIMIT") {
+    return retryAfterSeconds
+      ? `This account has reached its limit of data requests. Try again in ${waitWords(retryAfterSeconds)}.`
+      : "This account has reached its limit of data requests for now. Try again later.";
   }
   return WORDS[code] ?? "Arc could not complete the request. Try again.";
 }
