@@ -168,6 +168,7 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
     invalidMessage: "Job request is invalid.",
     executionMode,
     purchaseOrderPolicy,
+    uploadsOpen: Boolean(servicePorts?.orderUpload),
   });
   if (!upload.ok) return upload;
   const { fileBytes } = upload;
@@ -222,6 +223,15 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
       code: "confirmation_required",
       message: "Confirm the selected item's code and quantity against the displayed source PO line.",
     }], "The selected PO line has not been confirmed.");
+  }
+  // Without its review the planner would read the file again, outside the upload limit.
+  if (upload.uploaded && !hasReviewId) {
+    return validationFailure([{
+      field: "purchaseOrderReview",
+      path: ["reviewId"],
+      code: "review_required",
+      message: "Read the uploaded order and confirm its line before planning.",
+    }], "The purchase-order review reference is required.");
   }
   const shift = fields.shift;
   // A blank humidity or temperature field is "missing", not 0, so the request identity refuses it.
@@ -305,7 +315,7 @@ export async function planLot({ fields = {}, idempotencyKey } = {}, {
       field: "orderId",
       path: ["orderId"],
       code: "test_order_required",
-      message: "Only sample orders can be planned. Use the order ID that starts with TEST- followed by the PO number.",
+      message: "Use an order ID that starts with TEST- followed by the PO number.",
     }] : []),
   ];
   if (issues.length) {

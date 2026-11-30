@@ -137,10 +137,10 @@ for (const theme of ['dark', 'light']) {
     await expect(route).toContainText('160 → 168 °C');
     await expect(route).toContainText('HIGH → MEDIUM');
 
-    const orders = page.getByRole('region', { name: 'Approved sample orders' });
+    const orders = page.getByRole('region', { name: 'Recent orders' });
     await expect(orders).not.toContainText('Newest first');
     await expect(orders).not.toContainText('Not connected');
-    const table = page.getByRole('table', { name: 'Lots from approved sample orders' });
+    const table = page.getByRole('table', { name: 'Recent lots' });
     const first = table.getByRole('row').nth(1);
     await expect(first).toContainText('TESTITEM1');
     await expect(first).toContainText('Stage not recorded');
@@ -237,7 +237,7 @@ test('Home shows not-connected states, not numbers, when records are missing', a
   await expect(page.locator('main').getByText('No prepared run yet. Try a sample order to make one.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Production route' })).toContainText('No stored plan yet');
   await expect(page.getByRole('region', { name: 'Job card' })).toContainText('No draft is waiting for approval.');
-  await expect(page.getByRole('table', { name: 'Lots from approved sample orders' })).toContainText('No lots yet.');
+  await expect(page.getByRole('table', { name: 'Recent lots' })).toContainText('No lots yet.');
   await expect(page.getByRole('table', { name: 'Recent activity' })).toContainText('No activity recorded yet.');
 });
 

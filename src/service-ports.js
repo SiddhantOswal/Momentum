@@ -142,6 +142,7 @@ export function createServicePorts(adapters = {}) {
   });
   return Object.freeze({
     availability,
+    orderUpload: adapters.orderUpload,
     getApprovedPhotos: adapters.getApprovedPhotos ?? unavailable("getApprovedPhotos"),
     getApprovedPhotoImage: adapters.getApprovedPhotoImage ?? unavailable("getApprovedPhotoImage"),
     classifyApprovedPhoto: adapters.classifyApprovedPhoto ?? unavailable("classifyApprovedPhoto"),
@@ -710,8 +711,13 @@ export function createConfiguredServicePorts({
       reviewStore: createFirestorePoReviewStore({ projectId, fetchImpl, tokenProvider }),
     } : {}),
   });
+  // Uploaded orders need the test-order restrictions, owner-bound durable reviews and the daily limit (ADR-0020).
+  const orderUpload = env.USTAAD_ENABLE_ORDER_UPLOAD === "true" && env.USTAAD_SYNTHETIC_ONLY === "true" &&
+    env.USTAAD_ENABLE_DURABLE_PO_REVIEWS === "true" && admitUpload
+    ? Object.freeze({ admit: admitUpload }) : undefined;
   return createServicePorts({
     ...adapters,
+    ...(orderUpload ? { orderUpload } : {}),
     extractOrder,
     extractOrderForReview: review.extractForReview,
     confirmPurchaseOrderReview: review.confirmReview,

@@ -590,3 +590,19 @@ Results (NOT RUN)
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
 | | NOT RUN | | |
+
+### ARC-FIN-ORD-01 Uploaded purchase orders (P0)
+
+- Goal: a signed-in account uploads a PDF or JPEG purchase order, Gemini reads it, and a catalog item can be planned and approved (ADR-0020).
+- Owner: backend and frontend engineers. Depends on PHO-02 (daily upload limit, `uploads/` lifecycle rule).
+- Acceptance:
+  1. With the gate closed, a file outside the samples is refused before any charge, as before.
+  2. With the gate open, the owner reads an uploaded order; it is counted once against the shared daily limit before storage or Gemini; the next upload over the limit gets a 429 that says when to retry.
+  3. A missing `TEST-` order ID is refused before the order is counted.
+  4. The file is stored under `uploads/<account>/<date>/` and no response names it.
+  5. An uploaded order cannot be planned without its owner's stored review.
+  6. An item outside the catalog stops at review.
+  7. Text in an uploaded file changes no tool, approval or figure.
+- Test plan: command and service tests with a fake store and a recorded model reply; an injection case in `evals/po-injection.test.js`; browser tests for both gate states; after deployment, one real PDF and one phone photo of an order read live (needs the release owner).
+
+Status 30 November 2026: built, gate closed. Affected unit tests, `npm run eval:offline` (238 pass) and four browser files (185 pass) were run; full suites NOT RUN until the batch milestone. Live read of an uploaded PDF and a phone photo NOT RUN (needs a deployment). To open the gate the release sets `USTAAD_ENABLE_ORDER_UPLOAD=true`.

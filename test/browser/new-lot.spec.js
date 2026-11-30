@@ -169,6 +169,18 @@ test('approved samples use one select and a dismissed notice stays in the header
   await expect(bell).toBeFocused();
 });
 
+for (const open of [false, true]) {
+  test(`the order step ${open ? 'offers' : 'does not offer'} an upload of your own order when upload is ${open ? 'on' : 'off'}`, async ({ page }) => {
+    await mockBackend(page, { 'GET /api/status': json(200, { ...STATUS, runtimeAvailability: open ? { orderUploadOpen: true } : {} }) });
+    const status = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/status');
+    await openStep(page, '#/new-lot/order');
+    await status;
+    const card = page.locator('.purchase-order');
+    await expect(card).toContainText(open ? 'Pick a sample or upload an order.' : 'Pick an approved sample.');
+    await expect(card.getByText('Uploaded orders share the daily photo upload limit and are deleted after 30 days.')).toHaveCount(open ? 1 : 0);
+  });
+}
+
 test('the manual route reads the order, plans the lot and approves through the backend commands', async ({ page }) => {
   const calls = await mockBackend(page);
   await openStep(page, '#/new-lot/order');
@@ -420,7 +432,7 @@ test('a sample started from Home after the lot list shows this lot approved open
   await page.route('**/api/live', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: `event: floor\ndata: ${JSON.stringify(listed)}\n\n` }));
   await openStep(page, '#/new-lot/order', filled());
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
-  await expect(page.getByRole('table', { name: 'Lots from approved sample orders' })).toContainText('Approved');
+  await expect(page.getByRole('table', { name: 'Recent lots' })).toContainText('Approved');
   await page.locator('main').getByRole('link', { name: 'Try a sample order' }).first().click();
   await expect(page.getByRole('group', { name: 'Lot' })).toContainText('No order read');
 });

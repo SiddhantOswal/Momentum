@@ -117,7 +117,10 @@ export type PlantReading = {
 };
 
 export type ModelScore = { defect: Defect; r2: number | null; sampleCount: number | null };
-export type Status = { modelAcceptance?: { status: string; models: ModelScore[] } };
+export type Status = {
+  modelAcceptance?: { status: string; models: ModelScore[] };
+  runtimeAvailability?: { orderUploadOpen?: boolean };
+};
 
 export type LotRecord = {
   lot: { lotId: string; stage: string; currentRevision: number; currentJobId: string | null };

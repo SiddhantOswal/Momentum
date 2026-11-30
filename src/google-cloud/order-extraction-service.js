@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { isApprovedSyntheticPurchaseOrder } from "../synthetic-po-allowlist.js";
 import { safeReasonCode } from "./model-call-failure.js";
 import {
@@ -98,6 +99,12 @@ function unavailable(stage, reasonCode = "INTEGRATION_ERROR") {
   };
 }
 
+// Uploads sit under uploads/, which the bucket deletes after 30 days.
+function uploadObjectName({ accountId, dayWindow }, extension) {
+  const day = `${dayWindow.slice(0, 4)}-${dayWindow.slice(4, 6)}-${dayWindow.slice(6)}`;
+  return `uploads/${accountId}/${day}/${randomUUID()}${extension}`;
+}
+
 function safeErrorType(error) {
   return typeof error?.name === "string" && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(error.name)
     ? error.name
@@ -134,6 +141,7 @@ export function createPdfOrderExtractionService({ storage, gemini, itemCatalog, 
     operatorFields = {},
     selectedLineIndex,
     confirmedItemCode,
+    upload,
     signal,
   } = {}) => {
     if (!file || typeof file.arrayBuffer !== "function" ||
@@ -188,7 +196,9 @@ export function createPdfOrderExtractionService({ storage, gemini, itemCatalog, 
         };
       }
       const extension = mimeType === "application/pdf" ? ".pdf" : ".jpg";
-      objectName = storage.createObjectName("orders", extension);
+      objectName = upload === undefined
+        ? storage.createObjectName("orders", extension)
+        : uploadObjectName(upload, extension);
       uploaded = await storage.upload({
         name: objectName,
         contentType: mimeType,
@@ -216,7 +226,7 @@ export function createPdfOrderExtractionService({ storage, gemini, itemCatalog, 
       }
       if (normalized.poNumber && parsedOperatorFields.data.orderId &&
           normalized.poNumber !== parsedOperatorFields.data.orderId &&
-          !(allowTestOrderNamespace === true && isApprovedSyntheticPurchaseOrder(bytes) &&
+          !(allowTestOrderNamespace === true && (upload !== undefined || isApprovedSyntheticPurchaseOrder(bytes)) &&
             parsedOperatorFields.data.orderId === `TEST-${normalized.poNumber}`)) {
         const validationFailure = {
           ok: false,
@@ -362,7 +372,7 @@ export function createPdfOrderExtractionService({ storage, gemini, itemCatalog, 
         lineSelectionRequired,
         missingFields,
         needsClarification,
-        sourceDocumentUri: uploaded.gcsUri,
+        ...(upload === undefined ? { sourceDocumentUri: uploaded.gcsUri } : {}),
         operatorProvidedFields: Object.keys(parsedOperatorFields.data),
         ...(modelUsage === undefined ? {} : { modelUsage }),
         generation: arcModelSettings.generation("extraction"),

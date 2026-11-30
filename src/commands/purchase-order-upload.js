@@ -2,7 +2,7 @@ import { identifyPurchaseOrderMimeType, MAX_PURCHASE_ORDER_BYTES } from "../purc
 import { isApprovedSyntheticPurchaseOrder } from "../synthetic-po-allowlist.js";
 import { validationFailure } from "./validation.js";
 
-function approvedDocumentRejection(fileBytes, { executionMode, purchaseOrderPolicy }) {
+function approvedDocumentRejection(fileBytes, { executionMode, purchaseOrderPolicy, uploadsOpen }) {
   // Production: signed-in plant users may upload their own customers' orders.
   if (purchaseOrderPolicy.acceptRealOrders) return undefined;
   if (executionMode === "offline" && !purchaseOrderPolicy.extractionAdapterConfigured) return undefined;
@@ -16,7 +16,7 @@ function approvedDocumentRejection(fileBytes, { executionMode, purchaseOrderPoli
       },
     };
   }
-  if (!isApprovedSyntheticPurchaseOrder(fileBytes)) {
+  if (!uploadsOpen && !isApprovedSyntheticPurchaseOrder(fileBytes)) {
     return {
       ok: false,
       status: 400,
@@ -32,8 +32,9 @@ function approvedDocumentRejection(fileBytes, { executionMode, purchaseOrderPoli
 /**
  * Checks an uploaded purchase order before any adapter sees it: presence,
  * size, real PDF or JPEG content, then the approved-document policy.
+ * `uploaded` marks a file that is not one of the samples (ADR-0020).
  */
-export async function readPurchaseOrderUpload(file, { invalidMessage, executionMode, purchaseOrderPolicy }) {
+export async function readPurchaseOrderUpload(file, { invalidMessage, executionMode, purchaseOrderPolicy, uploadsOpen = false }) {
   if (!file || typeof file === "string" || typeof file.arrayBuffer !== "function") {
     return validationFailure([{
       field: "file",
@@ -57,7 +58,7 @@ export async function readPurchaseOrderUpload(file, { invalidMessage, executionM
     }], invalidMessage);
   }
 
-  const rejection = approvedDocumentRejection(fileBytes, { executionMode, purchaseOrderPolicy });
+  const rejection = approvedDocumentRejection(fileBytes, { executionMode, purchaseOrderPolicy, uploadsOpen });
   if (rejection) return rejection;
-  return { ok: true, file, fileBytes, mimeType };
+  return { ok: true, file, fileBytes, mimeType, uploaded: uploadsOpen && !isApprovedSyntheticPurchaseOrder(fileBytes) };
 }

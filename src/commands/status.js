@@ -101,10 +101,11 @@ export function getStatus(_input, {
     demoSessionConfigured: hackathonAuth.configured,
     syntheticOnlyModeRequired: executionMode === "live-service",
     syntheticOnlyModeEnabled: env.USTAAD_SYNTHETIC_ONLY === "true",
-    approvedPoFixtureAllowlistEnforced: true,
+    approvedPoFixtureAllowlistEnforced: !servicePorts.orderUpload,
     runtimeAvailability: {
       productionAdaptersConfigured,
       liveModelCallsEnabled,
+      ...(servicePorts.orderUpload ? { orderUploadOpen: true } : {}),
       dailyGeminiCallCap: {
         configured: geminiCapConfig.configured,
         enforced: liveModelCallsEnabled,
