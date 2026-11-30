@@ -77,6 +77,15 @@ Results (built and tested offline on 30 November 2026; F1.6 NOT RUN; independent
 | | F1.6, five samples with history evidence on, timed against 60 s | NOT RUN: needs live BigQuery and Vertex AI | |
 | | Real Google sign-in on another domain; Firebase settings on the deployed project | NOT RUN: tests use a stand-in for Firebase | |
 
+After the independent check (verdict: merge with fixes)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `8320c21` | `npm test`, `npm run eval:offline`, web build, `npm run test:ui` | 1452 tests: 1450 pass, 0 fail, 2 skipped; 215 of 215; built; 238 passed | Delivery lead |
+| `8320c21` | Remove each new check in turn and run `test/google-full-access.test.js` | Each removal fails one test | Delivery lead |
+
+Open: the route matrix covers 11 routes on stand-in services; `getInsights` and `prepareJob` have no adapter in any sign-in mode. The photo `lotId` ownership check applies to Google principals only.
+
 Kept or changed against the ticket text:
 
 - Feedback that names a `lotId` is still refused (404) for Google accounts, on the design review instruction (ADR-0014 on `arc/ARC-FIN-integration`, `027a1e5`). `sql/similar_runs.sql` and `sql/seen_before.sql` show operator notes joined on `lot_id` to every account. It stays until the owner decides.
