@@ -20,6 +20,7 @@ const BASE_ENV = {
   USTAAD_GEMINI_BUDGET_POLICY: "budget-v2",
   GEMINI_BUDGET_LIMITS: JSON.stringify({
     pool: "live", dayLimit: 300, sessionDayLimit: 40, ipDayLimit: 120, minuteLimit: 20, sessionMinuteLimit: 6,
+    photoUploads: { perSessionPerDay: 5 },
   }),
 };
 const OPTIMIZER = { USTAAD_OPTIMIZER_CONTRACT_STATUS: "approved", USTAAD_OPTIMIZER_CONTRACT_VERSION: "test-1" };
@@ -298,5 +299,12 @@ test("no message about a stored reading calls it a sensor reading", async () => 
   for (const file of ["src/commands/status.js", "src/job-sheet-pdf.js", "src/ui/workflow.js", "web/src/lib/conditions.ts"]) {
     assert.doesNotMatch(readFileSync(new URL(`../${file}`, import.meta.url), "utf8"),
       /"[^"\n]*(?:stored sensor|sensor (?:reading|data)|simulated sensor)[^"\n]*"/i, file);
+  }
+});
+
+test("photo upload stays off until a daily limit is set under budget-v2", () => {
+  const { photoUploads: _unset, ...limits } = JSON.parse(BASE_ENV.GEMINI_BUDGET_LIMITS);
+  for (const patch of [{ GEMINI_BUDGET_LIMITS: JSON.stringify(limits) }, { USTAAD_GEMINI_BUDGET_POLICY: "" }]) {
+    assert.equal(google({ ...ALL_ON, ...patch }).availability.diagnoseDefectPhoto, false);
   }
 });

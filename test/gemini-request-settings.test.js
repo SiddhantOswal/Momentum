@@ -181,6 +181,12 @@ test("extraction, explanation and photo send the same request as before apart fr
       const photo = readFileSync(new URL("./fixtures/synthetic_POs/PO5_ClientB_scanned.jpg", import.meta.url));
       inline.data = Buffer.from(sanitizePhoto(new Uint8Array(photo)).bytes).toString("base64");
     }
+    // An upload's object name is derived from the account, the day and the photo's hash (ADR-0018).
+    const stored = expected.contents[0].parts[0].fileData;
+    if (stored?.fileUri.endsWith("<upload object>")) {
+      assert.match(requests[0].body.contents[0].parts[0].fileData.fileUri, /^gs:\/\/prepagent-hack-data\/uploads\/0{32}\/2026-11-21\/[0-9a-f-]{36}\.jpg$/);
+      stored.fileUri = requests[0].body.contents[0].parts[0].fileData.fileUri;
+    }
     assert.deepEqual(withoutNewSettings(requests[0].body), expected, role);
     assert.deepEqual(requests[0].body.safetySettings, RAI5_SAFETY, role);
     const { generation, ...parsed } = result;

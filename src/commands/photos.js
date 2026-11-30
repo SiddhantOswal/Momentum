@@ -41,7 +41,7 @@ export async function diagnoseUploadedPhoto({ fields = {} } = {}, { principal, s
     return validationFailure([{ field: "ambientRhPct", path: ["ambientRhPct"], code: "invalid_value", message: "Humidity must be between 0 and 100%." }], "Photo upload is invalid.");
   }
   const lotId = typeof fields.lotId === "string" && /^[A-Za-z0-9_-]{1,120}$/.test(fields.lotId) ? fields.lotId : undefined;
-  const result = await servicePorts.diagnoseDefectPhoto({ bytes: new Uint8Array(await file.arrayBuffer()), signal });
+  const result = await servicePorts.diagnoseDefectPhoto({ bytes: new Uint8Array(await file.arrayBuffer()), principal, signal });
   if (!result?.ok || !result.recognised || result.diagnosis.label === "NONE") return result;
   const pastCases = rawRh === undefined ? undefined
     : await servicePorts.findSeenBefore({ defect: result.diagnosis.label, ambientRhPct: rawRh, signal }).catch(() => undefined);

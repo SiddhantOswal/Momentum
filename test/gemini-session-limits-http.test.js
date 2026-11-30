@@ -6,14 +6,15 @@ import { createServer as createNetServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { fakeFirestore } from "./fixtures/fake-firestore-transactions.js";
+import { jpeg } from "./fixtures/photos.js";
 
 // Runs index.mjs with the budget policy on and every Google API replaced by a local fake, then
 // sends photos to /evidence/diagnose-photo, a route that reaches Gemini through withDailyGeminiCallCap.
 const preload = fileURLToPath(new URL("./fixtures/redirect-all-google-apis.mjs", import.meta.url));
 const appDirectory = fileURLToPath(new URL("..", import.meta.url));
 const PITCH_CODE = "7f1c3e5a9b2d4f6081a3c5e7d9b1f3a5c7e9d1b3f5a7c9e1d3b5f7a9c1e3d5b7";
-const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1]);
-const DIAGNOSIS = { isCorrugatedBoard: true, label: "WARP", severity: "LOW", confidence: 0.8, visibleSigns: ["edge lift"] };
+const JPEG = jpeg();
+const DIAGNOSIS = { isCorrugatedBoard: true, label: "WARP", severity: "LOW", visibleSigns: ["edge lift"] };
 
 const hourAround = () => ({
   windowStart: new Date(Date.now() - 3600_000).toISOString(), windowEnd: new Date(Date.now() + 3600_000).toISOString(),
@@ -71,7 +72,9 @@ async function startApp(googleApisOrigin, limits) {
       USTAAD_AUTHORIZATION_MODE: "HACKATHON_DEMO", USTAAD_DEMO_SESSION_SIGNING_KEY: "a".repeat(64),
       USTAAD_ENABLE_APPROVAL_AUDIT: "true", USTAAD_SYNTHETIC_ONLY: "true",
       USTAAD_ENABLE_LIVE_MODEL_CALLS: "true", USTAAD_ENABLE_DEFECT_DIAGNOSIS: "true",
-      USTAAD_GEMINI_BUDGET_POLICY: "budget-v2", GEMINI_BUDGET_LIMITS: JSON.stringify(limits),
+      USTAAD_GEMINI_BUDGET_POLICY: "budget-v2",
+      // Uploads stay off without a daily limit; each test here sends one photo, which counts once.
+      GEMINI_BUDGET_LIMITS: JSON.stringify({ photoUploads: { perSessionPerDay: 5 }, ...limits }),
       ARC_PITCH_RESERVE_CODE: PITCH_CODE, TEST_GOOGLE_APIS_ORIGIN: googleApisOrigin,
       USTAAD_PUBLIC_ORIGIN: `https://127.0.0.1:${port}`,
     },
@@ -94,9 +97,9 @@ async function startApp(googleApisOrigin, limits) {
   return {
     child, logs, post,
     session: async (ip) => (await post("/api/auth/demo-session", { ip })).headers.get("set-cookie").split(";")[0],
-    diagnose(cookie, ip) {
+    diagnose(cookie, ip, photo = JPEG) {
       const form = new FormData();
-      form.append("file", new File([JPEG], "sheet.jpg", { type: "image/jpeg" }));
+      form.append("file", new File([photo], "sheet.jpg", { type: "image/jpeg" }));
       return post("/evidence/diagnose-photo", { ip, cookie, body: form });
     },
   };
@@ -181,5 +184,17 @@ test("reserve units are spent only with a pitch claim obtained from the code", a
     assert.equal((await app.diagnose(claimed, "203.0.113.41")).status, 200);
     assert.equal(await budgetCode(await app.diagnose(claimed, "203.0.113.41")), "BUDGET_DAY_EXHAUSTED");
     assert.equal(google.counts.vertex, 5);
+  });
+});
+
+test("a second photo past the daily upload limit is 429 with no Gemini call, and the first can be sent again", async () => {
+  await withApp({ ...BASE, photoUploads: { perSessionPerDay: 1 } }, async (app, google) => {
+    const cookie = await app.session("203.0.113.50");
+    assert.equal((await app.diagnose(cookie, "203.0.113.50")).status, 200);
+    const refused = await app.diagnose(cookie, "203.0.113.50", jpeg({ width: 32 }));
+    assert.equal(refused.status, 429);
+    assert.equal((await refused.json()).error.code, "PHOTO_DAILY_LIMIT_REACHED");
+    assert.equal(google.counts.vertex, 1);
+    assert.equal((await app.diagnose(cookie, "203.0.113.50")).status, 200);
   });
 });

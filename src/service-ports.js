@@ -54,7 +54,7 @@ const requirements = {
   getApprovedPhotos: "The approved photo classification service is not enabled.",
   getApprovedPhotoImage: "The approved photos are not enabled.",
   classifyApprovedPhoto: "Approved-photo storage and shared-metered Gemini are not enabled.",
-  diagnoseDefectPhoto: "Photo diagnosis needs Cloud Storage and Gemini on Vertex AI.",
+  diagnoseDefectPhoto: "Photo upload is not switched on.",
   extractOrder: "Cloud Storage and Gemini on Vertex AI are not configured.",
   extractOrderForReview: "Cloud Storage, Gemini and the item catalog are not configured.",
   confirmPurchaseOrderReview: "The current PO review and catalog item are not available.",
@@ -309,8 +309,8 @@ function createSyntheticDemoServicePorts() {
     // Local runs only: a fixed diagnosis so the Defects screen can be exercised without Gemini.
     diagnoseDefectPhoto: async () => ({
       ok: true, source: "mock-demo", isRealModelPrediction: false, recognised: true,
-      diagnosis: { label: "DELAM", severity: "MEDIUM", confidence: 0.8, visibleSigns: ["Local mock: liner lifting along one edge"] },
-      photo: { uri: "memory://local-mock", contentType: "image/jpeg" }, model: "local-mock",
+      diagnosis: { label: "DELAM", severity: "MEDIUM", visibleSigns: ["Local mock: liner lifting along one edge"] },
+      photo: { contentType: "image/jpeg" }, model: "local-mock",
       diagnosedAt: new Date().toISOString(), note: "Local mock diagnosis, not a Gemini result.",
     }),
     extractOrder: async ({ operatorFields, selectedLineIndex, signal } = {}) => {
@@ -676,8 +676,10 @@ export function createConfiguredServicePorts({
     // sql/explain.sql runs ML.EXPLAIN_PREDICT on the same m2_* models.
     if (adapters.modelVersions) adapters.explainRisk = adapters.modelVersions.guard(adapters.explainRisk, "Explanation");
   }
-  if (env.USTAAD_ENABLE_DEFECT_DIAGNOSIS === "true") {
-    adapters.diagnoseDefectPhoto = createDefectDiagnosisService({ storage, gemini, bucket, model }).diagnose;
+  // The daily limit lives in the budget store, so uploads need budget-v2 with photoUploads set.
+  const admitUpload = geminiUsage.store?.admitPhotoUpload;
+  if (env.USTAAD_ENABLE_DEFECT_DIAGNOSIS === "true" && admitUpload) {
+    adapters.diagnoseDefectPhoto = createDefectDiagnosisService({ storage, gemini, bucket, model, admit: admitUpload }).diagnose;
   }
   const extractOrder = createPdfOrderExtractionService({ storage, gemini, itemCatalog,
     allowTestOrderNamespace: env.USTAAD_SYNTHETIC_ONLY === "true" &&
