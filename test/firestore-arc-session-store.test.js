@@ -356,3 +356,15 @@ test("a finished turn cannot be replayed after its retention date", async () => 
   assert.equal(await store.getTurn(SID, TURN_A), null);
   assert.deepEqual(await store.claimTurn(input), { outcome: "expired" });
 });
+
+test("turns sent together in one session are all recorded", async () => {
+  const fake = createFakeFirestore();
+  const store = storeOver(fake);
+  await store.getOrCreate({ sessionId: SID, sessionExpiresAt: SESSION_EXPIRES });
+  const ids = Array.from({ length: 7 }, (_, index) => `00000000-0000-4000-8000-00000000000${index}`);
+  const claims = await Promise.all(ids.map((clientTurnId) => store.claimTurn({
+    sessionId: SID, clientTurnId, input: { kind: "text", text: "status" }, inputFingerprint: HASH,
+  })));
+  assert.deepEqual(claims.map(({ outcome }) => outcome), ids.map(() => "claimed"));
+  assert.equal((await store.get(SID)).turnCount, ids.length);
+});

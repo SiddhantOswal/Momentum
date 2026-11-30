@@ -93,7 +93,8 @@ function decodeCursor(value) {
 
 export function createFirestoreArcSessionStore({
   projectId, database = "(default)", fetchImpl = fetch, tokenProvider,
-  now = Date.now, maxAttempts = 3, timeoutMs = 5000,
+  now = Date.now, maxAttempts = 3, sessionWriteAttempts = 10, timeoutMs = 5000,
+  pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 } = {}) {
   if (typeof now !== "function" || !Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 5) {
     throw new TypeError("A clock and a bounded number of attempts are required.");
@@ -108,7 +109,10 @@ export function createFirestoreArcSessionStore({
 
   /** Re-reads and retries when another instance changed the session first; it never overwrites. */
   async function mutateSession(sessionId, change, signal) {
-    for (let round = 0; round < maxAttempts; round += 1) {
+    for (let round = 0; round < sessionWriteAttempts; round += 1) {
+      // Writers that collided wait different times, so they do not collide again together.
+      if (round > 0) await pause(Math.random() * Math.min(400, 25 * 2 ** round));
+      signal?.throwIfAborted();
       const read = await readSession(sessionId, signal);
       if (read === null) throw new TypeError("The session has not been started.");
       const instant = now();
