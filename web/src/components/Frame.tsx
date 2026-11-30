@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import logoOnDark from "../assets/logo-on-dark.png";
 import logoOnLight from "../assets/logo-on-light.png";
 import { logout } from "../lib/api";
@@ -77,6 +77,13 @@ function LogoutButton() {
   );
 }
 
+/** Opens Arc and runs one of its fixed actions, shown in the conversation as `asked`. */
+type OpenArcWith = (actionId: string, asked: string) => void;
+
+const OpenArcContext = createContext<OpenArcWith>(() => {});
+
+export const useOpenArcWith = () => useContext(OpenArcContext);
+
 /** Sidebar, top bar and the Arc workspace shared by every dashboard page. */
 export function Frame({ route, theme, toggleTheme, children }: { route: Route; theme: Theme; toggleTheme: () => void; children: ReactNode }) {
   const [arcOpen, setArcOpen] = useState(false);
@@ -86,6 +93,18 @@ export function Frame({ route, theme, toggleTheme, children }: { route: Route; t
   const launcherRef = useRef<HTMLButtonElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const conversation = useArcConversation();
+  const { checkConnection, isBusy, send } = conversation;
+  // Held while the connection is read, so repeated presses send one turn.
+  const openingRef = useRef(false);
+
+  const openArcWith = useCallback<OpenArcWith>((actionId, asked) => {
+    setArcOpen(true);
+    if (openingRef.current || isBusy()) return;
+    openingRef.current = true;
+    void checkConnection()
+      .then((connection) => { if (connection === "connected") void send({ kind: "action", actionId }, asked); })
+      .finally(() => { openingRef.current = false; });
+  }, [checkConnection, isBusy, send]);
 
   const closeArc = useCallback(() => {
     setArcOpen(false);
@@ -140,12 +159,13 @@ export function Frame({ route, theme, toggleTheme, children }: { route: Route; t
           </div>
         </header>
         <main id="main" ref={mainRef} tabIndex={-1} inert={arcOpen} style={{ outline: "none" }}>
-          {children}
+          <OpenArcContext.Provider value={openArcWith}>{children}</OpenArcContext.Provider>
         </main>
       </div>
       {arcOpen && (
         <>
-          <div className="scr" aria-hidden="true" onClick={closeArc} />
+          {/* The second click of a double click on a page button lands here; it must not close what the first opened. */}
+          <div className="scr" aria-hidden="true" onClick={(event) => { if (event.detail < 2) closeArc(); }} />
           <ArcPanel hostName={route.crumb} conversation={conversation} onClose={closeArc} />
         </>
       )}

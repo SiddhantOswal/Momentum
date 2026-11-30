@@ -174,8 +174,12 @@ function Start({ send, disabled, session }: { send: (input: TurnInput, asked: st
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
 
+// A stored turn keeps the action ID only, so an action sent by a page button is named as that button is.
+const ACTION_ASKED: Record<string, string> = { summarize_insights: "Ask Insights" };
+
 function askedText(turn: TurnListItem) {
-  return turn.input.kind === "text" ? turn.input.text : turn.input.actionId.replace(/_/g, " ");
+  if (turn.input.kind === "text") return turn.input.text;
+  return ACTION_ASKED[turn.input.actionId] ?? turn.input.actionId.replace(/_/g, " ");
 }
 
 function PastWork({ onOpen }: { onOpen: (turn: TurnListItem) => void }) {

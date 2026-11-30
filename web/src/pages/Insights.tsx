@@ -1,3 +1,4 @@
+import { useOpenArcWith } from "../components/Frame";
 import { PageHeader } from "../components/m";
 import { useLive } from "../lib/live";
 import { lowConfidence, useModelStatus } from "./home/data";
@@ -20,18 +21,14 @@ import { SoftwareChecks } from "./insights/SoftwareChecks";
 import { Throughput } from "./insights/Throughput";
 import "./insights/insights.css";
 
-// Questions about these figures go to Arc, which answers from the same routes; the page has no
-// chat of its own. The frame owns the launcher, so the page presses it.
-function openArc() {
-  document.querySelector<HTMLButtonElement>('button[aria-controls="arc-panel"][aria-expanded="false"]')?.click();
-}
-
 /** Insights (Insights.png). Figures come from /insights/page, the latest plan's job record,
  * /api/status, /api/lots and, on request, /risk/explanation; elements with no stored record show the not-connected state. */
 export function Insights() {
   const { view } = useLive();
   const latest = useLatestLot(view.lots);
   const status = useModelStatus();
+  // Questions about these figures go to Arc; the page has no chat of its own.
+  const openArcWith = useOpenArcWith();
 
   return (
     <div className="in-page">
@@ -39,7 +36,7 @@ export function Insights() {
           header's right side, where an action would otherwise go. */}
       <PageHeader title="Insights" sub={
         <>Quality, impact and next steps.{" "}
-          <button type="button" className="lk in-ask" onClick={openArc}>Ask Insights</button></>
+          <button type="button" className="lk in-ask" onClick={() => openArcWith("summarize_insights", "Ask Insights")}>Ask Insights</button></>
       } />
       <LowConfidenceNotice status={status} />
       <div className="g">
