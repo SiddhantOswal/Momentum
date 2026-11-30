@@ -33,8 +33,8 @@ const SHOWN_ONLY = "shown on the page";
 // Approval is simulated for now, and the label travels with the word.
 const PLAN_NAMES = Object.freeze({
   draft: "a draft plan",
-  approving: "a plan in simulated approval",
-  approved: "a plan with simulated approval",
+  approving: "a plan being approved",
+  approved: "an approved plan",
 });
 
 const LEVERS = Object.freeze({

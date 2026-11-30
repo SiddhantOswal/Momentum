@@ -91,7 +91,7 @@ test("late, undated, approved and negative figures keep their meaning", async ()
     { status: "APPROVED" });
   assert.equal(phrase(late, "delivery_date"), "delivery date 2026-11-27, 3 days past");
   assert.equal(phrase(late, "plan_difference"), "modeled scrap difference: 2 kg higher and INR 0 lower");
-  assert.match(phrase(late, "plan_order"), /^a plan with simulated approval for /);
+  assert.match(phrase(late, "plan_order"), /^an approved plan for /);
   assert.match(phrase(late, "planning_counts"), /late: 1, undated: 0$/);
   const undated = await factsOf([planEntry(account, { dueDate: null, dueDateSource: "not_on_order" })]);
   assert.equal(phrase(undated, "delivery_date"), "a missing delivery date because the order gives none");
