@@ -453,7 +453,7 @@ export function createJobCoordinator({
     if (!parsedConditions.success) {
       traceRegistry.finishRun(runId, "failed");
       return {
-        ...validationFailure("The stored sensor result does not match the run-conditions contract.", parsedConditions.error.issues),
+        ...validationFailure("The stored reading does not match the run-conditions contract.", parsedConditions.error.issues),
         runId,
         blockedAt: "getConditions",
         ...purchaseOrderOutput(),
@@ -466,7 +466,7 @@ export function createJobCoordinator({
     if (provenanceResult && !provenanceResult.success) {
       traceRegistry.finishRun(runId, "failed");
       return {
-        ...validationFailure("The stored sensor provenance does not match its contract.", provenanceResult.error.issues),
+        ...validationFailure("The source of the stored reading does not match its contract.", provenanceResult.error.issues),
         runId,
         blockedAt: "getConditions",
         ...purchaseOrderOutput(),
@@ -486,7 +486,7 @@ export function createJobCoordinator({
       traceRegistry.finishRun(runId, "failed");
       return {
         ...validationFailure(
-          "Prediction needs confirmed manual conditions or a simulated sensor reading.",
+          "Prediction needs confirmed manual conditions or a stored simulated reading.",
           [{
             path: ["conditions", "provenance"],
             code: "sensor_conditions_unverified",
@@ -673,8 +673,9 @@ export function createJobCoordinator({
     }
 
     const completedStages = ["extractOrder", "getConditions", "predictRisk", "optimizeLevers"];
-    const similarRuns = await execute("findSimilarRuns", () => services.findSimilarRuns
-      ? services.findSimilarRuns({ order, conditions, prediction: risk.data, signal })
+    const findForPlan = services.planSimilarRuns ?? services.findSimilarRuns;
+    const similarRuns = await execute("findSimilarRuns", () => findForPlan
+      ? findForPlan({ order, conditions, prediction: risk.data, signal })
       : ({ ok: false, error: { code: "SERVICE_UNAVAILABLE", message: "Om's similar-run query and result contract are not configured." } }));
     if (similarRuns.stopped) {
       return {

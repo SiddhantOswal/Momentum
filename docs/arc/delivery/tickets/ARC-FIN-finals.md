@@ -64,11 +64,43 @@ Results (NOT RUN)
 - Test plan: New `test/google-full-access.test.js` route and port matrix with a second account; `test/user-session-auth.test.js`, `test/google-login-http.test.js`, `test/pitch-claim.test.js`; `evals/approval-bypass.test.js`; timed run of five samples with history evidence on against 60 s.
 - Rollback: Move traffic to the prior revision. History evidence has its flag as a kill switch.
 
-Results (NOT RUN)
+Results (built and tested offline on 30 November 2026; F1.6 NOT RUN; independent review NOT RUN)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `fc324cf` | `npm test` | 1417 tests: 1415 pass, 0 fail, 2 skipped | Backend engineer |
+| `9ce70fd` | `npm run eval:offline` | 215 pass, 0 fail; approval-bypass 40 of 40; suites T4, T5, T11 and T13 are reported NOT BUILT | Backend engineer |
+| `9ce70fd` | `npm run build` in `web/` | Built | Backend engineer |
+| `9ce70fd` | `PLAYWRIGHT_PORT=4393 PLAYWRIGHT_CHANNEL=chrome npm run test:ui` | 238 passed | Backend engineer |
+| `fc324cf` | `node scripts/quality/check.mjs tree` | Passed | Backend engineer |
+| base `e8c2f42` with the new and changed tests | `node --test` on the five affected test files | 61 tests: 23 fail, 38 pass | Backend engineer |
+| | F1.6, five samples with history evidence on, timed against 60 s | NOT RUN: needs live BigQuery and Vertex AI | |
+| | Real Google sign-in on another domain; Firebase settings on the deployed project | NOT RUN: tests use a stand-in for Firebase | |
+
+After the independent check (verdict: merge with fixes)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `8320c21` | `npm test`, `npm run eval:offline`, web build, `npm run test:ui` | 1452 tests: 1450 pass, 0 fail, 2 skipped; 215 of 215; built; 238 passed | Delivery lead |
+| `8320c21` | Remove each new check in turn and run `test/google-full-access.test.js` | Each removal fails one test | Delivery lead |
+
+Open: the route matrix covers 11 routes on stand-in services; `getInsights` and `prepareJob` have no adapter in any sign-in mode. The photo `lotId` ownership check applies to Google principals only.
+
+Kept or changed against the ticket text:
+
+- Feedback that names a `lotId` is still refused (404) for Google accounts, on the design review instruction (ADR-0014 on `arc/ARC-FIN-integration`, `027a1e5`). `sql/similar_runs.sql` and `sql/seen_before.sql` show operator notes joined on `lot_id` to every account. It stays until the owner decides.
+- `GET /impact/summary` needs a session when Google sign-in is on. With it off the route is unchanged, because `/classic` calls it without one (`src/ui/workflow.js`).
+- `USTAAD_ENABLE_HISTORICAL_EVIDENCE` off: history routes answer unavailable, and Google accounts still plan, with no past lots.
+- Approved photos still need `USTAAD_SYNTHETIC_ONLY=true` besides their own switch.
+- `getInsights` and `prepareJob` have no adapter in any sign-in mode; `GET /insights/summary` answers unavailable.
+- The catalog metric was already enabled in `config/arc-metrics.json`.
+- `site/index.html` needed no change. `public/site/login.html` was rebuilt without the domain message.
+
+Existing operator notes can reach these places once history is on (contents not read; no cloud call was made):
+
+- `POST /evidence/seen-before` (`notes`), also inside the upload diagnosis response (`pastCases`). `/classic` prints them (`src/ui/components.js`).
+- `POST /risk/similar-runs` and the `evidence` of a planned draft (`operatorNote`), stored with the job and returned by `POST /jobs` and `GET /jobs/:id`. `/classic` prints them (`src/ui/workflow.js`).
+- No use of either field was found in `web/src`. The explanation prompt leaves notes out (`src/google-cloud/risk-evidence-service.js`), the PDF prints only lot, order, date and defect, and Arc answers drop them.
 
 ### ARC-FIN-ACC-02 Per-account limits (P0)
 - Goal: open access cannot drain the shared budget or BigQuery.
@@ -94,11 +126,26 @@ Results (NOT RUN)
 - Test plan: `test/approved-photo-service.test.js` (inline bytes, hash mismatch, no names or labels in responses), `test/browser/explorer-photo.spec.js`; recorded inspection of all ten.
 - Rollback: Move traffic to the prior revision. Classification flag off.
 
-Results (NOT RUN)
+Results (built and tested offline on 30 November 2026; inspection of the ten photos NOT RUN; independent review NOT RUN)
+
+Commits `ca1f9c1`, `1cc62fd`, `f196b87`.
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `e5b2a2e` | `npm test` | 1455 tests: 1453 pass, 0 fail, 2 skipped | Engineer, lane B |
+| `e5b2a2e` | `npm run eval:offline` | 231 pass, 0 fail; photo-injection 16 of 16; approval-bypass 40 of 40 | Engineer, lane B |
+| `e5b2a2e` content | `npm run build` in `web/` | Built | Engineer, lane B |
+| `e5b2a2e` content | `PLAYWRIGHT_PORT=4397 PLAYWRIGHT_CHANNEL=chrome npm run test:ui` (run just before the commit) | 243 passed | Engineer, lane B |
+| `e5b2a2e` | `node scripts/quality/check.mjs tree` | Passed | Engineer, lane B |
+| base `db21bfd` with the new and changed tests and `src/photo-sanitize.js` | `node --test` on the Node test and eval files changed for PHO-01 and PHO-02 | 125 tests: 77 pass, 48 fail. Browser tests were not run against the base | Engineer, lane B |
+| | F5.5, inspection of all ten photos for people and branding, and their orientation once metadata is removed | NOT RUN: the images are not available locally | |
+| | Metadata removal and serving of the ten real objects; Vertex classification with inline bytes | NOT RUN: no cloud call. Tests use synthetic files | |
+
+Notes:
+
+- The Arc defect screen also shows the selected photo, since its sentence saying photos are not served would have become untrue (`web/src/components/arc/DefectScreens.tsx`).
+- Listing and images need `USTAAD_ENABLE_APPROVED_PHOTO_CLASSIFICATION` and `USTAAD_SYNTHETIC_ONLY`, but no live model setting. Switching the flag off hides the photos as well as classification.
+- A verified photo is cached per instance. A changed or withdrawn object stays served until the instance restarts; the browser keeps it for up to one hour.
 
 ### ARC-FIN-PHO-02 Upload with Gemini (P0)
 - Goal: accept a user photo safely and diagnose it.
@@ -109,11 +156,38 @@ Results (NOT RUN)
 - Test plan: New `test/photo-sanitize.test.js`; `test/defect-diagnosis-service.test.js`; new `evals/photo-injection.test.js` with six or more synthetic cases; live injection run recorded separately; acceptance step 7.
 - Rollback: Move traffic to the prior revision. Upload flag off. Reapply the exported bucket lifecycle config.
 
-Results (NOT RUN)
+Results (built and tested offline on 30 November 2026; live injection run NOT RUN; lifecycle rule not applied; daily limit not confirmed; independent review NOT RUN)
+
+Commits `945074a`, `e5b2a2e`.
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `e5b2a2e` | `npm test` | 1455 tests: 1453 pass, 0 fail, 2 skipped | Engineer, lane B |
+| `e5b2a2e` | `npm run eval:offline` | 231 pass, 0 fail; photo-injection 16 of 16; approval-bypass 40 of 40 | Engineer, lane B |
+| `e5b2a2e` content | `npm run build` in `web/` | Built | Engineer, lane B |
+| `e5b2a2e` content | `PLAYWRIGHT_PORT=4397 PLAYWRIGHT_CHANNEL=chrome npm run test:ui` (run just before the commit) | 243 passed | Engineer, lane B |
+| `e5b2a2e` | `node scripts/quality/check.mjs tree` | Passed | Engineer, lane B |
+| base `db21bfd` with the new and changed tests and `src/photo-sanitize.js` | `node --test` on the Node test and eval files changed for PHO-01 and PHO-02 | 125 tests: 77 pass, 48 fail. Browser tests were not run against the base | Engineer, lane B |
+| | Live injection run against Gemini | NOT RUN: no cloud call. `evals/photo-injection.test.js` shows containment in code only | |
+| | Bucket lifecycle rule for `uploads/` (change record, export, apply, read back) | NOT RUN | |
+| | Upload on a real phone, including a photo with camera orientation; acceptance step 7 | NOT RUN | |
+
+Before upload is switched on:
+
+- The owner confirms the daily limit (F-Q4). Proposed: `"photoUploads": {"perSessionPerDay": 5}` in `GEMINI_BUDGET_LIMITS`. Unset, upload is off; it also needs `USTAAD_GEMINI_BUDGET_POLICY=budget-v2`.
+- The lifecycle rule is applied first. The page already says uploads are deleted after 7 days and can be recovered for up to 7 more (F-Q3, owner to confirm the wording). Lifecycle timing is UNVERIFIED, and older `defects/` objects are not covered.
+
+Behaviour to know:
+
+- The limit counts distinct photos per account per IST day. The same photo sent again reuses its object and is not counted, but each run is a Gemini attempt under the shared limits.
+- The response no longer carries `photo.uri`, `confidence` or `modelUsage` (ADR-0018). Call cost for uploads has to be read from the budget counters.
+- `prompts/photo/v1/diagnosis.txt` was edited in place, so results before and after both record `photo/v1`.
+- A visible sign in plain words, with no digit, link, path, address or markup, is shown even if text in the photo caused it. Number words are not filtered.
+- Animated WebP and sides over 8192 pixels are refused. The 8192 value is a proposal; ADR-0018 gives none.
+
+Independent test of the combined branch at `0f96ac8` (30 November 2026): merge with fixes. `npm test` 1492 tests, 1490 pass, 2 skipped; evals 231 of 231; browser 243. Its one required fix, a test for the approved-photo hash check, is committed. Security review at `d781127`: conditional go; the many-parts upload fault is fixed in `0f96ac8`.
+
+Open before upload is switched on: lifecycle rule applied and read back; owner values for the daily limit and retention; live injection run; upload from a real phone. Open before release: per-account limits (ACC-02); review of stored operator notes before history evidence is on; inspection of the ten photos. Recorded, not fixed: concurrent uploads can get 503 while slots remain (seen on the test double only); bytes inside kept JPEG segments are not decoded; a storage outage uses a daily slot.
 
 ### ARC-FIN-INS-01 Plan index and due date (P0)
 - Goal: know each account's latest planned lots.
@@ -175,6 +249,35 @@ Results (backend for `latestPlan` and `models` only; the ticket is not complete)
 - A request with any query parameter is refused with 400.
 - Arc does not read the snapshot yet (SUM-01).
 
+Web results (branch `arc/ARC-FIN-INS-02-lot-cards`; independent QA NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `22e26db` | `Sections.tsx` split into one file per card; `home-insights.spec.js` | 18 pass | Frontend engineer (builder) |
+| `80d9a12` | `npm run build` in `web/`; `home-insights.spec.js` | Build passed; 31 pass after one fix to the Retry button names | Frontend engineer (builder) |
+| `73d6755` | `npm run build` in `web/`; `PLAYWRIGHT_PORT=4399 PLAYWRIGHT_CHANNEL=chrome npm run test:ui` | Build passed; 264 pass, 0 fail | Frontend engineer (builder) |
+| `73d6755` | `npm test`; `npm run eval:offline` | 1416 of 1418 pass, 2 skip; evals 215 of 215 pass | Frontend engineer (builder) |
+| `3a9af3b` | Browser spec at this commit run against the source of `22e26db` | 30 fail, 14 pass | Frontend engineer (builder) |
+| `3a9af3b` | Five single source changes (stale answer kept, hyphen minus, job ID unchecked, no session wait, no reread) | Each made at least one test fail | Frontend engineer (builder) |
+| `73d6755` | Screenshots, ready and empty, light and dark, 1440 px and 375 px, stubbed responses; not committed | 8 taken; 3 looked at by the builder | Frontend engineer (builder) |
+| | Card check against `GET /jobs/:id` on a live backend (F2.1, F2.6, F3.16) | NOT RUN (browser responses are stubbed) | |
+
+- The trade-off is not in `GET /insights/page`. The settings card reads the defect rates from `GET /jobs/:id` for the same job and words the rises as Arc does (`tradeOffLine`). The design's change in points is not shown.
+- The Measured savings card now reads "Scrap and savings figures are modeled.", because the ordered quantity comes from the purchase order. The design HTML still has the earlier sentence.
+
+Fixes after the results above (independent QA NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `54150b9` | New card test run against a build of the earlier `MeasuredSavings.tsx` | 1 fail | Frontend engineer (builder) |
+| `f07ac51` | Two new conveyor tests (dark, light) run against a build of the earlier `insights.css` | 2 fail | Frontend engineer (builder) |
+| `f07ac51` | Conveyor screenshots at 1440 px before and after, both themes, stubbed responses; not committed | Files identical byte for byte | Frontend engineer (builder) |
+| `f07ac51` | Screenshots after the change, 375 px both themes and 720 px light; not committed | Schematic below the text and button | Frontend engineer (builder) |
+| `f07ac51` | `npm run build` in `web/`; `PLAYWRIGHT_PORT=4399 PLAYWRIGHT_CHANNEL=chrome npm run test:ui`; `npm test` | Build passed; browser 269 pass, 0 fail; unit 1416 of 1418 pass, 2 skip | Frontend engineer (builder) |
+| | `npm run eval:offline` on these commits; real phone; widths 768 to 1023 px | NOT RUN | |
+
+- Below 768 px the schematic follows the text and Pause button, is drawn with the machine at most 440 px wide, and the card takes the stage colour.
+
 ### ARC-FIN-INS-03 Low-confidence warning (P0)
 - Goal: warn from model status, including for accounts with no lots.
 - Acceptance criteria: F3.1; also F3.2 for the model chart and its reading notes.
@@ -184,11 +287,26 @@ Results (backend for `latestPlan` and `models` only; the ticket is not complete)
 - Test plan: Browser spec with no lots; `test/status-model-use.test.js`.
 - Rollback: Move traffic to the prior revision.
 
-Results (NOT RUN)
+Results (built on branch `arc/ARC-FIN-INS-02-lot-cards`; independent QA NOT RUN)
 
 | Commit | Command or check | Observed result | Run by |
 |---|---|---|---|
-| | NOT RUN | | |
+| `3a9af3b` | `home-insights.spec.js` | 44 pass, 0 fail | Frontend engineer (builder) |
+| `3a9af3b` | Same spec run against the source of `80d9a12` | 14 fail, 30 pass | Frontend engineer (builder) |
+| `73d6755` | `npm run test:ui`; `npm run build` in `web/` | 264 pass, 0 fail; build passed | Frontend engineer (builder) |
+| `73d6755` | `npm test`, including `test/status-model-use.test.js`; `npm run eval:offline` | 1416 of 1418 pass, 2 skip; evals 215 of 215 pass | Frontend engineer (builder) |
+| | Check against a live backend, both themes | NOT RUN | |
+
+- `advisory` and `abstain` both raise a warning. An `abstain` model reads "<name> model: no estimate" and "The planner does not use it.", following `targetUseNote` in `config/model-acceptance.json` and `src/schemas.js`. No model is `abstain` in that file today.
+- The model chart on Insights and the model tiles on Home mark only `advisory`; an `abstain` model with a recorded score would show it there without a mark. Not changed.
+
+Abstain warning (independent QA NOT RUN)
+
+| Commit | Command or check | Observed result | Run by |
+|---|---|---|---|
+| `585a9d2` | Two new tests (Home, Insights) run against a build of the earlier `LowConfidenceNotice.tsx` | 2 fail | Frontend engineer (builder) |
+| `f07ac51` | `npm run build` in `web/`; `PLAYWRIGHT_PORT=4399 PLAYWRIGHT_CHANNEL=chrome npm run test:ui`; `npm test` | Build passed; browser 269 pass, 0 fail; unit 1416 of 1418 pass, 2 skip | Frontend engineer (builder) |
+- Changed copy on the Insights model chart when scores cannot be read: "Model scores are not available right now." (spec 13, F3). Home keeps its earlier sentence.
 
 ### ARC-FIN-INS-04 What moved the estimate (P0)
 - Goal: explain the latest owned job without Gemini.

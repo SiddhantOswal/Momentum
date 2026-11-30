@@ -522,6 +522,45 @@ for (const theme of ['dark', 'light']) {
       });
     }
 
+    test('a typed 7.3 stays the operator\'s value on the form redrawn after a refusal', async ({ page }) => {
+      const refused = { events: (id) => [
+        { clientTurnId: id, sequence: 1, type: 'run.started', taskRunId: RUN_ID, kind: 'lot_preparation' },
+        { clientTurnId: id, sequence: 2, type: 'step.started', stepId: 'step_1', tool: 'confirm_conditions', label: 'Saving the conditions' },
+        { clientTurnId: id, sequence: 3, type: 'step.failed', stepId: 'step_1', tool: 'confirm_conditions', label: 'Saving the conditions', errorCode: 'VALIDATION_ERROR', retrySafe: false },
+      ] };
+      const posts = await mockTurns(page, [conditionsStep, refused, refused]);
+      await page.route(/\/lots\/[^/]+$/, (route) => route.fulfill(json(200, { ok: true, lot: { ...LOT, order: { itemCode: 'PKBX0041', quantity: 1300 }, draftConditions: [] }, revision: null })));
+      const panel = await openArc(page, { theme });
+      await type(panel, 'Set the conditions');
+      const fill = async (card) => {
+        const conditions = card.getByRole('region', { name: 'Conditions' });
+        // Typed over the default, so the field changes and then holds the same number again.
+        await conditions.getByLabel('Paper moisture').fill('8');
+        await conditions.getByLabel('Paper moisture').fill('7.3');
+        await conditions.getByLabel('Humidity').fill('62');
+        await conditions.getByLabel('Ambient temperature').fill('24.5');
+        await conditions.getByLabel('Run date').fill('2026-11-25');
+        await conditions.getByLabel('Shift').selectOption('DAY');
+        await card.getByRole('tab', { name: /Planned settings/ }).click();
+        const settings = card.getByRole('region', { name: 'Planned settings' });
+        for (const [label, value] of [['Single facer speed', '48'], ['Roll temperature', '162'], ['Gum viscosity', '32'], ['Drying time', '5'], ['Print speed', '60']]) {
+          await settings.getByLabel(label).fill(value);
+        }
+        await settings.getByLabel('Gum application').selectOption('HIGH');
+        await settings.getByLabel('Pasting pressure').selectOption('MED');
+      };
+      await fill(panel.getByRole('article').last());
+      await panel.getByRole('article').last().getByRole('button', { name: 'Confirm conditions' }).click();
+      await expect.poll(() => posts.length).toBe(2);
+      const redrawn = panel.getByRole('article').last();
+      await expect(redrawn.getByRole('button', { name: 'Confirm conditions' })).toBeEnabled();
+      await expect(redrawn.getByLabel('Paper moisture')).toHaveValue('7.3');
+      await expect(redrawn.getByLabel('Paper moisture')).not.toHaveAttribute('aria-description');
+      await redrawn.getByRole('button', { name: 'Confirm conditions' }).click();
+      await expect.poll(() => posts.length).toBe(3);
+      expect(posts[2].input.params).toMatchObject({ paperMoisturePct: 7.3, paperMoistureSource: 'confirmed' });
+    });
+
     test('Arc-Lot-Approve words the model limits from the stored job', async ({ page }) => {
       await mockTurns(page, [planToJob]);
       const targetUse = { WARP: { useClass: 'optimizer', reason: 'r' }, DELAM: { useClass: 'abstain', reason: 'r' }, CRACK: { useClass: 'advisory', reason: 'r' } };
@@ -637,13 +676,13 @@ for (const theme of ['dark', 'light']) {
 
     test('Arc-Answer-Chart shows current R2 with no pass marks and no source chips', async ({ page }) => {
       const series = [['Warp', 0.47], ['Delamination', 0.52], ['Strength', 0.39], ['Print', 0.64], ['Crack', 0.11]];
-      const chart = { blockId: 'b1', kind: 'chart', title: 'Holdout R2 per model', labels: ['Modeled, tested on 219 lots'],
-        note: 'They come from modeled history, not measured production.', series: series.map(([name, value]) => ({ name, value, unit: null, labels: ['Modeled, tested on 219 lots'] })) };
+      const chart = { blockId: 'b1', kind: 'chart', title: 'Holdout R2 per model', labels: ['Modeled, scored on 219 lots'],
+        note: 'They come from modeled history, not measured production.', series: series.map(([name, value]) => ({ name, value, unit: null, labels: ['Modeled, scored on 219 lots'] })) };
       await mockTurns(page, [
         { events: (id) => oneStep(id, { tool: 'get_status', kind: 'data_question', resultRef: { kind: 'metric', id: 'model_scores' } }),
           answer: { text: 'Print scores highest at 0.64 on held-out lots.', generatedByGemini: true, writerOutcome: 'shown', blocks: [chart] } },
         { events: (id) => oneStep(id, { tool: 'get_status', kind: 'data_question', resultRef: { kind: 'metric', id: 'model_scores' } }),
-          answer: { text: 'Holdout R2 per model: Warp 0.47, Delamination 0.52, Strength 0.39, Print 0.64, Crack 0.11. Modeled, tested on 219 lots. They come from modeled history, not measured production.', generatedByGemini: false, writerOutcome: 'not_called', blocks: [chart] } },
+          answer: { text: 'Holdout R2 per model: Warp 0.47, Delamination 0.52, Strength 0.39, Print 0.64, Crack 0.11. Modeled, scored on 219 lots. They come from modeled history, not measured production.', generatedByGemini: false, writerOutcome: 'not_called', blocks: [chart] } },
       ]);
       const panel = await openArc(page, { theme });
       await type(panel, 'Which model is strongest?');
@@ -655,7 +694,7 @@ for (const theme of ['dark', 'light']) {
         await expect(table.getByRole('row').nth(index)).toContainText(value.toFixed(2));
       }
       await expect(writer.getByText('Generated by Gemini')).toHaveCount(0);
-      await expect(writer.getByText('Modeled, tested on 219 lots', { exact: true })).toHaveCount(0);
+      await expect(writer.getByText('Modeled, scored on 219 lots', { exact: true })).toHaveCount(0);
       await expect(writer.getByText('R² on modeled lots')).toBeVisible();
 
       await panel.getByRole('textbox', { name: 'Message Arc' }).fill('How far can I trust the five models?');
@@ -711,8 +750,9 @@ for (const theme of ['dark', 'light']) {
             blocks: [{ blockId: 'b1', kind: 'reference', ref: { kind: 'photo', id: 'photo-03' }, labels: ['Approved reference photo'], generatedByGemini: true }] } },
       ]);
       await page.route('**/evidence/approved-photos', (route) => route.fulfill(json(200, { ok: true,
-        photos: Array.from({ length: 10 }, (_, index) => ({ id: `photo-${String(index + 1).padStart(2, '0')}`, label: `Approved photo ${index + 1}` })),
-        provenance: 'Owner-consented demo/testing photos; image bytes and identifying branding are not exposed by this endpoint.' })));
+        photos: Array.from({ length: 10 }, (_, index) => ({ id: `photo-${String(index + 1).padStart(2, '0')}`, label: `Approved photo ${index + 1}`, imageUrl: `/evidence/approved-photos/photo-${String(index + 1).padStart(2, '0')}/image` })),
+        provenance: 'Ten owner-approved photos, shown to signed-in users with file metadata removed.' })));
+      await page.route('**/evidence/approved-photos/*/image', (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="80"/>' }));
       const panel = await openArc(page, { theme, hash: '#/photo' });
       await panel.getByRole('button', { name: /^Check a defect/ }).click();
       await expect(panel.getByRole('heading', { name: 'Check a defect' })).toBeVisible();
@@ -725,6 +765,7 @@ for (const theme of ['dark', 'light']) {
       await panel.getByRole('button', { name: 'Approved photo 3' }).click();
       await expect(panel.getByRole('button', { name: 'Approved photo 3' })).toHaveAttribute('aria-pressed', 'true');
       await expect(panel.getByText('Approved photo 3 of 10')).toBeVisible();
+      await expect(panel.getByRole('img', { name: 'Approved photo 3', exact: true })).toHaveAttribute('src', '/evidence/approved-photos/photo-03/image');
       await panel.getByRole('button', { name: 'Run diagnosis' }).click();
       await expect(panel.getByRole('heading', { name: 'Photo diagnosis' })).toBeVisible();
       const result = panel.getByRole('article').last();

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createVertexGeminiClient } from "../src/google-cloud/vertex-gemini-client.js";
 import { ARC_MODEL_ROLES, arcModelSettings, loadArcModelSettings } from "../src/arc-model-settings.js";
+import { sanitizePhoto } from "../src/photo-sanitize.js";
 import { RECORDED_ROLES, recordedModelText, runRecordedRole, vertexPayload } from "./fixtures/gemini-recorded-roles.js";
 
 const config = JSON.parse(readFileSync(new URL("../config/arc-models.json", import.meta.url), "utf8"));
@@ -174,11 +175,37 @@ test("extraction, explanation and photo send the same request as before apart fr
     const previous = before.roles[role];
     assert.equal(requests.length, previous.requests.length, role);
     assert.equal(requests[0].url, previous.requests[0].url, role);
-    assert.deepEqual(withoutNewSettings(requests[0].body), previous.requests[0].body, role);
+    const expected = structuredClone(previous.requests[0].body);
+    // Approved photos are sent inline, not by object path (ADR-0018).
+    const inline = expected.contents[0].parts[0].inlineData;
+    if (inline) {
+      const photo = readFileSync(new URL("./fixtures/synthetic_POs/PO5_ClientB_scanned.jpg", import.meta.url));
+      inline.data = Buffer.from(sanitizePhoto(new Uint8Array(photo)).bytes).toString("base64");
+    }
+    // An upload's object name is derived from the account, the day and the photo's hash (ADR-0018).
+    const stored = expected.contents[0].parts[0].fileData;
+    if (stored?.fileUri.endsWith("<upload object>")) {
+      assert.match(requests[0].body.contents[0].parts[0].fileData.fileUri, /^gs:\/\/prepagent-hack-data\/uploads\/0{32}\/2026-11-21\/[0-9a-f-]{36}\.jpg$/);
+      stored.fileUri = requests[0].body.contents[0].parts[0].fileData.fileUri;
+    }
+    assert.deepEqual(withoutNewSettings(requests[0].body), expected, role);
     assert.deepEqual(requests[0].body.safetySettings, RAI5_SAFETY, role);
     const { generation, ...parsed } = result;
     assert.deepEqual(parsed, previous.result, role);
     const promptRole = role.startsWith("photo") ? "photo" : role;
     assert.deepEqual(generation, { settingsVersion: "arc-models-v1", promptVersion: `${promptRole}/v1` }, role);
   }
+});
+
+test("a photo reaches Vertex from exactly one of an object URI or inline bytes", async () => {
+  const requests = [];
+  const client = recordingClient(vertexPayload("{}"), requests);
+  const call = { role: "photo", mimeType: "image/jpeg", prompt: "look", responseSchema: { type: "OBJECT" } };
+  await client.generateJson({ ...call, inlineData: new Uint8Array([1, 2, 3]) });
+  assert.deepEqual(requests[0].body.contents[0].parts[0], { inlineData: { mimeType: "image/jpeg", data: "AQID" } });
+  for (const source of [{}, { inlineData: new Uint8Array() }, { inlineData: "AQID" },
+    { inlineData: new Uint8Array([1]), fileUri: "gs://prepagent-hack-data/a.jpg" }]) {
+    await assert.rejects(client.generateJson({ ...call, ...source }), { name: "VertexGeminiError" });
+  }
+  assert.equal(requests.length, 1);
 });

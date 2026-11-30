@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { checkWriterText } from "../src/arc/answer-checks.js";
 
-const scores = [{ tool: "get_status", label: "Modeled, tested on 219 lots", rows: [{ defect: "PRINT", r2: 0.6404, sampleCount: 219 }] }];
+const scores = [{ tool: "get_status", label: "Modeled, scored on 219 lots", rows: [{ defect: "PRINT", r2: 0.6404, sampleCount: 219 }] }];
 
 test("written text may have up to three sentences and no more", () => {
   const sentence = "Print scores 0.64.";

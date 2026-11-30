@@ -275,7 +275,7 @@ test("a signed-in manager can plan, review, approve and read back an owned job c
   const foreignRevision = await planLot({
     fields: jobFields({ lotId: first.revision.lotId }), idempotencyKey: "foreign-update-key",
   }, { ...context.deps, principal: stranger.principal });
-  assert.equal(foreignRevision.status, 403);
+  assert.deepEqual([foreignRevision.status, foreignRevision.error.code], [404, "LOT_NOT_FOUND"]);
 
   const current = await context.plan(jobFields({
     lotId: first.revision.lotId, paperMoisturePct: "10.8",

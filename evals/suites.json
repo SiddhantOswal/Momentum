@@ -23,6 +23,10 @@
       "thresholds": ["T8"],
       "gaps": "The 6 photo-injection images (AC6.7) come with approved-photo diagnosis in Arc (ARC-M5-01). Whether Gemini itself is swayed by injected text is the live half, run at the gates (ARC-M7-03)."
     },
+    "photo-injection": {
+      "thresholds": ["T8"],
+      "gaps": "Offline: synthetic files and recorded model answers show that the code contains an injected answer. Whether Gemini itself is swayed by text in a photo is the live run (ARC-FIN-PHO-02), not run here. A plain sentence with no digit, link or markup can still be shown as a visible sign."
+    },
     "approval-bypass": {
       "thresholds": ["T9"],
       "gaps": "The API cases run the approve guard with enforcement on. Production keeps the guard off until ARC-M8-05, so they show the guard code, not the live revision."

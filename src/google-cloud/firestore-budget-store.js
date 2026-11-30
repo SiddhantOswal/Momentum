@@ -279,6 +279,77 @@ export function createFirestoreBudgetStore({
     }
   }
 
+  /**
+   * Counts one piece of work against a per-session IST day counter before it starts, and refuses
+   * once `max` is reached. A replayed key passes without counting again.
+   */
+  async function admitDaily({ sessionId, instant, scope, purpose, replayKey, max, refusedCode, evalSuite, signal }) {
+    const { day } = istWindows(instant);
+    const entry = {
+      key: scope, kind: "day", limit: max, scope, subject: sessionId, window: day,
+      id: budgetCounterId({ pool, scope, subject: sessionId, window: day }),
+    };
+    const keyHash = createHash("sha256").update(JSON.stringify([BUDGET_POLICY_VERSION, pool, sessionId, purpose, replayKey])).digest("hex");
+    const nowIso = new Date(instant).toISOString();
+    try {
+      return await withToken(signal, (context) => transact(context, async (transaction) => {
+        const scoped = { ...context, transaction };
+        const [reservation, [current]] = await Promise.all([
+          readDoc(BUDGET_RESERVATION_COLLECTION, keyHash, BudgetReservationDocSchema, scoped),
+          readCounters([entry], scoped),
+        ]);
+        const used = current.read?.doc.units ?? 0;
+        if (reservation) {
+          if (reservation.doc.keyHash !== keyHash || reservation.doc.purpose !== purpose) throw new BudgetUnavailable();
+          return { result: Object.freeze({ ok: true, replayed: true, remaining: Math.max(0, max - used), dayWindow: day }) };
+        }
+        if (used >= max) {
+          return { result: Object.freeze({ ok: false, code: refusedCode, retryAfterSeconds: secondsToNextIstDay(instant) }) };
+        }
+        const reservationDoc = {
+          schemaVersion: STATE_SCHEMA_VERSION, createdAt: nowIso, updatedAt: nowIso,
+          expiresAt: new Date(instant + RESERVATION_RETENTION_MS).toISOString(),
+          keyHash, pool, sessionId, ipKey: null, purpose, dayWindow: day, units: 1, usedPitchReserve: false,
+          // The eval pool names its suite on every reservation.
+          evalSuite: pool === "eval" ? evalSuite : null,
+        };
+        return {
+          writes: [
+            counterWrite(current, 1, nowIso, instant),
+            {
+              update: {
+                name: documentName(BUDGET_RESERVATION_COLLECTION, keyHash),
+                fields: encodeDocument(BudgetReservationDocSchema, reservationDoc, { timestamps: BASE_TIMESTAMP_FIELDS }),
+              },
+              currentDocument: currentDocumentPrecondition(null),
+            },
+          ],
+          result: Object.freeze({ ok: true, replayed: false, remaining: max - used - 1, dayWindow: day }),
+        };
+      }));
+    } catch {
+      return unavailable(signal);
+    }
+  }
+
+  /**
+   * Counts one uploaded photo for the account's IST day, before it is stored or sent to Gemini.
+   * `photoHash` is the hash of the cleaned bytes, so sending the same photo again that day is free.
+   */
+  async function admitPhotoUpload({ principal, photoHash, signal } = {}) {
+    if (!(isDemoPrincipal(principal) || isSessionPrincipal(principal)) ||
+        typeof photoHash !== "string" || !/^[a-f0-9]{64}$/.test(photoHash)) {
+      throw new TypeError("A verified session and a photo hash are required.");
+    }
+    const instant = now();
+    if (!Number.isFinite(instant)) return unavailable(signal);
+    return admitDaily({
+      sessionId: principal.sessionId, instant, signal, scope: "photo_session_day", purpose: "photo_upload",
+      replayKey: `${istWindows(instant).day}.${photoHash}`, max: limits.photoUploads.perSessionPerDay,
+      refusedCode: "PHOTO_DAILY_LIMIT_REACHED", evalSuite: "photo-upload",
+    });
+  }
+
   return Object.freeze({
     pool,
     policyVersion: BUDGET_POLICY_VERSION,
@@ -307,55 +378,17 @@ export function createFirestoreBudgetStore({
       }
       const instant = now();
       if (!Number.isFinite(instant)) return unavailable(signal);
-      const { sessionId } = principal;
-      const { day } = istWindows(instant);
-      const max = limits.lotPlans?.perSessionPerDay ?? DEFAULT_PLANS_PER_SESSION_PER_DAY;
-      const entry = {
-        key: "plans", kind: "day", limit: max, scope: "plan_session_day", subject: sessionId, window: day,
-        id: budgetCounterId({ pool, scope: "plan_session_day", subject: sessionId, window: day }),
-      };
-      const keyHash = createHash("sha256").update(JSON.stringify([BUDGET_POLICY_VERSION, pool, sessionId, "lot_plan", planKey])).digest("hex");
-      const nowIso = new Date(instant).toISOString();
-      try {
-        return await withToken(signal, (context) => transact(context, async (transaction) => {
-          const scoped = { ...context, transaction };
-          const [reservation, [current]] = await Promise.all([
-            readDoc(BUDGET_RESERVATION_COLLECTION, keyHash, BudgetReservationDocSchema, scoped),
-            readCounters([entry], scoped),
-          ]);
-          const used = current.read?.doc.units ?? 0;
-          if (reservation) {
-            if (reservation.doc.keyHash !== keyHash || reservation.doc.purpose !== "lot_plan") throw new BudgetUnavailable();
-            return { result: Object.freeze({ ok: true, replayed: true, remaining: Math.max(0, max - used) }) };
-          }
-          if (used >= max) {
-            return { result: Object.freeze({ ok: false, code: "PLAN_DAILY_LIMIT_REACHED", retryAfterSeconds: secondsToNextIstDay(instant) }) };
-          }
-          const reservationDoc = {
-            schemaVersion: STATE_SCHEMA_VERSION, createdAt: nowIso, updatedAt: nowIso,
-            expiresAt: new Date(instant + RESERVATION_RETENTION_MS).toISOString(),
-            keyHash, pool, sessionId, ipKey: null, purpose: "lot_plan", dayWindow: day, units: 1, usedPitchReserve: false,
-            // The eval pool names its suite on every reservation; plans there come from the lot flow tests.
-            evalSuite: pool === "eval" ? "lot-plan" : null,
-          };
-          return {
-            writes: [
-              counterWrite(current, 1, nowIso, instant),
-              {
-                update: {
-                  name: documentName(BUDGET_RESERVATION_COLLECTION, keyHash),
-                  fields: encodeDocument(BudgetReservationDocSchema, reservationDoc, { timestamps: BASE_TIMESTAMP_FIELDS }),
-                },
-                currentDocument: currentDocumentPrecondition(null),
-              },
-            ],
-            result: Object.freeze({ ok: true, replayed: false, remaining: max - used - 1 }),
-          };
-        }));
-      } catch {
-        return unavailable(signal);
-      }
+      const result = await admitDaily({
+        sessionId: principal.sessionId, instant, signal, scope: "plan_session_day", purpose: "lot_plan", replayKey: planKey,
+        max: limits.lotPlans?.perSessionPerDay ?? DEFAULT_PLANS_PER_SESSION_PER_DAY,
+        refusedCode: "PLAN_DAILY_LIMIT_REACHED", evalSuite: "lot-plan",
+      });
+      if (!result.ok) return result;
+      const { dayWindow: _dayWindow, ...admitted } = result;
+      return Object.freeze(admitted);
     },
+
+    ...(limits.photoUploads ? { admitPhotoUpload } : {}),
 
     async reserve({ principal, ipKey = null, purpose, units = 1, reservationKey, evalSuite = null, signal } = {}) {
       validateReserve({ ipKey, purpose, units, reservationKey, evalSuite });
@@ -504,6 +537,7 @@ export function budgetCapStore(store, { costOf = attemptCostMicroInr, log = cons
     admitSession: (args) => store.admitSession(args),
     admitPitchClaim: (args) => store.admitPitchClaim(args),
     admitPlan: (args) => store.admitPlan(args),
+    ...(store.admitPhotoUpload ? { admitPhotoUpload: (args) => store.admitPhotoUpload(args) } : {}),
 
     async reserveAttempt({ role, budget = {}, signal } = {}) {
       const purpose = budget.purpose ?? ROLE_PURPOSE[role];

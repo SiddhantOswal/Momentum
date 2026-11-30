@@ -20,7 +20,7 @@ values render as plain text.
 ## Sign-in
 
 The page reads Firebase settings from `/api/auth/config` and exchanges a verified Google ID token
-for a session at `/api/auth/session`. Verified Google accounts at gmail.com and google.com use the
+for a session at `/api/auth/session`. Verified Google accounts on any domain use the
 same button for their first visit and returning sign-in. Only Firebase session cookies open the
 dashboard when `USTAAD_AUTH_MODE=FIREBASE_SESSION`.
 

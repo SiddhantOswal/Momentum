@@ -7,7 +7,7 @@ import { getJobLifecycleAvailability } from "../service-ports.js";
 
 const integrationNames = {
   extractOrder: "PDF order extraction",
-  currentConditions: "stored sensor conditions",
+  currentConditions: "stored condition readings",
   predictRisk: "five-defect risk prediction",
   optimizeRisk: "lever optimization",
   findSimilarRuns: "historical similar-run evidence",
@@ -170,7 +170,7 @@ export function getStatus(_input, {
   };
 }
 
-const PUBLIC_STATUS_FIELDS = ["ok", "app", "status", "backendReachable", "mode", "executionMode", "authorizationMode", "modelAcceptance"];
+const PUBLIC_STATUS_FIELDS = ["ok", "app", "status", "backendReachable", "mode", "executionMode", "authorizationMode", "modelAcceptance", "modelUse"];
 
 /** What a caller without a session may see: that the service runs, in which mode, and the model scores Home shows before a session exists. */
 export function publicStatus(status) {

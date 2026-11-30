@@ -24,6 +24,12 @@ const HUMIDITY = [30, 40, 50, 60, 70, 80, 90];
 /** The order an approved photo has in the list, from its server label ("Approved photo 3"). */
 const photoNumber = (photo: ApprovedPhoto, index: number) => photo.label.match(/\d+$/)?.[0] ?? String(index + 1);
 
+function ApprovedImage({ photo }: { photo: ApprovedPhoto }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <span className="sx id" role="alert" style={{ fontSize: 14 }}><IdleMark />This photo could not be shown.</span>;
+  return <img src={photo.imageUrl} alt={photo.label} onError={() => setFailed(true)} />;
+}
+
 function PhotoTab() {
   const { send, busy } = useArcScreen();
   const [photos, setPhotos] = useState<{ list?: ApprovedPhoto[]; words?: string } | null>(null);
@@ -48,7 +54,7 @@ function PhotoTab() {
           <span style={{ fontSize: 15, fontWeight: 600 }}>Approved photo {number} of {photos.list.length}</span>
         </div>
         <div className="pic">
-          <span className="sx id" style={{ fontSize: 14 }}><IdleMark />The photo itself is not served to the browser yet, so it is not shown.</span>
+          <ApprovedImage key={photo.id} photo={photo} />
         </div>
         <div className="thr" role="group" aria-label="Choose an approved photo">
           {photos.list.map((item, index) => (

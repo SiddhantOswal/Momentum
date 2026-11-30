@@ -10,7 +10,7 @@ import { action, events, fixture, modelCall, text } from "../test/fixtures/arc-t
 import { goodReply, planEntry, summaryDeps } from "../test/fixtures/page-summary.js";
 
 const scores = {
-  tool: "get_status", label: "Modeled, tested on 219 lots",
+  tool: "get_status", label: "Modeled, scored on 219 lots",
   rows: [
     { defect: "WARP", r2: 0.4682, sampleCount: 219 }, { defect: "DELAM", r2: 0.5194, sampleCount: 219 },
     { defect: "STRENGTH", r2: 0.388, sampleCount: 219 }, { defect: "PRINT", r2: 0.6404, sampleCount: 219 },

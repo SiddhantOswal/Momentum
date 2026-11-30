@@ -60,7 +60,7 @@ import { updateLotConditions } from "./src/commands/update-conditions.js";
 import { registerJobCardRoutes } from "./src/job-card-routes.js";
 import { registerInsightsRoutes } from "./src/insights-routes.js";
 import { createWeatherCache, readWeather } from "./src/commands/read-weather.js";
-import { classifyApprovedPhoto, diagnoseUploadedPhoto, listApprovedPhotos } from "./src/commands/photos.js";
+import { registerPhotoRoutes } from "./src/photo-routes.js";
 import { findSeenBefore } from "./src/commands/history.js";
 import {
   firebaseWebClientConfig,
@@ -88,7 +88,7 @@ const demoMode = !isCloudRun && process.env.USTAAD_AUTHORIZATION_MODE !== "HACKA
 const executionMode = demoMode ? "demo" : isCloudRun ? "live-service" : "offline";
 const supervisorAuthenticator = await initializeFirebaseSupervisorAuthenticator(process.env);
 const supervisorWebConfig = firebaseWebClientConfig(process.env);
-// Firebase sign-in grants each eligible Google account access to its own records.
+// Firebase sign-in grants every verified Google account access to its own records.
 const userSessionAuth = await initializeUserSessionAuth(process.env);
 const sessionWebConfig = userSessionAuth ? firebaseWebClientConfig({ ...process.env, USTAAD_FIREBASE_AUTH_ENABLED: "true" }) : undefined;
 // On Cloud Run sessions are bound only to a configured public origin, never to the request host.
@@ -305,7 +305,7 @@ function demoAgentUnavailable(c) {
 
 const SUPERVISOR_PRINCIPAL_CONTEXT_KEY = "verifiedSupervisorPrincipal";
 const privilegedPortNames = [
-  "getApprovedPhotos", "classifyApprovedPhoto", "extractOrder", "currentConditions", "predictRisk", "optimizeRisk", "explainRisk",
+  "getApprovedPhotos", "getApprovedPhotoImage", "classifyApprovedPhoto", "extractOrder", "currentConditions", "predictRisk", "optimizeRisk", "explainRisk",
   "findSimilarRuns", "findSeenBefore", "prepareJob", "createDraftJobSheet",
   "getStoredJobSheet", "approveJob", "getJobCard", "saveFeedback", "getInsights",
 ];
@@ -1095,16 +1095,6 @@ app.post("/jobs/:id/feedback", async (c) => {
   return responseForResult(c, savedFeedback);
 });
 
-app.post("/evidence/diagnose-photo", async (c) => {
-  const authorizationFailure = await requireSupervisor(c);
-  if (authorizationFailure) return authorizationFailure;
-  let form;
-  try { form = await c.req.parseBody(); } catch {
-    return validationResponse(c, [{ field: "body", path: [], code: "invalid_multipart", message: "Send the photo as a multipart upload." }], "Photo upload is invalid.");
-  }
-  return commandResponse(c, await diagnoseUploadedPhoto({ fields: form }, commandContext(c)));
-});
-
 app.get("/conditions/weather", async (c) => {
   const result = await readWeather({}, commandContext(c));
   if (!result.ok) return commandResponse(c, result);
@@ -1179,21 +1169,15 @@ app.get("/insights/summary", async (c) => {
 });
 
 app.get("/impact/summary", async (c) => {
+  // The older interface reads this without a session where Google sign-in is off, so only Google mode asks for one.
+  if (userSessionAuth) {
+    const authorizationFailure = await requireSupervisor(c);
+    if (authorizationFailure) return authorizationFailure;
+  }
   return commandResponse(c, await impactSummary({}, commandContext(c)));
 });
 
-app.get("/evidence/approved-photos", async (c) => {
-  const authorizationFailure = await requireSupervisor(c);
-  if (authorizationFailure) return authorizationFailure;
-  return commandResponse(c, await listApprovedPhotos({}, commandContext(c)));
-});
-app.post("/evidence/classify-photo", async (c) => {
-  const authorizationFailure = await requireSupervisor(c);
-  if (authorizationFailure) return authorizationFailure;
-  const request = await readJsonBody(c);
-  if (!request.ok) return request.response;
-  return commandResponse(c, await classifyApprovedPhoto(request.body, commandContext(c)));
-});
+registerPhotoRoutes(app, { requireSupervisor, readJsonBody, commandContext, commandResponse });
 
 app.post("/evidence/seen-before", async (c) => {
   const authorizationFailure = await requireSupervisor(c);
@@ -1208,9 +1192,6 @@ app.post("/evidence/seen-before", async (c) => {
 app.post("/risk/similar-runs", async (c) => {
   const authorizationFailure = await requireSupervisor(c);
   if (authorizationFailure) return authorizationFailure;
-  if (isSessionPrincipal(c.get(SUPERVISOR_PRINCIPAL_CONTEXT_KEY))) {
-    return c.json({ ok: false, error: { code: "SERVICE_UNAVAILABLE", message: "Historical lots are unavailable for this account." } }, 503);
-  }
   const request = await readJsonBody(c);
   if (!request.ok) return request.response;
   const validated = validateInput(
