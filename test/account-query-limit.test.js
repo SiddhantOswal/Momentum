@@ -67,7 +67,9 @@ async function account(uid) {
   return (await auth.authenticate(uid)).principal;
 }
 
-test("over HTTP the 61st data request of an hour is refused for that account only", async (t) => {
+const PER_HOUR = JSON.parse(readFileSync(new URL("../config/account-limits.json", import.meta.url), "utf8")).databaseQueries.perHour;
+
+test("over HTTP the data request after the hourly limit is refused for that account only", async (t) => {
   t.after(stopAllStarted);
   const { port } = await startIndexServer({
     PATH: process.env.PATH, K_SERVICE: "momentum", PROJECT_ID, USTAAD_AUTH_MODE: "FIREBASE_SESSION",
@@ -76,7 +78,7 @@ test("over HTTP the 61st data request of an hour is refused for that account onl
   const read = (uid, path = "/conditions/current?shift=DAY") => fetch(`http://127.0.0.1:${port}${path}`, {
     headers: { Origin: ORIGIN, Cookie: `__Host-momentum-session=${uid}` },
   });
-  for (let i = 0; i < 60; i += 1) assert.equal((await read("heavy")).status, 200, `request ${i + 1}`);
+  for (let i = 0; i < PER_HOUR; i += 1) assert.equal((await read("heavy")).status, 200, `request ${i + 1}`);
   const refused = await read("heavy");
   assert.equal(refused.status, 429);
   assert.equal((await refused.json()).error.code, "ACCOUNT_QUERY_LIMIT");
@@ -99,7 +101,7 @@ test("a presenter account named in the settings is not counted by the running se
     PATH: process.env.PATH, K_SERVICE: "momentum", PROJECT_ID, USTAAD_AUTH_MODE: "FIREBASE_SESSION",
     USTAAD_PUBLIC_ORIGIN: ORIGIN, USTAAD_SYNTHETIC_ONLY: "true", USTAAD_PITCH_RESERVE_ACCOUNTS: "vip@university.edu.sg",
   }, { entry: "test/fixtures/google-server.mjs" });
-  for (let i = 0; i < 62; i += 1) {
+  for (let i = 0; i < PER_HOUR + 2; i += 1) {
     const response = await fetch(`http://127.0.0.1:${port}/conditions/current?shift=DAY`, {
       headers: { Origin: ORIGIN, Cookie: "__Host-momentum-session=vip" },
     });

@@ -52,6 +52,12 @@ Add this only when `USTAAD_PITCH_RESERVE_ACCOUNTS` is set in the same command, t
 "reserve":{"units":200,"windowStart":"2026-12-04T02:30:00+08:00","windowEnd":"2026-12-05T02:29:59+08:00","grant":"pitch_reserve","sessionDayLimit":250,"costShareInr":750}
 ```
 
+Requests from one network address (`index.mjs`, ships with the image): 1,200 a minute on each instance, from 300, because a venue shares one address.
+
+## Capacity not changed here
+
+The release command sets `--concurrency=20 --max-instances=4`, so 80 requests at once. Each open dashboard holds one request for its live feed, so about 80 open tabs would leave no room. Recommendation to the release owner for 3 to 5 December: `--concurrency=80`, after a load check on preview. Effect on memory and cost: UNVERIFIED.
+
 ## Spend ceiling
 
 Cost per attempt: 2.29 INR on average over 4 recorded attempts; a full-length explanation is 7.84 INR before input. Neither includes a page summary or a photo call. NOT MEASURED again.
