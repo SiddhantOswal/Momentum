@@ -119,6 +119,8 @@ Results (NOT RUN)
 
 Owner values of 30 November 2026: 60 database-backed requests an hour and 500 a day for each account (`config/account-limits.json`); presenter accounts, as set in `USTAAD_PITCH_RESERVE_ACCOUNTS`, are not counted. Counted: the routes and Arc tools listed in `src/account-query-limit.js`. Planning stays under the daily lot-plan limit and the impact summary is cached, so neither is counted. Counts are kept per service instance. Not done here: a bounded result cache and a project daily BigQuery quota. `test/account-query-limit.test.js` passes (6 tests); full suites NOT RUN until the milestone merge.
 
+Stored operator notes, read on 30 November 2026 from `prepagent.feedback` (read-only query, 100 MB cap): 114 rows, 11 distinct notes, no email address or ten-digit number found by pattern. Ten are the note texts of the modeled history; one row holds a repeated "AUDIT TEST" string written during the 29 November audit. History evidence would show it to every account. Decision needed before that flag is on: delete the row, or leave it out in `sql/seen_before.sql` and `sql/similar_runs.sql`. No data was changed.
+
 ### ARC-FIN-PHO-01 Ten approved photos (P0)
 - Goal: show and classify each approved photo on the product path.
 - Acceptance criteria: F5.1 to F5.5. Update the provenance sentence in the photo list and the consent reference to the 30 November confirmation.
