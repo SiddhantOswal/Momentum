@@ -292,14 +292,21 @@ function stepRetry(errorCode: string, retrySafe: boolean, retryAfterSeconds?: nu
 }
 
 // A CONFLICT from a step is the plan's idempotency check, not the turn route's reused-turn conflict.
-const stepWords = (code: string, retryAfterSeconds?: number) => arcWords(code === "CONFLICT" ? "PLAN_CONFLICT" : code, retryAfterSeconds);
+// A safety block is worded for what Gemini was reading (02 J11); the default is about a typed message.
+const BLOCKED_BY_STEP: Record<string, string> = {
+  read_order: "Gemini blocked this order, so it was not read. Nothing was stored.",
+  diagnose_approved_photo: "Gemini blocked this photo, so it was not checked. Try another photo.",
+};
+const stepWords = (code: string, retryAfterSeconds?: number, tool?: string) =>
+  (code === "GEMINI_SAFETY_BLOCKED" && tool ? BLOCKED_BY_STEP[tool] : undefined) ??
+  arcWords(code === "CONFLICT" ? "PLAN_CONFLICT" : code, retryAfterSeconds);
 
 function stoppedOutcome(event: ArcEvent): TurnOutcome {
   switch (event.type) {
-    case "step.failed": return { kind: "stopped", code: event.errorCode, words: stepWords(event.errorCode), retry: stepRetry(event.errorCode, event.retrySafe) };
+    case "step.failed": return { kind: "stopped", code: event.errorCode, words: stepWords(event.errorCode, undefined, event.tool), retry: stepRetry(event.errorCode, event.retrySafe) };
     case "run.failed": return { kind: "stopped", code: event.errorCode, words: arcWords(event.errorCode), retry: null };
     case "step.blocked": return {
-      kind: "stopped", code: event.errorCode, words: stepWords(event.errorCode, event.retryAfterSeconds),
+      kind: "stopped", code: event.errorCode, words: stepWords(event.errorCode, event.retryAfterSeconds, event.tool),
       retry: stepRetry(event.errorCode, event.retrySafe, event.retryAfterSeconds),
     };
     case "step.waiting_for_user": return { kind: "stopped", code: event.waitingFor, words: WAITING_WORDS[event.waitingFor], retry: null };

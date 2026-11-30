@@ -380,3 +380,22 @@ test('at phone width Arc is a full-width sheet and the page does not scroll side
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
 });
+
+for (const [tool, words] of [
+  ['read_order', 'Gemini blocked this order, so it was not read. Nothing was stored.'],
+  ['diagnose_approved_photo', 'Gemini blocked this photo, so it was not checked. Try another photo.'],
+]) {
+  test(`a safety block on ${tool} says what was blocked`, async ({ page }) => {
+    await mockTurn(page, {
+      stream: (id) => sse(
+        { sequence: 1, type: 'run.started', clientTurnId: id, taskRunId: 'c4d5e6f7-0a1b-4c2d-8e3f-5a6b7c8d9e0f', kind: 'lot_preparation' },
+        { sequence: 2, type: 'step.failed', clientTurnId: id, stepId: 's1', tool, label: 'Working', errorCode: 'GEMINI_SAFETY_BLOCKED', retrySafe: false },
+      ),
+      text: 'x', answer: null,
+    });
+    const panel = await openArc(page);
+    await panel.getByRole('textbox', { name: 'Message Arc' }).fill('Go on');
+    await panel.getByRole('textbox', { name: 'Message Arc' }).press('Enter');
+    await expect(panel.getByRole('alert')).toHaveText(words);
+  });
+}
