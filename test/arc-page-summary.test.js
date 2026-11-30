@@ -15,6 +15,7 @@ import { codeSummary, summaryFacts, SUMMARY_PARTS } from "../src/insights/summar
 import { arcConfig, action, events, fixture } from "./fixtures/arc-turn-runner.js";
 import { cardFile, goodReply, historyMonths, planEntry, summaryDeps } from "./fixtures/page-summary.js";
 import { REFUSED_SENTENCES } from "./fixtures/page-summary-refused.js";
+import { evidenceDeps } from "./fixtures/release-evidence.js";
 
 const GROUPS = ["plan", "settings", "models", "history", "schedule", "capacity", "checks", "card"];
 const account = fixture().principal;
@@ -77,7 +78,7 @@ test("empty, unavailable and not yet described sections are stated as they are",
   }
   const unbuilt = summaryFacts({ ...snapshot,
     sections: { ...snapshot.sections, capacity: { status: "ready", data: {} } } });
-  assert.equal(phrase(unbuilt, "capacity_state"), "capacity (shown on the page)");
+  assert.equal(phrase(unbuilt, "capacity_state"), "capacity (on the page)");
 });
 
 test("history names the months that have lots and the main defect of the latest one", async () => {
@@ -155,7 +156,10 @@ async function longestFacts() {
   }));
   const months = historyMonths(Object.fromEntries(HISTORY_MONTHS.map((month) =>
     [month, { DELAM: [952, 9523809], WARP: [476, 4761904] }])));
-  return factsOf(entries, { status: "APPROVED", months, card: cardFile(99, 999999) });
+  const options = { status: "APPROVED", months, card: cardFile(99, 999999) };
+  // Recorded release evidence reads longer than a missing record, so the longest case includes it.
+  return summaryFacts(await buildInsightsSnapshot({ principal: account },
+    { ...summaryDeps(entries, options), ...evidenceDeps() }));
 }
 
 test("the code summary keeps 5 to 10 sentences and 1,200 characters in every section state", async () => {
@@ -167,6 +171,8 @@ test("the code summary keeps 5 to 10 sentences and 1,200 characters in every sec
         .map((name) => [name, { status: "unavailable", reason }])) });
     })),
   ];
+  assert.deepEqual(states[2].filter(({ group }) => group === "checks").map(({ phrase: words }) => words),
+    ["software checks (on the page)", "photo score (on the page)"]);
   assert.ok(["history_months", "card_file"].every((id) => states[2].some((entry) => entry.id === id)));
   for (const [index, facts] of states.entries()) {
     const text = codeSummary(facts);

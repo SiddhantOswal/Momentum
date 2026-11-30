@@ -28,7 +28,7 @@ const STATES = Object.freeze({
   not_connected: "not connected",
 });
 // A section that has data but no phrases written for it yet must still not be described as missing.
-const SHOWN_ONLY = "shown on the page";
+const SHOWN_ONLY = "on the page";
 
 // Approval is simulated for now, and the label travels with the word.
 const PLAN_NAMES = Object.freeze({

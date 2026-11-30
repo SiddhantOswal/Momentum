@@ -84,7 +84,7 @@ test("the committed checks file is the not-run placeholder or a complete record"
 test("Arc says the recorded results are on the page and quotes no figure from them", async () => {
   const facts = summaryFacts(await snapshot(evidenceDeps()));
   assert.deepEqual(facts.filter(({ group }) => group === "checks").map(({ phrase }) => phrase),
-    ["software checks (shown on the page)", "photo score (shown on the page)"]);
+    ["software checks (on the page)", "photo score (on the page)"]);
 });
 
 const summaryLines = (mark, counts) => ["tests", "suites", "pass", "fail", "cancelled", "skipped", "todo"]
