@@ -24,6 +24,7 @@ const integrationNames = {
   getInsights: "historical production insights",
   getImpactSummary: "live Impact dashboard summary",
   queryMonthlyHistory: "monthly modeled history",
+  queryPlannedLots: "planned lots by run date",
 };
 
 const productionAdapterKeys = [

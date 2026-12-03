@@ -91,16 +91,25 @@ const pageBody = (latestPlan = ready(PLAN), sections = {}) => json(200, {
   sections: { latestPlan, history: ready(HISTORY), jobCard: ready(JOB_CARD), delivery: ready(DELIVERY), planning: ready(PLANNING),
     softwareChecks: unavailable('not_connected'), photoAccuracy: unavailable('not_connected'), ...sections },
 });
+// Newest date first, as the server sends them: two dates in November and one in October.
+const runDay = (runDate, lots, boxes, enteredScrapKg, momentumScrapKg, kg, amount) =>
+  ({ runDate, lots, boxes, enteredScrapKg, momentumScrapKg, savings: { kg, amount, currency: 'INR' } });
+const RUN_DATES = { days: [
+  runDay('2026-11-20', 4, 2100, 21.4, 19.9, 1.5, 82), runDay('2026-11-06', 3, 1250, 12.3, 12, 0.3, 14),
+  runDay('2026-10-30', 2, 600, 6, 5.5, 0.5, 30),
+] };
+const runDatesBody = (runDates = ready(RUN_DATES)) => json(200, { ok: true, runDates });
 const DOWN = json(503, { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Down.' } });
 const LOT_CARDS = ['Planned lot', 'Modeled scrap', 'Modeled saving', 'Changed settings', /modeled comparison$/, /settings? changed$/i];
-const lotCard = (page, name) => page.getByRole('region', { name });
+// Exact, so "Planned lot" does not also find "Planned lots by run date".
+const lotCard = (page, name) => page.getByRole('region', { name, exact: true });
 const NOT_ENABLED = json(404, { ok: false, error: { code: 'ARC_NOT_ENABLED', message: 'Arc is not enabled on this deployment.' } });
 const PASS_WORDING = /pass level|meets pass|below pass|needs 0\.\d|earlier check|synthetic/i;
 
 /** Answers every API call the two pages make; `overrides` replaces one route's response. */
 async function mockApi(page, overrides = {}) {
   const reply = (key, fallback) => (key in overrides ? overrides[key] : fallback);
-  const calls = { explanation: 0, attribution: [], page: 0, impact: 0 };
+  const calls = { explanation: 0, attribution: [], page: 0, impact: 0, runDates: 0 };
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/auth/config') return route.fulfill(json(200, { enabled: false, provider: 'firebase-google' }));
@@ -119,6 +128,13 @@ async function mockApi(page, overrides = {}) {
     const answer = reply('page', pageBody());
     await overrides.pageGate;
     // A request the page has abandoned cannot be answered.
+    return route.fulfill(answer).catch(() => {});
+  });
+  // Held by the same gate as the page, so a page that is still reading shows no figure at all.
+  await page.route('**/insights/run-dates', async route => {
+    calls.runDates += 1;
+    const answer = reply('runDates', runDatesBody());
+    await overrides.pageGate;
     return route.fulfill(answer).catch(() => {});
   });
   await page.route('**/jobs/*', route => route.fulfill(reply('job', json(200, JOB))));
@@ -271,9 +287,10 @@ test('Home hides scrap figures from a job planned in another session', async ({ 
 });
 
 test('Insights shows not-connected states when impact and scores are missing', async ({ page }) => {
-  await mockApi(page, { page: DOWN, status: DOWN, lots: json(200, { ok: true, lots: [], events: [] }) });
+  await mockApi(page, { page: DOWN, runDates: DOWN, status: DOWN, lots: json(200, { ok: true, lots: [], events: [] }) });
   await open(page, '#/insights');
   for (const name of LOT_CARDS) await expect(lotCard(page, name)).toContainText('The lot could not be read.');
+  await expect(page.getByRole('region', { name: 'Planned lots by run date' })).toContainText('The planned lots could not be read.');
   await expect(page.getByRole('region', { name: 'How well the five models hold up' })).toContainText('Model scores are not available right now.');
   await expect(page.getByRole('region', { name: 'How well the five models hold up' })).not.toContainText('Not connected');
   await expect(page.getByRole('region', { name: 'What moved the estimate' })).toContainText('The lot could not be read.');
@@ -408,12 +425,120 @@ test('production planning keeps the server order, with status and late flag, and
   await expect(planning.getByRole('link', { name: 'Open Planning' })).toHaveAttribute('href', '#/planning');
 });
 
+const RUNS = 'Planned lots by run date';
+for (const theme of ['dark', 'light']) {
+  test(`planned lots by run date shows the newest month as grouped bars with its totals, in the ${theme} theme`, async ({ page }) => {
+    await mockApi(page);
+    await open(page, '#/insights', theme);
+    const runs = card(page, RUNS);
+    await expect(runs.getByRole('list', { name: 'Bars' }).getByRole('listitem')).toHaveText(['Entered setup', 'Momentum setup']);
+    await expect(runs.getByLabel('Month')).toHaveValue('2026-11');
+    await expect(runs.getByLabel('Month').locator('option')).toHaveText(['November 2026', 'October 2026']);
+    await expect(runs.locator('.in-run-total')).toHaveText('November 2026: 7 lots, 3,350 boxes. Predicted scrap 33.7 kg with the entered setup' +
+      " and 31.9 kg with Momentum's. Predicted saving 1.8 kg, ₹96.");
+    await expect(runs.getByRole('table', { name: 'Predicted scrap by run date, November 2026' }).getByRole('row'))
+      .toHaveText(['Run dateLotsEntered setupMomentum setup', '6 Nov312.3 kg12 kg', '20 Nov421.4 kg19.9 kg']);
+    const chart = runs.locator('.in-run-chart');
+    await expect(chart.locator('.recharts-label')).toHaveText('Predicted scrap (kg)');
+    await expect(chart.locator('.recharts-cartesian-axis-tick-value').filter({ hasText: / (Nov|Oct)$/ })).toHaveText(['6 Nov', '20 Nov']);
+    // Two dates, two bars each; once the bars have grown, the entered bar on 20 Nov is the taller of its pair.
+    for (const series of ['in-run-entered', 'in-run-momentum']) await expect(chart.locator(`.${series} path`)).toHaveCount(2);
+    const height = (series, index) => chart.locator(`.${series} path`).nth(index).evaluate(bar => bar.getBoundingClientRect().height);
+    await expect.poll(async () => (await height('in-run-entered', 1)) - (await height('in-run-momentum', 1))).toBeGreaterThan(1);
+    const colours = await chart.evaluate(node => ['.in-run-entered path', '.in-run-momentum path']
+      .map(selector => getComputedStyle(node.querySelector(selector)).fill));
+    const tokens = await page.evaluate(() => ['--bar0', '--ac'].map(name => {
+      const probe = document.createElement('i');
+      probe.style.color = `var(${name})`;
+      document.querySelector('.m').append(probe);
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    }));
+    expect(colours).toEqual(tokens);
+    await expect(runs).not.toContainText(/modell?ed|demo|prototype|sample/i);
+  });
+}
+
+test('the run-date month can be changed from the keyboard and the chart, table and totals follow', async ({ page }) => {
+  await mockApi(page);
+  await open(page, '#/insights');
+  const runs = card(page, RUNS);
+  await runs.getByLabel('Month').focus();
+  // Typing picks an option on a closed select on every platform; arrow keys open the list on macOS.
+  await page.keyboard.type('Oct');
+  await expect(runs.getByLabel('Month')).toHaveValue('2026-10');
+  await expect(runs.locator('.in-run-total')).toHaveText('October 2026: 2 lots, 600 boxes. Predicted scrap 6 kg with the entered setup' +
+    " and 5.5 kg with Momentum's. Predicted saving 0.5 kg, ₹30.");
+  await expect(runs.getByRole('table', { name: 'Predicted scrap by run date, October 2026' }).getByRole('row')).toHaveCount(2);
+  await expect(runs.locator('.recharts-cartesian-axis-tick-value').filter({ hasText: / (Nov|Oct)$/ })).toHaveText(['30 Oct']);
+});
+
+test('the run-date chart is reached with Tab, shows a focus ring and reads each date with the arrow keys', async ({ page }) => {
+  await mockApi(page);
+  await open(page, '#/insights');
+  const runs = card(page, RUNS);
+  await runs.getByLabel('Month').focus();
+  await page.keyboard.press('Tab');
+  const surface = runs.locator('.recharts-surface');
+  await expect(surface).toBeFocused();
+  expect(await surface.evaluate(node => getComputedStyle(node).outlineStyle)).toBe('solid');
+  await page.keyboard.press('ArrowRight');
+  await expect(runs.locator('.in-tip')).toHaveText('20 Nov, 4 lotsEntered setup 21.4 kgMomentum setup 19.9 kg');
+  await page.keyboard.press('ArrowLeft');
+  await expect(runs.locator('.in-tip')).toHaveText('6 Nov, 3 lotsEntered setup 12.3 kgMomentum setup 12 kg');
+});
+
+test('one month has no month selector', async ({ page }) => {
+  await mockApi(page, { runDates: runDatesBody(ready({ days: RUN_DATES.days.slice(0, 2) })) });
+  await open(page, '#/insights');
+  await expect(card(page, RUNS).locator('.in-run-total')).toContainText('November 2026: 7 lots');
+  await expect(card(page, RUNS).getByLabel('Month')).toHaveCount(0);
+});
+
+for (const [name, runDates, said, retry] of [
+  ['no planned lot', empty('no_plan'), 'No lots are planned yet.', 0],
+  ['a source that failed', unavailable(), 'The planned lots could not be read.', 1],
+  ['no job-sheet storage', unavailable('not_configured'), 'Stored job sheets are not connected.', 0],
+]) {
+  test(`planned lots by run date with ${name} says so and shows no figure`, async ({ page }) => {
+    const calls = await mockApi(page, { runDates: runDatesBody(runDates) });
+    await open(page, '#/insights');
+    const runs = card(page, RUNS);
+    await expect(runs).toHaveText(`${RUNS}${said}${retry ? 'Retry' : ''}`);
+    await expect(runs.locator('.recharts-surface')).toHaveCount(0);
+    if (retry) {
+      const before = calls.runDates;
+      await runs.getByRole('button', { name: 'Retry, planned lots by run date' }).click();
+      await expect.poll(() => calls.runDates).toBe(before + 1);
+    }
+  });
+}
+
+test('the run-date card fits at phone width in both themes', async ({ page }) => {
+  await mockApi(page);
+  for (const theme of ['dark', 'light']) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('about:blank');
+    await page.goto('/app/#/insights');
+    const runs = card(page, RUNS);
+    await expect(runs.locator('.in-run-entered path')).toHaveCount(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), theme).toBeLessThanOrEqual(375);
+    for (const part of [runs, runs.locator('.recharts-surface'), runs.locator('.in-run-total'), runs.getByLabel('Month')]) {
+      const box = await part.boundingBox();
+      expect(box.x, theme).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, theme).toBeLessThanOrEqual(375);
+    }
+  }
+});
+
 test('connected cards sit above the section for what is not connected', async ({ page }) => {
   await mockApi(page);
   await open(page, '#/insights');
   const top = async locator => (await locator.boundingBox()).y;
   const heading = await top(page.getByRole('heading', { name: 'Not connected yet' }));
-  for (const name of CARDS) expect(await top(card(page, name)), name).toBeLessThan(heading);
+  for (const name of [...CARDS, RUNS]) expect(await top(card(page, name)), name).toBeLessThan(heading);
   expect(await top(card(page, 'Capacity'))).toBeGreaterThan(heading);
 });
 

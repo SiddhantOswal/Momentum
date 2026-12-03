@@ -1,6 +1,6 @@
 // Response shapes of GET /insights/page (ADR-0016), shared by the page and the Arc summary.
 import { z } from "zod";
-import { DateSchema, DefectSchema, TargetUseClassSchema, TimestampSchema } from "../schemas.js";
+import { CurrencySchema, DateSchema, DefectSchema, TargetUseClassSchema, TimestampSchema } from "../schemas.js";
 import { AccountPlanEntrySchema, DueDateSourceSchema } from "../state-schemas.js";
 
 export const INSIGHTS_PAGE_VERSION = "insights-page-v1";
@@ -69,6 +69,25 @@ export const HistorySchema = z.object({
     boxes: count,
     mainDefect: z.object(Object.fromEntries(DefectSchema.options.map((defect) => [defect, MainDefectSchema]))).strict(),
   }).strict()).length(7),
+}).strict();
+
+const scrapKg = z.number().finite().nonnegative();
+// Per run date the operator entered, newest first: stored predicted scrap for the entered setup and
+// for Momentum's. A date whose lots carry more than one currency has no amount.
+export const RunDatesSchema = z.object({
+  days: z.array(z.object({
+    runDate: DateSchema,
+    lots: z.number().int().positive(),
+    boxes: z.number().int().positive(),
+    enteredScrapKg: scrapKg,
+    momentumScrapKg: scrapKg,
+    savings: z.object({
+      kg: z.number().finite(),
+      amount: z.number().finite().nullable(),
+      currency: CurrencySchema.nullable(),
+    }).strict().refine((savings) => (savings.amount === null) === (savings.currency === null)),
+  }).strict()).min(1).max(62)
+    .refine((days) => days.every((day, index) => index === 0 || days[index - 1].runDate > day.runDate)),
 }).strict();
 
 export const JobCardSchema = z.object({
@@ -163,6 +182,7 @@ export const HistorySectionSchema = section(HistorySchema);
 export const LatestPlanSectionSchema = section(LatestPlanSchema);
 export const DeliverySectionSchema = section(DeliverySchema);
 export const PlanningSectionSchema = section(PlanningSchema);
+export const RunDatesSectionSchema = section(RunDatesSchema);
 export const ModelsSectionSchema = section(ModelsSchema);
 
 export const AttributionResponseSchema = z.object({
@@ -199,4 +219,10 @@ export const InsightsPageResponseSchema = z.object({
     planning: PlanningSectionSchema,
     capacity: UnavailableSchema,
   }).strict(),
+}).strict();
+
+/** GET /insights/run-dates (ARC-FIN-INS-12). */
+export const RunDatesResponseSchema = z.object({
+  ok: z.literal(true),
+  runDates: RunDatesSectionSchema,
 }).strict();

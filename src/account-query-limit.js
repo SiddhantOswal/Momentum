@@ -6,7 +6,8 @@ const MAX_TRACKED_ACCOUNTS = 10_000;
 
 // Analysis routes and Arc tools that run a BigQuery query for the caller. Not listed: planning (daily
 // lot-plan counter), the impact summary (cached) and reads of a stored job record.
-// /insights/attribution takes from the same limit itself, only when it starts a new read.
+// /insights/attribution and /insights/run-dates take from the same limit themselves, only when they
+// start a new read.
 export const QUERY_ROUTES = new Set([
   "/conditions/current", "/risk/predict", "/risk/optimize", "/risk/similar-runs", "/risk/explanation",
   "/evidence/seen-before",

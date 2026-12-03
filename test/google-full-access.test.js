@@ -37,7 +37,7 @@ const SWITCHES = [
   [{ USTAAD_ENABLE_DEFECT_DIAGNOSIS: "true" }, ["diagnoseDefectPhoto"]],
   [{ USTAAD_ENABLE_APPROVED_PHOTO_CLASSIFICATION: "true" }, ["getApprovedPhotos", "getApprovedPhotoImage", "classifyApprovedPhoto"]],
   [{ USTAAD_ENABLE_JOB_STORAGE: "true", USTAAD_ENABLE_BIGQUERY_WRITES: "true", USTAAD_ENABLE_APPROVAL_AUDIT: "true" },
-    ["createDraftJobSheet", "getStoredJobSheet", "approveJob", "getJobCard"]],
+    ["createDraftJobSheet", "getStoredJobSheet", "approveJob", "getJobCard", "queryPlannedLots"]],
   [{ USTAAD_ENABLE_BIGQUERY_WRITES: "true", USTAAD_ENABLE_FEEDBACK_WRITES: "true" }, ["saveFeedback"]],
 ];
 const ALL_ON = Object.assign({}, ...SWITCHES.map(([env]) => env));

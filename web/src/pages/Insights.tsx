@@ -16,12 +16,13 @@ import { MeasuredSavings } from "./insights/MeasuredSavings";
 import { PhotoScore } from "./insights/PhotoScore";
 import { useInsightsPage } from "./insights/page";
 import { ProductionPlanning } from "./insights/ProductionPlanning";
+import { PlannedRunDates } from "./insights/RunDates";
 import { SettingsCard } from "./insights/SettingsCard";
 import { SoftwareChecks } from "./insights/SoftwareChecks";
 import { Throughput } from "./insights/Throughput";
 import "./insights/insights.css";
 
-/** Insights (Insights.png). Figures come from /insights/page, /insights/attribution, the latest plan's
+/** Insights (Insights.png). Figures come from /insights/page, /insights/run-dates, /insights/attribution, the latest plan's
  * job record and /api/status; elements with no stored record show the not-connected state. */
 export function Insights() {
   const { view } = useLive();
@@ -64,6 +65,7 @@ export function Insights() {
         <DeliveryTimeline delivery={page.delivery} />
         <Throughput history={page.history} />
         <ProductionPlanning planning={page.planning} />
+        <PlannedRunDates runDates={page.runDates} />
         {/* No source data, so the card keeps the designed empty look and shows no figure. */}
         <div className="c12" style={{ paddingTop: 8 }}>
           <h2 className="t" style={{ margin: 0 }}>Not connected yet</h2>

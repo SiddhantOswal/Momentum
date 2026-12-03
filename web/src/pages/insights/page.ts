@@ -26,6 +26,13 @@ export type PhotoAccuracyFigures = { ranAt: string; model: string; total: number
 type DueState = { dueDate: string | null; daysRemaining: number | null; late: boolean | null };
 export type Delivery = DueState & { itemCode: string; plannedAt: string; status: PlanStatus; approvedAt: string | null };
 export type Planning = { rows: (DueState & { jobId: string; itemCode: string; quantity: number; plannedAt: string; status: PlanStatus })[] };
+/** GET /insights/run-dates, newest run date first. A date whose lots carry more than one currency has no amount. */
+export type RunDates = {
+  days: {
+    runDate: string; lots: number; boxes: number; enteredScrapKg: number; momentumScrapKg: number;
+    savings: { kg: number; amount: number | null; currency: string | null };
+  }[];
+};
 
 type Section<T> = { status: "ready"; data: T } | { status: "empty" } | { status: "unavailable"; reason?: string };
 type Sections = {
@@ -34,6 +41,7 @@ type Sections = {
   softwareChecks: Section<SoftwareChecksFigures>; photoAccuracy: Section<PhotoAccuracyFigures>;
 };
 type PageResponse = { generatedAt: string; sections: Sections };
+type RunDatesResponse = { runDates: Section<RunDates> };
 
 /** One section of the page as a card shows it. */
 export type PageSection<T> =
@@ -43,26 +51,32 @@ export type PageSection<T> =
   | { status: "ready"; data: T };
 
 export type LatestLot = PageSection<LatestPlan>;
-export type InsightsPage = { [Name in keyof Sections]: Sections[Name] extends Section<infer T> ? PageSection<T> : never };
+export type InsightsPage = { [Name in keyof Sections]: Sections[Name] extends Section<infer T> ? PageSection<T> : never }
+  & { runDates: PageSection<RunDates> };
 
 /**
- * GET /insights/page, read again when the live lot list changes in any way and when the tab
- * comes back into view, where another account may have signed in meanwhile. An answer is used
- * only by the request that asked for it, so no earlier figure stays on screen while the next
- * one loads.
+ * GET /insights/page and GET /insights/run-dates, read again when the live lot list changes in
+ * any way and when the tab comes back into view, where another account may have signed in
+ * meanwhile. An answer is used only by the request that asked for it, so no earlier figure stays
+ * on screen while the next one loads. The run dates come apart because their query is slower.
  */
 export function useInsightsPage(view: FloorView): InsightsPage {
   const [request, setRequest] = useState(0);
   const [answer, setAnswer] = useState<{ request: number; result: Result<PageResponse> }>();
+  const [days, setDays] = useState<{ request: number; result: Result<RunDatesResponse> }>();
   useEffect(() => {
     const controller = new AbortController();
     getJson<PageResponse>("/insights/page", controller.signal).then((result) => {
       if (!controller.signal.aborted) setAnswer({ request, result });
     });
+    getJson<RunDatesResponse>("/insights/run-dates", controller.signal).then((result) => {
+      if (!controller.signal.aborted) setDays({ request, result });
+    });
     return () => controller.abort();
   }, [request]);
 
   const result = answer?.request === request ? answer.result : undefined;
+  const dayResult = days?.request === request ? days.result : undefined;
   const readAgain = () => setRequest((n) => n + 1);
   useEffect(() => {
     const onVisible = () => { if (document.visibilityState === "visible") readAgain(); };
@@ -92,11 +106,13 @@ export function useInsightsPage(view: FloorView): InsightsPage {
     if (result.ok && view.lots.some((lot) => Date.parse(lot.updatedAt) > Date.parse(result.data.generatedAt))) readAgain();
   }, [lots, result]);
 
-  function read<T>(pick: (sections: Sections) => Section<T> | undefined): PageSection<T> {
-    if (!result) return { status: "reading" };
-    const section = result.ok && result.data.sections ? pick(result.data.sections) : undefined;
+  function shown<T>(section: Section<T> | undefined): PageSection<T> {
     if (section?.status === "ready" || section?.status === "empty") return section;
     return { status: "unavailable", reason: section?.reason, retry: readAgain };
+  }
+  function read<T>(pick: (sections: Sections) => Section<T> | undefined): PageSection<T> {
+    if (!result) return { status: "reading" };
+    return shown(result.ok && result.data.sections ? pick(result.data.sections) : undefined);
   }
 
   return {
@@ -105,6 +121,7 @@ export function useInsightsPage(view: FloorView): InsightsPage {
     jobCard: read((s) => s.jobCard),
     delivery: read((s) => s.delivery),
     planning: read((s) => s.planning),
+    runDates: dayResult ? shown(dayResult.ok ? dayResult.data.runDates : undefined) : { status: "reading" },
     softwareChecks: read((s) => s.softwareChecks),
     photoAccuracy: read((s) => s.photoAccuracy),
   };

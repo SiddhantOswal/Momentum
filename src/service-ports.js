@@ -30,6 +30,7 @@ import {
 } from "./google-cloud/risk-evidence-service.js";
 import { createImpactSummaryService } from "./google-cloud/impact-summary-service.js";
 import { createInsightsHistoryService } from "./google-cloud/insights-history-service.js";
+import { createPlannedLotsService } from "./google-cloud/planned-lots-service.js";
 import { servedGeminiModel } from "./google-cloud/served-gemini-model.js";
 import { readDailyGeminiCallCapConfig, withDailyGeminiCallCap } from "./daily-gemini-call-cap.js";
 import { createFirestoreGeminiAttemptStore } from "./google-cloud/firestore-gemini-attempt-store.js";
@@ -76,6 +77,7 @@ const requirements = {
   getImpactSummary: "The four live Impact dashboard queries are not configured.",
   queryMetric: "The Arc metric queries are not enabled.",
   queryMonthlyHistory: "The monthly modeled history query is not enabled.",
+  queryPlannedLots: "Job-sheet storage in BigQuery is not configured.",
   getLotOrder: "BigQuery lot-to-order association lookup is not configured.",
 };
 
@@ -140,6 +142,7 @@ export function createServicePorts(adapters = {}) {
     getImpactSummary: typeof adapters.getImpactSummary === "function",
     queryMetric: typeof adapters.queryMetric === "function",
     queryMonthlyHistory: typeof adapters.queryMonthlyHistory === "function",
+    queryPlannedLots: typeof adapters.queryPlannedLots === "function",
   });
   return Object.freeze({
     availability,
@@ -177,6 +180,7 @@ export function createServicePorts(adapters = {}) {
     getImpactSummary: adapters.getImpactSummary ?? unavailable("getImpactSummary"),
     queryMetric: adapters.queryMetric ?? unavailable("queryMetric"),
     queryMonthlyHistory: adapters.queryMonthlyHistory ?? unavailable("queryMonthlyHistory"),
+    queryPlannedLots: adapters.queryPlannedLots ?? unavailable("queryPlannedLots"),
     // Resolves humidity/temperature fallbacks and checks paper moisture against
     // the plant's recorded ranges before any prediction (src/condition-guard.js).
     conditionGuard: adapters.conditionGuard ?? createConditionGuard(),
@@ -652,6 +656,8 @@ export function createConfiguredServicePorts({
       mergeDraftWriteArgs(input, env.USTAAD_PLANT_ID)
     );
     adapters.getStoredJobSheet = (input) => repository.get(input.jobId, input);
+    // Insights reads the same stored job sheets, with the default byte cap.
+    adapters.queryPlannedLots = createPlannedLotsService({ bigquery });
     if (approvalAuditEnabled) adapters.approveJob = cards.approveJob;
     adapters.getJobCard = cards.getJobCard;
   }

@@ -1,7 +1,7 @@
 import { validateWith, validationFailure } from "./commands/validation.js";
 import { getAttribution } from "./insights/attribution.js";
-import { InsightsPageResponseSchema } from "./insights/contracts.js";
-import { buildInsightsSnapshot } from "./insights/snapshot.js";
+import { InsightsPageResponseSchema, RunDatesResponseSchema } from "./insights/contracts.js";
+import { buildInsightsSnapshot, buildRunDates } from "./insights/snapshot.js";
 import { JobIdSchema } from "./schemas.js";
 
 // The account comes from the session; no parameter may name one.
@@ -23,6 +23,17 @@ export function registerInsightsRoutes(app, { requireSupervisor, commandResponse
     const context = commandContext(c);
     const result = await buildInsightsSnapshot({ principal: context.principal, signal: context.signal }, context);
     return commandResponse(c, result.ok ? InsightsPageResponseSchema.parse(result) : result);
+  });
+
+  app.get("/insights/run-dates", async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const authorizationFailure = await requireSupervisor(c);
+    if (authorizationFailure) return authorizationFailure;
+    const refused = refuseUnknownParameters(c, [], "This route takes no query parameters.");
+    if (refused) return refused;
+    const context = commandContext(c);
+    const result = await buildRunDates({ principal: context.principal, signal: context.signal }, context);
+    return commandResponse(c, result.ok ? RunDatesResponseSchema.parse(result) : result);
   });
 
   app.get("/insights/attribution", async (c) => {
