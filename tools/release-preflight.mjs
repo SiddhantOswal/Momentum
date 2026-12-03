@@ -31,7 +31,7 @@ export const FIRESTORE_DOCUMENTS = "https://firestore.googleapis.com/v1/projects
 export const REQUIRED_INTEGRATIONS = Object.freeze([
   "extractOrder", "currentConditions", "predictRisk", "optimizeRisk", "findSimilarRuns", "findSeenBefore",
   "explainRisk", "explainAttribution", "prepareJob", "createDraftJobSheet", "getStoredJobSheet", "approveJob",
-  "getJobCard", "getImpactSummary", "queryMetric", "queryMonthlyHistory",
+  "getJobCard", "getImpactSummary", "queryMetric", "queryMonthlyHistory", "queryPlannedLots",
   "getApprovedPhotos", "getApprovedPhotoImage", "classifyApprovedPhoto", "diagnoseDefectPhoto",
 ]);
 

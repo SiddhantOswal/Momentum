@@ -7,13 +7,16 @@ import { readTargetUse } from "../target-eligibility.js";
 import { accountOwnsJob, isSessionPrincipal } from "../user-session-auth.js";
 import {
   HistorySectionSchema, INSIGHTS_PAGE_VERSION, INSIGHTS_TIME_ZONE, JobCardSectionSchema, LatestPlanSectionSchema,
-  ModelsSectionSchema, PhotoAccuracySectionSchema, PlanningSectionSchema, SoftwareChecksSectionSchema,
+  ModelsSectionSchema, PhotoAccuracySectionSchema, PlanningSectionSchema, RunDatesSectionSchema, SoftwareChecksSectionSchema,
 } from "./contracts.js";
 import { jobCardFigures } from "./job-card-figures.js";
 import { photoAccuracy, softwareChecks } from "./release-evidence.js";
+import { accountJobPrefix, currentPerLot, runDates } from "./run-dates.js";
 import { deliveryOf, planningRows } from "./schedule.js";
 
 export const SECTION_TIMEOUT_MS = 10_000;
+// A few revision reads at a time, so a long run-date list never opens hundreds of requests at once.
+const REVISION_READS_AT_ONCE = 20;
 
 // Every other revision state (pending, failed, superseded) has no draft a person can act on.
 const PLAN_STATUS = Object.freeze({ CURRENT: "draft", APPROVING: "approving", APPROVED: "approved" });
@@ -34,16 +37,24 @@ const dayIn = (timeZone, instant) => new Intl.DateTimeFormat("en-CA", {
 function planReader({ store, ownerSessionId }) {
   let index;
   const revisions = new Map();
+  const revisionOf = (jobId, signal) => {
+    signal.throwIfAborted();
+    if (!revisions.has(jobId)) revisions.set(jobId, store.getRevision({ jobId, signal }));
+    return revisions.get(jobId);
+  };
   return {
     entries(signal) {
       index ??= store.getAccountPlans({ ownerSessionId, signal });
       return index;
     },
+    /** The job's revision, or null when it is not one a person can act on. */
+    async current(jobId, signal) {
+      const revision = await revisionOf(jobId, signal);
+      return PLAN_STATUS[revision?.status] ? revision : null;
+    },
     /** The entry with its revision's status, or null when there is nothing a person can act on. */
     async visible(entry, signal) {
-      signal.throwIfAborted();
-      if (!revisions.has(entry.jobId)) revisions.set(entry.jobId, store.getRevision({ jobId: entry.jobId, signal }));
-      const revision = await revisions.get(entry.jobId);
+      const revision = await revisionOf(entry.jobId, signal);
       const status = PLAN_STATUS[revision?.status];
       if (!status || revision.lotId !== entry.lotId) return null;
       return { ...entry, status, approvedAt: status === "approved" ? revision.approvedAt : null };
@@ -89,6 +100,27 @@ async function history(servicePorts, signal) {
   return months.some((month) => month.lots > 0)
     ? ready({ basis: "modeled", months })
     : { status: "empty", reason: "no_history" };
+}
+
+// The account's own job sheets: asked for by the session's job ID prefix and checked again row by row.
+async function plannedByRunDate(plans, { principal, servicePorts, accountQueryLimit }, signal) {
+  if (servicePorts?.availability?.queryPlannedLots !== true) return notConfigured();
+  const account = isSessionPrincipal(principal);
+  const owns = (jobId) => (account ? accountOwnsJob(principal, jobId) : demoOwnsJob(principal, jobId));
+  const read = await servicePorts.queryPlannedLots({
+    jobPrefix: accountJobPrefix(principal, account ? "USER" : "HACK"), signal,
+    // Only a read that starts a new query counts against the account's data requests.
+    admit: () => (account ? accountQueryLimit?.take(principal) : undefined),
+  });
+  if (read?.ok !== true) throw Object.assign(new Error("The planned lots could not be read."), { code: read?.error?.code });
+  const own = read.rows.filter((row) => owns(row.jobId));
+  const revisions = [];
+  for (let start = 0; start < own.length; start += REVISION_READS_AT_ONCE) {
+    revisions.push(...await Promise.all(own.slice(start, start + REVISION_READS_AT_ONCE)
+      .map((row) => plans.current(row.jobId, signal))));
+  }
+  const counted = currentPerLot(own, revisions);
+  return counted.length ? ready({ days: runDates(counted) }) : noPlan();
 }
 
 // The most recently approved plan. An unreadable card is reported, never replaced by an older one.
@@ -173,4 +205,23 @@ export async function buildInsightsSnapshot({ principal, signal } = {}, {
       capacity: notConnected(),
     },
   };
+}
+
+/**
+ * The signed-in account's planned lots by run date (ARC-FIN-INS-12). It has a route of its own,
+ * so its BigQuery read never holds the page, and it stays out of the snapshot whose facts the Arc
+ * summary must fit into a fixed length (ADR-0017).
+ */
+export async function buildRunDates({ principal, signal } = {}, {
+  lotRevisions, servicePorts, accountQueryLimit, sectionTimeoutMs = SECTION_TIMEOUT_MS, log = console.warn,
+} = {}) {
+  const store = lotRevisions?.enabled === true ? lotRevisions.store : undefined;
+  if (!(isSessionPrincipal(principal) || isDemoPrincipal(principal)) || typeof store?.getRevision !== "function") {
+    return { ok: false, status: 503, error: { code: "SERVICE_UNAVAILABLE", message: "Insights are not available." } };
+  }
+  const plans = planReader({ store, ownerSessionId: principal.sessionId });
+  const runDates = await readSection("runDates", RunDatesSectionSchema,
+    (bounded) => plannedByRunDate(plans, { principal, servicePorts, accountQueryLimit }, bounded),
+    { signal, timeoutMs: sectionTimeoutMs, log });
+  return { ok: true, runDates };
 }
