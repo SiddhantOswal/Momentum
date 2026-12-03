@@ -105,6 +105,26 @@
 .m .in-plans .in-late { display: flex; align-items: center; gap: 6px; color: var(--bd); font-weight: 600; }
 .m .in-late svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
+/* Planned lots by run date: grouped bars drawn by Recharts, coloured from the theme tokens so both
+   themes follow the page. The chart's own focus ring is replaced by the page's. */
+.m .in-run-top { justify-content: space-between; }
+.m .in-key { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--mu); }
+.m .in-key li { display: flex; align-items: center; gap: 8px; }
+.m .in-key i { width: 12px; height: 12px; border-radius: 3px; display: block; }
+.m .in-run-month { display: flex; align-items: center; gap: 8px; }
+/* Holds the chart's height while its code loads, so the totals line does not jump. */
+.m .in-run-chart { min-width: 0; min-height: 280px; }
+.m .in-run-chart .recharts-surface:focus { outline: none; }
+.m .in-run-chart .recharts-surface:focus-visible { outline: 2px solid var(--arc-focus); outline-offset: 2px; border-radius: 4px; }
+.m .in-run-chart .recharts-cartesian-grid line { stroke: var(--ln); }
+.m .in-run-chart .recharts-cartesian-axis-line { stroke: var(--ln2); }
+.m .in-run-chart .recharts-cartesian-axis-tick-value, .m .in-run-chart .recharts-label { fill: var(--mu); font: 12px 'Inter', sans-serif; }
+.m .in-run-entered path { fill: var(--bar0); }
+.m .in-run-momentum path { fill: var(--ac); }
+.m .in-tip { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--cd); border: 1px solid var(--ln2); color: var(--tx); font-size: 13px; box-shadow: 0 8px 20px -12px rgba(0,0,0,.5); }
+.m .in-tip span { color: var(--mu); }
+.m .in-run-total { margin: 12px 0 0; font-size: 14px; line-height: 1.5; }
+
 /* Conveyor scene. */
 .m .in-mo { --rail: #D7DBDF; --belt: #14171A; --crate: #656B72; --crate2: #4A4F55; --arm: #767C83; --arm2: #AEB4BA; --unit: #E4E7EA; position: relative; padding: 0; overflow: hidden; min-height: 620px; }
 :root[data-theme="light"] .m .in-mo { --rail: #FFFFFF; --belt: #1B1F23; --crate: #848B93; --crate2: #69707A; --arm: #8B929A; --arm2: #BDC3CA; --unit: #FFFFFF; }
