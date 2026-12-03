@@ -101,7 +101,8 @@ const RUN_DATES = { days: [
 const runDatesBody = (runDates = ready(RUN_DATES)) => json(200, { ok: true, runDates });
 const DOWN = json(503, { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Down.' } });
 const LOT_CARDS = ['Planned lot', 'Modeled scrap', 'Modeled saving', 'Changed settings', /modeled comparison$/, /settings? changed$/i];
-const lotCard = (page, name) => page.getByRole('region', { name });
+// Exact, so "Planned lot" does not also find "Planned lots by run date".
+const lotCard = (page, name) => page.getByRole('region', { name, exact: true });
 const NOT_ENABLED = json(404, { ok: false, error: { code: 'ARC_NOT_ENABLED', message: 'Arc is not enabled on this deployment.' } });
 const PASS_WORDING = /pass level|meets pass|below pass|needs 0\.\d|earlier check|synthetic/i;
 
@@ -129,9 +130,12 @@ async function mockApi(page, overrides = {}) {
     // A request the page has abandoned cannot be answered.
     return route.fulfill(answer).catch(() => {});
   });
-  await page.route('**/insights/run-dates', route => {
+  // Held by the same gate as the page, so a page that is still reading shows no figure at all.
+  await page.route('**/insights/run-dates', async route => {
     calls.runDates += 1;
-    return route.fulfill(reply('runDates', runDatesBody())).catch(() => {});
+    const answer = reply('runDates', runDatesBody());
+    await overrides.pageGate;
+    return route.fulfill(answer).catch(() => {});
   });
   await page.route('**/jobs/*', route => route.fulfill(reply('job', json(200, JOB))));
   await page.route('**/risk/explanation', route => { calls.explanation += 1; return route.fulfill(NOT_ENABLED); });
@@ -283,9 +287,10 @@ test('Home hides scrap figures from a job planned in another session', async ({ 
 });
 
 test('Insights shows not-connected states when impact and scores are missing', async ({ page }) => {
-  await mockApi(page, { page: DOWN, status: DOWN, lots: json(200, { ok: true, lots: [], events: [] }) });
+  await mockApi(page, { page: DOWN, runDates: DOWN, status: DOWN, lots: json(200, { ok: true, lots: [], events: [] }) });
   await open(page, '#/insights');
   for (const name of LOT_CARDS) await expect(lotCard(page, name)).toContainText('The lot could not be read.');
+  await expect(page.getByRole('region', { name: 'Planned lots by run date' })).toContainText('The planned lots could not be read.');
   await expect(page.getByRole('region', { name: 'How well the five models hold up' })).toContainText('Model scores are not available right now.');
   await expect(page.getByRole('region', { name: 'How well the five models hold up' })).not.toContainText('Not connected');
   await expect(page.getByRole('region', { name: 'What moved the estimate' })).toContainText('The lot could not be read.');
@@ -436,11 +441,10 @@ for (const theme of ['dark', 'light']) {
     const chart = runs.locator('.in-run-chart');
     await expect(chart.locator('.recharts-label')).toHaveText('Predicted scrap (kg)');
     await expect(chart.locator('.recharts-cartesian-axis-tick-value').filter({ hasText: / (Nov|Oct)$/ })).toHaveText(['6 Nov', '20 Nov']);
-    // Two dates, two bars each; the entered bar on 20 Nov is the taller of its pair.
-    const heights = async (series) => chart.locator(`.${series} path`).evaluateAll(bars => bars.map(bar => bar.getBoundingClientRect().height));
-    const [entered, momentum] = [await heights('in-run-entered'), await heights('in-run-momentum')];
-    expect([entered.length, momentum.length]).toEqual([2, 2]);
-    expect(entered[1]).toBeGreaterThan(momentum[1]);
+    // Two dates, two bars each; once the bars have grown, the entered bar on 20 Nov is the taller of its pair.
+    for (const series of ['in-run-entered', 'in-run-momentum']) await expect(chart.locator(`.${series} path`)).toHaveCount(2);
+    const height = (series, index) => chart.locator(`.${series} path`).nth(index).evaluate(bar => bar.getBoundingClientRect().height);
+    await expect.poll(async () => (await height('in-run-entered', 1)) - (await height('in-run-momentum', 1))).toBeGreaterThan(1);
     const colours = await chart.evaluate(node => ['.in-run-entered path', '.in-run-momentum path']
       .map(selector => getComputedStyle(node.querySelector(selector)).fill));
     const tokens = await page.evaluate(() => ['--bar0', '--ac'].map(name => {
