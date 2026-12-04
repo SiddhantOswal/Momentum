@@ -17,4 +17,9 @@ Snapshot, one Cloud Build, `gcloud run deploy momentum --image=<digest> --no-tra
 `gcloud run services update-traffic momentum --project=prepagent-hack --region=asia-south1 --to-revisions=momentum-finals-prod3=100`.
 
 ## Result
-Not run yet.
+Run 4 Dec 2026.
+- Build from `c31f1f2` (Cloud Build `66d2c5a5`, manifest `169d1483…`) passed the smoke test and audit; image `prepagent@sha256:35faf851…`.
+- `momentum-finals-prod4`: 48 of 48 settings identical to `finals-prod3`, minimum 2, maximum 10, concurrency 80, Ready. Traffic `momentum-finals-prod4` 100%.
+- Live: `/` 200, `/health` 200; public `/api/status` and the landing page carry none of the retired words (the landing script keeps an internal variable name). Signed in, after a reload to the new bundle `index-DXgYEE1-.js`: all eleven `/app` routes scanned clean; Home reads "Start with a purchase order."; the catalog card shows its pre-read prompt; the Arc composer has a send button and no mic.
+- A tab opened before the switch kept the old bundle until reloaded.
+- `momentum-finals-prod3` kept for rollback.
