@@ -148,9 +148,9 @@ for (const theme of ['dark', 'light']) {
 test('approved samples use one select and a dismissed notice stays in the header', async ({ page }) => {
   await mockBackend(page);
   await openStep(page, '#/new-lot/order');
-  const samples = page.getByRole('combobox', { name: 'Approved samples' });
+  const samples = page.getByRole('combobox', { name: 'Purchase order' });
   await expect(samples.getByRole('option')).toHaveText([
-    'Choose an approved sample', 'PO1 Single line', 'PO2 Multi-line', 'PO3 Fitment', 'PO4 Review', 'PO5 Scan',
+    'Choose a purchase order', 'PO1 Single line', 'PO2 Multi-line', 'PO3 Fitment', 'PO4 Review', 'PO5 Scan',
   ]);
   await expect(samples).toHaveCSS('appearance', 'none');
   await expect(samples).toHaveCSS('background-image', /svg/);
@@ -176,8 +176,8 @@ for (const open of [false, true]) {
     await openStep(page, '#/new-lot/order');
     await status;
     const card = page.locator('.purchase-order');
-    await expect(card).toContainText(open ? 'Pick a sample or upload an order.' : 'Pick an approved sample.');
-    await expect(card.getByText('Uploaded orders share the daily photo upload limit, are deleted after 30 days and can be recovered for up to 7 more.')).toHaveCount(open ? 1 : 0);
+    await expect(card).toContainText(open ? 'Choose or upload a purchase order.' : 'Choose a purchase order.');
+    await expect(card).not.toContainText(/Approved samples|Gemini reads the file once|deleted after 30 days/);
   });
 }
 
@@ -186,7 +186,7 @@ test('the manual route reads the order, plans the lot and approves through the b
   await openStep(page, '#/new-lot/order');
   await expect(page.locator('main')).not.toContainText(/Reads the file once|Not read|Missing/);
 
-  await page.getByRole('combobox', { name: 'Approved samples' }).selectOption('PO1');
+  await page.getByRole('combobox', { name: 'Purchase order' }).selectOption('PO1');
   await expect(page.getByLabel('Order ID')).toHaveValue('TEST-CLA/PO/2026/1047');
   await page.getByRole('button', { name: 'Read order with Gemini' }).click();
   await expect(page.getByText('Read from the order by Gemini.', { exact: false })).toBeVisible();
@@ -583,7 +583,7 @@ test('Catalog match lists every read line with its status and catalog box', asyn
   await openStep(page, '#/new-lot/order');
   const catalog = page.getByRole('region', { name: 'Catalog match' });
   await expect(catalog).toContainText('Read the order to match each line against the catalog.');
-  await page.getByRole('combobox', { name: 'Approved samples' }).selectOption('PO1');
+  await page.getByRole('combobox', { name: 'Purchase order' }).selectOption('PO1');
   await page.getByRole('button', { name: 'Read order with Gemini' }).click();
 
   const lines = catalog.getByRole('list', { name: 'Catalog match by line' }).getByRole('listitem');
@@ -663,7 +663,7 @@ test('the first file keeps typed context, and choosing the same file again keeps
 test('a file that replaces a sample starts with a blank order ID and paper', async ({ page }) => {
   await mockBackend(page);
   await openStep(page, '#/new-lot/order');
-  await page.getByRole('combobox', { name: 'Approved samples' }).selectOption('PO1');
+  await page.getByRole('combobox', { name: 'Purchase order' }).selectOption('PO1');
   await expect(page.getByLabel('Order ID')).toHaveValue('TEST-CLA/PO/2026/1047');
   await page.locator('input[type="file"]').setInputFiles({ name: 'other.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 other') });
   await expect(page.getByLabel('Order ID')).toHaveValue('');
@@ -674,7 +674,7 @@ test('a file that replaces a sample starts with a blank order ID and paper', asy
 test('a saved review survives a reload, so the order does not need to be read again', async ({ page }) => {
   const calls = await mockBackend(page);
   await openStep(page, '#/new-lot/order');
-  await page.getByRole('combobox', { name: 'Approved samples' }).selectOption('PO1');
+  await page.getByRole('combobox', { name: 'Purchase order' }).selectOption('PO1');
   await page.getByRole('button', { name: 'Read order with Gemini' }).click();
   await expect(page.locator('.rd').filter({ hasText: 'PO number' })).toContainText('CLA/PO/2026/1047');
   await page.reload();
@@ -792,7 +792,7 @@ test('a message is on screen on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await mockBackend(page);
   await openStep(page, '#/new-lot/order');
-  await page.getByRole('combobox', { name: 'Approved samples' }).selectOption('PO1');
+  await page.getByRole('combobox', { name: 'Purchase order' }).selectOption('PO1');
   await page.getByRole('button', { name: 'Read order with Gemini' }).click();
   const message = page.locator('.tst').first();
   await expect(message).toBeVisible();

@@ -80,14 +80,13 @@ function PurchaseOrderCard({ lot, onToast }: { lot: LotState; onToast: ReturnTyp
           <b>{lot.file?.name ?? "No order chosen"}</b>
         </div>
         <div className="sample-picker">
-          <label className="lb" htmlFor="nl-samples">Approved samples</label>
           <div className="fld">
-            <select id="nl-samples" value={lot.file?.sample ?? ""} disabled={busy !== ""}
+            <select id="nl-samples" aria-label="Purchase order" value={lot.file?.sample ?? ""} disabled={busy !== ""}
               onChange={(event) => {
                 const sample = SAMPLES.find(({ id }) => id === event.target.value);
                 if (sample) void pickSample(sample.id);
               }}>
-              <option value="" disabled>Choose an approved sample</option>
+              <option value="" disabled>Choose a purchase order</option>
               {SAMPLES.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
             </select>
           </div>
@@ -114,12 +113,9 @@ function PurchaseOrderCard({ lot, onToast }: { lot: LotState; onToast: ReturnTyp
             {busy === "read" ? "Reading the order" : "Read order with Gemini"}
           </Button>
           <span className="lb" style={{ fontSize: 13 }}>
-            {!lot.file ? (uploadOpen ? "Pick a sample or upload an order." : "Pick an approved sample.") : !contextReady ? "Enter the order ID and the loaded paper first." : "Gemini reads the file once; the catalog match runs in code."}
+            {!lot.file ? (uploadOpen ? "Choose or upload a purchase order." : "Choose a purchase order.") : !contextReady ? "Enter the order ID and the loaded paper first." : ""}
           </span>
         </div>
-        {uploadOpen && <p className="lb" style={{ margin: "10px 0 0", fontSize: 13 }}>
-          Uploaded orders share the daily photo upload limit, are deleted after 30 days and can be recovered for up to 7 more.
-        </p>}
         {error && <p className="err" role="alert">{error}</p>}
       </div>
     </Card>
