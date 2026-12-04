@@ -61,7 +61,7 @@
       "thinkingLevel": "LOW",
       "includeThoughts": false,
       "functionCallingMode": null,
-      "prompt": "writer/v1"
+      "prompt": "writer/v2"
     },
     "summary": {
       "model": "gemini-3.5-flash",

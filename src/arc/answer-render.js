@@ -68,7 +68,7 @@ export function factsFor({ tool, args = {}, result }) {
     // The command checks that its row is for the requested defect, so the validated argument names it.
     case "search_defect_history":
       return Object.hasOwn(DEFECT_NAMES, args.defect) && finite(result.caseCount) ? {
-        tool, label: CHIPS.modeledRecords, note: SENTENCES.modeled, units: HISTORY_UNITS, defect: args.defect,
+        tool, label: CHIPS.lotHistory, note: SENTENCES.lotHistory, units: HISTORY_UNITS, defect: args.defect,
         ...(finite(args.ambientRhPct) && { ambientRhPct: args.ambientRhPct }),
         caseCount: result.caseCount,
         ...pick(result, ["avgRateWhenMain", "costWhenMain"]),
@@ -104,7 +104,7 @@ export function metricRef(tool, args, result) {
 
 function scoreSentence({ label, rows }) {
   const scores = rows.map(({ defect, r2 }) => `${DEFECT_NAMES[defect]} ${r2Text(r2)}`).join(", ");
-  return `Holdout R2 per model: ${scores}. ${label}. ${SENTENCES.modeled}`;
+  return `R² per model: ${scores}. ${label}. ${SENTENCES.fitScore}`;
 }
 
 const shown = (value) => value === null || value === undefined ? "not recorded" : String(value);
@@ -117,11 +117,11 @@ function metricSentence(facts) {
       return scoreSentence(facts);
     case "defect_history_at_humidity": {
       const [row] = rows;
-      return `In modeled lots near ${facts.filters.ambientRhPct}% humidity, ${DEFECT_NAMES[row.defect] ?? row.defect} was the main problem ` +
+      return `In the lot history near ${facts.filters.ambientRhPct}% humidity, ${DEFECT_NAMES[row.defect] ?? row.defect} was the main problem ` +
         `in ${row.n_cases} of ${row.lots_in_band} lots. ${facts.label}. ${facts.basis}`;
     }
     case "top_scrap_items":
-      return `Highest modeled scrap cost: ${rows.map((row) => `${row.item_code} ${row.scrap_cost_12m} ${row.currency}`).join(", ")}. ${facts.label}. ${facts.basis}`;
+      return `Highest scrap cost in the lot history: ${rows.map((row) => `${row.item_code} ${row.scrap_cost_12m} ${row.currency}`).join(", ")}. ${facts.label}. ${facts.basis}`;
     case "catalog_item": {
       const [row] = rows;
       return `${row.item_code}: ${shown(row.box_style)}, ${shown(row.length_mm)} by ${shown(row.width_mm)} by ${shown(row.height_mm)} mm, ` +
@@ -142,7 +142,7 @@ function sentenceFor(facts) {
         `${time ? `, read at ${time} UTC` : ""}. ${facts.label}. ${facts.note}`;
     }
     case "search_defect_history":
-      return `${DEFECT_NAMES[facts.defect]} was the main problem in ${facts.caseCount} modeled lots at similar humidity` +
+      return `${DEFECT_NAMES[facts.defect]} was the main problem in ${facts.caseCount} lots at similar humidity` +
         `${finite(facts.avgRateWhenMain) ? `, at an average rate of ${facts.avgRateWhenMain}% of the lot` : ""}. ${facts.label}. ${facts.note}`;
     case "get_lot":
       return facts.currentRevision > 0

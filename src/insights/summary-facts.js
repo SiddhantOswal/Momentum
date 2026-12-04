@@ -61,14 +61,14 @@ const fact = (id, about, phrase) => ({ id, about, phrase });
 function difference({ kg, amount, currency }) {
   const [weight, money] = [kg, amount].map((value) => ({ size: shown(Math.abs(value)), way: value > 0 ? "lower" : "higher" }));
   const moved = ({ size }) => size !== shown(0);
-  const compared = (subject, way) => `modeled recommended ${subject} ${way} than entered by`;
+  const compared = (subject, way) => `predicted advised ${subject} ${way} than entered by`;
   if (moved(weight) && moved(money)) {
     const joined = weight.way === money.way ? " and " : `, cost ${money.way} by `;
     return `${compared("scrap", weight.way)} ${weight.size} kg${joined}${currency} ${money.size}`;
   }
   if (moved(weight)) return `${compared("scrap", weight.way)} ${weight.size} kg, zero difference in ${currency}`;
   if (moved(money)) return `${compared("scrap cost", money.way)} ${currency} ${money.size}, zero difference in kg`;
-  return "a modeled difference of zero between recommended and entered scrap";
+  return "a predicted difference of zero between advised and entered scrap";
 }
 
 function planFacts({ status, quantity, itemCode, baseline, recommended, savings }) {
@@ -77,13 +77,13 @@ function planFacts({ status, quantity, itemCode, baseline, recommended, savings 
     return scrapPct === null ? amounts : `${shown(scrapPct)}% (${amounts})`;
   };
   return [
-    fact("plan_order", "the newest plan: its status, quantity, item and main modeled defect",
-      `${PLAN_NAMES[status]} for ${counted(quantity, "box", "boxes")} of ${itemName(itemCode)}, main modeled defect, recommended: ${DEFECT_NAMES[recommended.risk.primaryDefect]}`),
-    fact("plan_entered", "modeled scrap of the newest plan with the entered settings",
-      `modeled entered scrap ${risk(baseline.risk)}`),
-    fact("plan_recommended", "modeled scrap of the newest plan with the recommended settings",
-      `modeled recommended scrap ${risk(recommended.risk)}`),
-    fact("plan_difference", "the modeled scrap difference between the two sets of settings", difference(savings)),
+    fact("plan_order", "the newest plan: its status, quantity, item and main predicted defect",
+      `${PLAN_NAMES[status]} for ${counted(quantity, "box", "boxes")} of ${itemName(itemCode)}, main predicted defect, advised: ${DEFECT_NAMES[recommended.risk.primaryDefect]}`),
+    fact("plan_entered", "predicted scrap of the newest plan with the entered settings",
+      `predicted entered scrap ${risk(baseline.risk)}`),
+    fact("plan_recommended", "predicted scrap of the newest plan with the advised settings",
+      `predicted advised scrap ${risk(recommended.risk)}`),
+    fact("plan_difference", "the predicted scrap difference between the two sets of settings", difference(savings)),
   ];
 }
 
@@ -104,7 +104,7 @@ function modelFacts({ rows }) {
   const scored = rows.filter((row) => row.useClass !== "abstain" && row.r2 !== null);
   const counts = new Set(scored.map((row) => row.sampleCount));
   const [count] = counts;
-  const lots = counts.size === 1 && count !== null ? ` on ${shown(count)} modeled lots` : " on modeled lots";
+  const lots = counts.size === 1 && count !== null ? ` on ${shown(count)} test lots` : " on test lots";
   const named = (useClass) => listed(rows.filter((row) => row.useClass === useClass).map((row) => DEFECT_NAMES[row.defect]));
   const uses = [
     named("advisory") && `low confidence for ${named("advisory")}`,
@@ -116,7 +116,7 @@ function modelFacts({ rows }) {
         : "an empty list of model scores"),
     fact("model_use", "which models carry a warning about their use",
       uses.length ? listed(uses) : "all models in use by the optimizer"),
-    fact("model_drivers", "where the drivers behind an estimate are shown", "attribution on request"),
+    fact("model_drivers", "where the drivers behind a prediction are shown", "attribution on request"),
   ];
 }
 
@@ -157,8 +157,8 @@ function historyFacts({ months }) {
   const share = `${shown(top[0][1].sharePct)}%`;
   const main = top.length === 1 ? `led by ${DEFECT_NAMES[top[0][0]]}, ${share} of lots`
     : `${top.length} main defects tied at ${share} of lots each`;
-  return [fact("history_months", "the modeled lot history and the latest main defect",
-    `modeled history ${range}: ${counted(total("lots"), "lot")}, ${counted(total("boxes"), "box", "boxes")}; ${latest.month} ${main}`)];
+  return [fact("history_months", "the lot history and the latest main defect",
+    `lot history ${range}: ${counted(total("lots"), "lot")}, ${counted(total("boxes"), "box", "boxes")}; ${latest.month} ${main}`)];
 }
 
 function jobCardFacts({ itemCode, pages, bytes }) {

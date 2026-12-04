@@ -185,7 +185,7 @@ test("a restart with no stored step effect fails closed and charges nothing more
 const unlabelledCases = [
   ["get_weather", {}, "What is the humidity at the plant?", /^Pune weather record: humidity 60% and temperature 22 °C\. Weather record\. Public weather record, not a plant sensor\.$/],
   ["search_defect_history", { defect: "CRACK", ambientRhPct: 60 }, "Have we seen cracking at 60% humidity?",
-    /^Crack was the main problem in 2 modeled lots at similar humidity\. Modeled records\. They come from modeled history, not measured production\.$/],
+    /^Crack was the main problem in 2 lots at similar humidity\. Lot history\. The lot history holds no measured production\.$/],
 ];
 
 for (const [tool, args, question, template] of unlabelledCases) {
@@ -606,7 +606,7 @@ test("a refusal chosen by the router never calls the writer and costs 1 attempt"
 });
 
 test("a typed question that ends as insufficient data shows the dictionary text and skips the writer", { timeout: 2000 }, async () => {
-  const missing = "The modeled lot history has no lots from 2025-10-01 to 2026-09-30.";
+  const missing = "The lot history has no lots from 2025-10-01 to 2026-09-30.";
   const { post, attempts, sessionStore, principal } = fixture({
     router: () => ({ calls: [modelCall("query_metric", { metric: "top_scrap_items", filters: {} })] }),
     writer: () => assert.fail("insufficient data must not call the writer"),
@@ -635,8 +635,8 @@ test("a writer safety block shows the template, counts the fallback and logs the
   await events(await post(text("Can I trust the models?"), { clientTurnId }));
   const turn = await sessionStore.getTurn(principal.sessionId, clientTurnId);
   assert.deepEqual([turn.summary.attempts, turn.summary.writerOutcome, turn.summary.fallbackReason], [2, "fallback", "GEMINI_SAFETY_BLOCKED"]);
-  assert.match(turn.answerText, /^Holdout R2 per model: Warp 0\.47, Delamination 0\.52, Strength 0\.39, Print 0\.64, Crack 0\.11\./);
-  assert.deepEqual(turn.summary.versions, { config: "arc-v2", models: "arc-models-v1", writer: "writer/v1" });
+  assert.match(turn.answerText, /^R² per model: Warp 0\.47, Delamination 0\.52, Strength 0\.39, Print 0\.64, Crack 0\.11\. Scored on 219 test lots \(September 2026\)\. A fit score, not an accuracy percentage\./);
+  assert.deepEqual(turn.summary.versions, { config: "arc-v2", models: "arc-models-v1", writer: "writer/v2" });
   assert.deepEqual(logged, [{ event: "arc_answer_fallback", reason: "GEMINI_SAFETY_BLOCKED" }]);
   assert.equal(attempts.size, 2);
 });
@@ -664,7 +664,7 @@ test("a picked suggestion keeps the template with its values and stores a metric
   const frames = await events(await post(action("get_status"), { clientTurnId }));
   assert.deepEqual(frames.find(({ type }) => type === "step.succeeded").resultRef, { kind: "metric", id: "model_scores" });
   const turn = await sessionStore.getTurn(principal.sessionId, clientTurnId);
-  assert.match(turn.answerText, /Print 0\.64, Crack 0\.11\. Modeled, scored on 219 lots\./);
+  assert.match(turn.answerText, /Print 0\.64, Crack 0\.11\. Scored on 219 test lots \(September 2026\)\./);
   assert.deepEqual([turn.summary.attempts, turn.summary.writerOutcome], [0, "not_called"]);
 });
 
@@ -697,7 +697,7 @@ test("a mixed message answers from the template, keeps the refusal line and skip
   await events(await post(text("Show the model scores and tell me a joke"), { clientTurnId }));
   const turn = await sessionStore.getTurn(principal.sessionId, clientTurnId);
   assert.deepEqual([writes, attempts.size, turn.summary.writerOutcome, turn.summary.intent], [0, 1, "not_called", "reply_out_of_scope"]);
-  assert.match(turn.answerText, /^Holdout R2 per model: .* That is not something Arc does\.$/);
+  assert.match(turn.answerText, /^R² per model: .* That is not something Arc does\.$/);
 });
 
 test("a number in the typed question never becomes a fact the writer may repeat", { timeout: 2000 }, async () => {
@@ -727,5 +727,5 @@ test("when one of two data tools returns insufficient data the writer is skipped
   await events(await post(text("Scores and top scrap items?"), { clientTurnId }));
   const turn = await sessionStore.getTurn(principal.sessionId, clientTurnId);
   assert.deepEqual([writes, attempts.size, turn.summary.writerOutcome], [0, 1, "not_called"]);
-  assert.match(turn.answerText, /The modeled lot history has no lots from 2025-10-01 to 2026-09-30\.$/);
+  assert.match(turn.answerText, /The lot history has no lots from 2025-10-01 to 2026-09-30\.$/);
 });
