@@ -562,13 +562,53 @@ test('a code typed over the read one is not shown as found in the catalog', asyn
   await page.getByRole('button', { name: 'Edit Item code' }).click();
   await page.getByRole('textbox', { name: 'Item code' }).fill('XXXX');
   await expect(catalog).toContainText('Typed code, checked when you plan');
-  await expect(catalog).not.toContainText(/Item code found|In the plant's item catalog\.|come from the catalog/);
-  await expect(catalog).toContainText('Not checked against the catalog yet.');
+  await expect(catalog).not.toContainText(/Item code found|in the plant's item catalog\.|come from the catalog/);
+  await expect(catalog).toContainText('Line 1, XXXX: not checked against the catalog yet.');
   await expect(page.locator('.rd').filter({ hasText: 'Board' })).toContainText('Not found');
   await page.getByRole('textbox', { name: 'Item code' }).fill('   ');
   await expect(catalog).not.toContainText(/Item code found|come from the catalog/);
   await page.getByRole('textbox', { name: 'Item code' }).fill(' PKBX0041 ');
   await expect(page.locator('.rd').filter({ hasText: 'Board' })).not.toContainText('Not found');
+});
+
+// ARC-FIN-UX-20: once the order is read, Catalog match lists every line, not only the chosen one.
+const MULTI_LINE = { ...EXTRACTION, lines: [
+  EXTRACTION.lines[0],
+  { lineIndex: 1, sourcePage: 1, extractedItemCode: 'PKBX0107', quantity: 800, status: 'AMBIGUOUS', catalogStatus: 'AMBIGUOUS', candidates: ['PKBX0107', 'PKBX0107A'] },
+  { lineIndex: 2, sourcePage: 1, extractedItemCode: 'ZZ-9', quantity: 250, status: 'UNKNOWN_CODE', catalogStatus: 'UNKNOWN_CODE', candidates: [] },
+] };
+
+test('Catalog match lists every read line with its status and catalog box', async ({ page }) => {
+  await mockBackend(page, { 'POST /orders/extract': json(200, MULTI_LINE) });
+  await openStep(page, '#/new-lot/order');
+  const catalog = page.getByRole('region', { name: 'Catalog match' });
+  await expect(catalog).toContainText('Read the order to match each line against the catalog.');
+  await page.getByRole('combobox', { name: 'Approved samples' }).selectOption('PO1');
+  await page.getByRole('button', { name: 'Read order with Gemini' }).click();
+
+  const lines = catalog.getByRole('list', { name: 'Catalog match by line' }).getByRole('listitem');
+  await expect(lines).toHaveCount(3);
+  await expect(lines.nth(0)).toContainText('Line 1');
+  await expect(lines.nth(0)).toContainText('PKBX0041');
+  await expect(lines.nth(0)).toContainText('1,300 boxes');
+  await expect(lines.nth(0)).toContainText('Matched');
+  await expect(lines.nth(0)).toContainText('RSC, 5-ply, BC flute, 400 × 300 × 250 mm');
+  await expect(lines.nth(1)).toContainText('PKBX0107');
+  await expect(lines.nth(1)).toContainText('800 boxes');
+  await expect(lines.nth(1)).toContainText('Needs a choice');
+  await expect(lines.nth(1)).not.toContainText('ply');
+  await expect(lines.nth(2)).toContainText('ZZ-9');
+  await expect(lines.nth(2)).toContainText('Not in catalog');
+  await expect(catalog).toContainText('3 lines read');
+
+  await page.getByRole('button', { name: 'Line 2', exact: true }).click();
+  await expect(lines.nth(1)).toHaveAttribute('aria-current', 'true');
+  await expect(lines.nth(0)).not.toHaveAttribute('aria-current', 'true');
+  await expect(catalog.getByRole('group', { name: 'Catalog items this code matches' }).getByRole('button')).toHaveText(['PKBX0107', 'PKBX0107A']);
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(lines).toHaveCount(3);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
 test('letters in the quantity are named as such and cannot be confirmed', async ({ page }) => {

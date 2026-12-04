@@ -101,7 +101,7 @@ export function LotSource({ problem }: { problem?: StepProblem }) {
 }
 
 const LINE_STATUS: Record<OrderReviewLine["status"], string> = {
-  MATCHED: "Matched", AMBIGUOUS: "Pick an item", UNKNOWN_CODE: "Not in catalog",
+  MATCHED: "Matched", AMBIGUOUS: "Needs a choice", UNKNOWN_CODE: "Not in catalog",
   MISSING_ITEM_CODE: "No item code", MISSING_QTY: "No quantity", MALFORMED: "Check this line",
 };
 // The server confirms only a line matched to one catalog item with a quantity (confirmableLine in src/arc/lot-flow.js).

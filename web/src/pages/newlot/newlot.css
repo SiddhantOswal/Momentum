@@ -83,6 +83,16 @@
 .m .nl .po .row span:last-child { text-align: right; }
 .m .nl .po .ft { margin-top: auto; padding-top: 16px; font-size: 12.5px; color: var(--mu); }
 
+/* Catalog match: every line the order read, the chosen one marked */
+.m .nl .cm-lines { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ln); }
+.m .nl .cm-lines li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; align-items: center; column-gap: 12px; row-gap: 2px; padding: 8px 10px; border-bottom: 1px solid var(--ln); border-left: 3px solid transparent; }
+.m .nl .cm-lines li.on { border-left-color: var(--ac); background: rgba(var(--ac-rgb), .10); }
+.m .nl .cm-no { font-size: 13px; color: var(--mu); }
+.m .nl .cm-code { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.m .nl .cm-qty { font-size: 14px; color: var(--mu); text-align: right; white-space: nowrap; }
+.m .nl .cm-st { font-size: 14px; }
+.m .nl .cm-box { grid-column: 2 / -1; font-size: 13px; color: var(--mu); overflow-wrap: anywhere; }
+
 /* status rows (Approve, Recovery, Stale) */
 .m .nl .st { display: flex; align-items: center; gap: 12px; height: 42px; border-top: 1px solid var(--ln); }
 .m .nl .st > div { flex: 1; font-size: 15px; font-weight: 600; min-width: 0; }
@@ -138,6 +148,8 @@
   .m .nl .po .row { grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1fr) 64px; }
   .m .nl .po .row > * { min-width: 0; overflow-wrap: anywhere; }
   .m .nl .file b { white-space: normal; overflow-wrap: anywhere; }
+  .m .nl .cm-lines li { grid-template-columns: 52px minmax(0, 1fr) auto; padding: 8px 6px; }
+  .m .nl .cm-st { grid-column: 2 / -1; }
 
   /* Tables become stacked rows: the setting on its own line, then its values. The header row
      stays for screen readers only. Row templates are set inline, hence !important. */

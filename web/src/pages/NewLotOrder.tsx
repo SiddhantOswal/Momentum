@@ -13,7 +13,7 @@ const PAPER_TYPES = [
 const SUPPLIERS = ["SUP-A", "SUP-B", "SUP-C", "SUP-D", "SUP-E"].map((value) => ({ value, label: value }));
 
 const LINE_STATUS: Record<ExtractedLine["status"], string> = {
-  MATCHED: "Matched", AMBIGUOUS: "Pick an item", UNKNOWN_CODE: "Not in catalog",
+  MATCHED: "Matched", AMBIGUOUS: "Needs a choice", UNKNOWN_CODE: "Not in catalog",
   MISSING_ITEM_CODE: "No item code", MISSING_QTY: "No quantity", MALFORMED: "Check this line",
 };
 
@@ -136,12 +136,55 @@ function announceRead(extraction: Extraction, show: ReturnType<typeof useToasts>
   }
 }
 
+/** The catalog box for a line the catalog matched, from the profile the read response carries. */
+function catalogBox(line: ExtractedLine): string | undefined {
+  const profile = line.orderProfile;
+  if (!profile || profile.ply === undefined) return undefined;
+  const board = profile.topLinerGsm !== undefined && profile.fluteGsm !== undefined && profile.innerLinerGsm !== undefined
+    ? `${profile.topLinerGsm}/${profile.fluteGsm}/${profile.innerLinerGsm} gsm` : undefined;
+  const size = profile.lengthMm !== undefined && profile.widthMm !== undefined && profile.heightMm !== undefined
+    ? `${profile.lengthMm} × ${profile.widthMm} × ${profile.heightMm} mm` : undefined;
+  return [profile.boxStyle, `${profile.ply}-ply`, profile.fluteProfile && `${profile.fluteProfile} flute`, board, size].filter(Boolean).join(", ");
+}
+
+function CatalogLines({ lines, chosen }: { lines: ExtractedLine[]; chosen?: number }) {
+  return (
+    <ul className="cm-lines" aria-label="Catalog match by line">
+      {lines.map((line) => {
+        const box = catalogBox(line);
+        const on = line.lineIndex === chosen;
+        return (
+          <li key={line.lineIndex} className={on ? "on" : undefined} aria-current={on ? "true" : undefined}>
+            <span className="cm-no">Line {line.lineIndex + 1}{on && <span className="sr-only">, chosen</span>}</span>
+            <span className="cm-code n">{line.extractedItemCode ?? "No code"}</span>
+            <span className="cm-qty n">{line.quantity === undefined ? "No quantity" : `${formatNumber(line.quantity)} boxes`}</span>
+            <span className={`sx ${line.status === "MATCHED" ? "ok" : "wn"} cm-st`}>
+              <StatusIcon kind={line.status === "MATCHED" ? "ok" : "warn"} />{LINE_STATUS[line.status]}
+            </span>
+            {box && <span className="cm-box">{box}</span>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function CatalogCard({ lot }: { lot: LotState }) {
-  const line = selectedLine(lot);
-  if (!line) {
+  const extraction = lot.extraction;
+  if (!extraction) {
     return (
       <Card span={6} title="Catalog match">
-        <p className="lb" style={{ margin: 0, fontSize: 15 }}>{lot.extraction ? "Pick the line to prepare." : "Read an order to match its item against the catalog."}</p>
+        <p className="lb" style={{ margin: 0, fontSize: 15 }}>Read the order to match each line against the catalog.</p>
+      </Card>
+    );
+  }
+  const line = selectedLine(lot);
+  const count = extraction.lines.length;
+  if (!line) {
+    return (
+      <Card span={6} title="Catalog match" meta={`${count} ${count === 1 ? "line" : "lines"} read`}>
+        <CatalogLines lines={extraction.lines} />
+        <p className="lb" style={{ margin: "10px 0 0", fontSize: 15 }}>Pick the line to prepare.</p>
       </Card>
     );
   }
@@ -157,21 +200,23 @@ function CatalogCard({ lot }: { lot: LotState }) {
   ];
   return (
     <section className="cd c6" style={{ display: "flex", flexDirection: "column" }} aria-labelledby="nl-catalog">
-      <div className="ct"><h2 className="t" id="nl-catalog">Catalog match</h2></div>
-      <div className="n" style={{ fontSize: 36, lineHeight: "42px", fontWeight: 600, letterSpacing: "-.5px", overflowWrap: "anywhere" }}>{lot.itemCode || "No item code"}</div>
-      <div className="lb" style={{ marginTop: 2 }}>{matched ? "In the plant's item catalog." : typed ? "Not checked against the catalog yet." : "Not matched in the plant's item catalog."}</div>
+      <div className="ct"><h2 className="t" id="nl-catalog">Catalog match</h2><span className="mt">{count} {count === 1 ? "line" : "lines"} read</span></div>
+      <CatalogLines lines={extraction.lines} chosen={line.lineIndex} />
+      <div className="lb" style={{ marginTop: 10 }}>
+        Line {line.lineIndex + 1}, {lot.itemCode || "no item code"}: {matched ? "in the plant's item catalog." : typed ? "not checked against the catalog yet." : "not matched in the plant's item catalog."}
+      </div>
       {line.candidates.length > 0 && (
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }} role="group" aria-label="Catalog items this code matches">
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }} role="group" aria-label="Catalog items this code matches">
           {line.candidates.map((code) => (
             <button key={code} type="button" className={`chp${lot.itemCode === code ? " on" : ""}`} aria-pressed={lot.itemCode === code}
               onClick={() => editOrderValue("itemCode", code)}>{code}</button>
           ))}
         </div>
       )}
-      <div style={{ flex: 1, minHeight: 16 }} />
-      <ul style={{ borderTop: "1px solid var(--ln)", paddingTop: 6, margin: 0, listStyle: "none", paddingLeft: 0 }}>
+      <div style={{ flex: 1, minHeight: 12 }} />
+      <ul style={{ borderTop: "1px solid var(--ln)", paddingTop: 4, margin: "8px 0 0", listStyle: "none", paddingLeft: 0 }}>
         {checks.map(([ok, text], index) => (
-          <li key={text} className={`ci ${ok ? "ok" : "wn"}`} style={{ minHeight: 44, fontSize: 16, borderTop: index ? "1px solid var(--ln)" : undefined }}>
+          <li key={text} className={`ci ${ok ? "ok" : "wn"}`} style={{ minHeight: 40, fontSize: 15, borderTop: index ? "1px solid var(--ln)" : undefined }}>
             <StatusIcon kind={ok ? "ok" : "warn"} />{text}
           </li>
         ))}
