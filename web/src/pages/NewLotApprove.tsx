@@ -170,7 +170,7 @@ function ApproveView({ lot, plan, record, onApproved, onStale }: { lot: LotState
           </section>
         </div>
         <section className="cd c12 bar" style={{ display: "flex", gap: 24, alignItems: "center", padding: "14px 20px", flexWrap: "wrap" }}>
-          <span className="lb">Modeled scrap</span>
+          <span className="lb">Predicted scrap</span>
           <span className="n" style={{ fontSize: 24, fontWeight: 600, whiteSpace: "nowrap" }}>
             {kg(sheet.baseline.risk.totalScrapKg)} &rarr; {kg(sheet.recommended.risk.totalScrapKg)} <small style={{ fontSize: 15, color: "var(--mu)", fontWeight: 500 }}>kg</small>
           </span>

@@ -134,7 +134,7 @@ function TrustCard({ risk }: { risk: Risk }) {
   if (scores === "missing") return <NotConnected span={12} title="How far to trust this" missing="The model scores are not available from the server right now." />;
   const lots = scores?.models.find((model) => model.sampleCount !== null)?.sampleCount;
   return (
-    <Card span={12} title="How far to trust this" meta={lots ? `Scored on ${formatNumber(lots)} modeled lots.` : scores ? undefined : "Loading the model scores"}>
+    <Card span={12} title="How far to trust this" meta={lots ? `Scored on ${formatNumber(lots)} test lots.` : scores ? undefined : "Loading the model scores"}>
       {scores && (
         <div role="table" aria-label="Model fit scores" className="rt trust">
           {DEFECTS.map(({ key }) => {

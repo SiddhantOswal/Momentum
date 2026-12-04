@@ -85,7 +85,7 @@ export const BLOCK_RENDERERS: Renderers = {
           ))}
         </div>
         <div className="df">
-          <span>Measure <b>{isR2 ? "R² on modeled lots" : r2(block.title)}</b></span>
+          <span>Measure <b>{isR2 ? "R² on test lots" : r2(block.title)}</b></span>
           {isR2 && <span>Not an accuracy percentage</span>}
         </div>
         {block.note && !text?.includes(block.note) && <div className="lb" style={{ marginTop: 10, fontSize: 15 }}>{block.note}</div>}

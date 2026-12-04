@@ -27,7 +27,7 @@ export function PlantExplorer() {
         <StageMap plan={view} selected={selected} onSelect={setSelected} />
         <div className="c4 pe-side">
           <StageCard plan={plan} stage={selected} />
-          <Card className="pe-history" title="Historical evidence">
+          <Card className="pe-history" title="Lot history">
             <a className="lk" href={href("insights")}>Open Insights</a>
           </Card>
           <ModelWatch />
@@ -90,7 +90,7 @@ function ModelWatch() {
 function WatchRow({ name, score, state }: { name: string; score?: ModelScore; state: ModelScore[] | "loading" | "error" }) {
   const use = score?.useClass;
   const figure = typeof score?.r2 === "number"
-    ? `Fit score ${score.r2.toFixed(2)} on ${typeof score.sampleCount === "number" ? `${score.sampleCount} ` : ""}modeled lots`
+    ? `Fit score ${score.r2.toFixed(2)} on ${typeof score.sampleCount === "number" ? `${score.sampleCount} ` : ""}test lots`
     : "No score recorded for this model.";
   const words = state === "loading" ? "Reading the model scores."
     : state === "error" ? "The model scores could not be read."

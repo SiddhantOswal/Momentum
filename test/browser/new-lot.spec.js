@@ -236,7 +236,7 @@ test('the manual route reads the order, plans the lot and approves through the b
   await expect(page.locator('.kr').filter({ hasText: 'Scrap for this lot' })).toContainText('61.5');
   await expect(page.getByText('Totals leave out Crease cracking: low confidence, not counted.')).toBeVisible();
   await expect(page.getByRole('table', { name: 'Model fit scores' })).toContainText('Low confidence, not counted');
-  await expect(page.getByText('Scored on 219 modeled lots.')).toBeVisible();
+  await expect(page.getByText('Scored on 219 test lots.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Explain' }).click();
   await expect(page.getByText('Higher roll temperature lowers', { exact: false })).toBeVisible();

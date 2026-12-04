@@ -294,7 +294,7 @@ function SidePanels({ view }: { view: FlowView }) {
   return (
     <>
       {detail("Selected: Review plan", "Recommended settings beside your plan.",
-        [["Inputs", ["Entered plan and recommended plan", "Five modeled risks and how far to trust them", "Similar past lots"]], ["Output", ["Your decision: approve, or keep as draft"]]],
+        [["Inputs", ["Entered plan and recommended plan", "Five predicted risks and how far to trust them", "Similar past lots"]], ["Output", ["Your decision: approve, or keep as draft"]]],
         <ButtonLink href={approvalHref(view.jobId)} arrow>Open this step in New Lot</ButtonLink>)}
       {choices("What you are deciding", [
         changes === 0 ? "Does the plan make sense for today's floor?" : `Do the ${COUNT_WORDS[changes]} change${changes === 1 ? "" : "s"} make sense for today's floor?`,

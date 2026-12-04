@@ -166,7 +166,7 @@ export function LotReview({ reviewId, problem, closed = false }: { reviewId: str
               ))}
             </div>
             <p className="lb" style={{ margin: "10px 0 0", fontSize: 14 }}>
-              {review.readByGemini ? "Read from the order by Gemini." : "Sample output, no model call."}{" "}
+              {review.readByGemini ? "Read from the order by Gemini." : "Stored reading, no model call."}{" "}
               {review.lines.length === 1 ? "One line on this order." : "Only the line you pick is in this lot."} The catalog match runs in code.
             </p>
           </>
@@ -419,8 +419,8 @@ function Compare({ job, onNext }: { job: StoredJob; onNext: () => void }) {
         </div>
         <div style={{ marginTop: 4, fontSize: 16 }}>
           {savedKg === 0
-            ? "No change in scrap, modeled"
-            : <><b>{kg(Math.abs(savedKg))} kg</b> and <b>{formatMoney(Math.abs(amount), currency)}</b> {savedKg > 0 ? "lower" : "higher"}, modeled</>}
+            ? "No change in predicted scrap"
+            : <><b>{kg(Math.abs(savedKg))} kg</b> and <b>{formatMoney(Math.abs(amount), currency)}</b> {savedKg > 0 ? "lower" : "higher"}, advised</>}
         </div>
       </section>
       <section className="cd">
@@ -567,7 +567,7 @@ function Receipt({ job, revision }: { job: StoredJob; revision?: RevisionBlock }
       {details && (
         <section className="cd" style={{ padding: "6px 20px 8px" }} aria-label="Approved job card">
           <div className="kvr2"><span>Changes</span><ChangeList job={job} /></div>
-          <div className="kvr2"><span>Scrap</span><div>{kg(job.baseline.risk.totalScrapKg)} → {kg(job.recommended.risk.totalScrapKg)} kg, model estimate</div></div>
+          <div className="kvr2"><span>Scrap</span><div>{kg(job.baseline.risk.totalScrapKg)} → {kg(job.recommended.risk.totalScrapKg)} kg, predicted</div></div>
         </section>
       )}
       <section className="cd" style={{ padding: "4px 20px 6px" }}>

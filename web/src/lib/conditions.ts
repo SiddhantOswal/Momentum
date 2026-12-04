@@ -7,7 +7,7 @@ export type RecordedConditions = { conditionSource?: string; conditionProvenance
 export function sourceWords(conditions: RecordedConditions, field: SourcedField): string {
   const label = conditions.conditionProvenance?.find((entry) => entry.field === field)?.label;
   if (label) return label.charAt(0).toLowerCase() + label.slice(1);
-  return conditions.conditionSource === "simulated-sensor" ? "from a stored simulated reading" : "source not recorded";
+  return conditions.conditionSource === "simulated-sensor" ? "from a stored dataset reading" : "source not recorded";
 }
 
 /** Whether a stored explanation contains the server's sentence about who wrote it (src/job-coordinator.js). */

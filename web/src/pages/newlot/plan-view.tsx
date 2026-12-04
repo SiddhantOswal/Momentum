@@ -64,7 +64,7 @@ export function ScrapCard({ optimization, band }: { optimization: Optimization; 
       <ScrapFigures optimization={optimization} />
       <div style={{ marginTop: 6, fontSize: 16 }}>
         {savings.kg > 0
-          ? <><b>{kg(savings.kg)} kg</b> and <b>{money(savings.inr, best.risk.currency)}</b> lower, modeled</>
+          ? <><b>{kg(savings.kg)} kg</b> and <b>{money(savings.inr, best.risk.currency)}</b> lower, advised</>
           : "The entered plan is already the lowest found."}
       </div>
       <div style={{ marginTop: 14, borderTop: "1px solid var(--ln)" }}>

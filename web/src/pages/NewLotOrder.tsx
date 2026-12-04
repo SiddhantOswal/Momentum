@@ -250,7 +250,7 @@ function SourceCard({ lot }: { lot: LotState }) {
             <span>{line.quantity === undefined ? "None" : formatNumber(line.quantity)}</span>
           </div>
         ))}
-        <div className="ft">{byGemini ? "Read from the order by Gemini." : "Sample output, no model call."} Only the line you pick is in this lot.</div>
+        <div className="ft">{byGemini ? "Read from the order by Gemini." : "Stored reading, no model call."} Only the line you pick is in this lot.</div>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 12, flexWrap: "wrap" }} role="group" aria-labelledby="nl-line">
         <span className="lb" id="nl-line">Line to prepare</span>

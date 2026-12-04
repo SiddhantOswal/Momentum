@@ -123,11 +123,11 @@ for (const theme of ['dark', 'light']) {
     await expect(page.locator('.pe-floor')).toHaveText(/Conditions on this job\s*47% humidity confirmed/);
 
     await expect(page.getByText('Modeled lots', { exact: true })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Historical evidence' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Lot history' })).toBeVisible();
     await expect(page.getByRole('combobox')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Open Insights' })).toHaveAttribute('href', '#/insights');
-    await expect(page.getByText('Fit score 0.64 on 219 modeled lots', { exact: true })).toBeVisible();
-    await expect(page.getByText('Low confidence. Fit score 0.11 on 219 modeled lots', { exact: true })).toBeVisible();
+    await expect(page.getByText('Fit score 0.64 on 219 test lots', { exact: true })).toBeVisible();
+    await expect(page.getByText('Low confidence. Fit score 0.11 on 219 test lots', { exact: true })).toBeVisible();
     await expect(page.locator('main')).not.toContainText('humid months');
 
     const kraft = page.locator('.kr');
@@ -245,7 +245,7 @@ test('Model watch follows each model\'s recorded use, and says when the scores c
     { defect: 'CRACK', r2: 0.52, sampleCount: 219 }, { defect: 'PRINT', r2: null, sampleCount: 219 },
   ] } }) });
   await open(page, '#/explorer');
-  await expect(page.getByText('Fit score 0.52 on 219 modeled lots', { exact: true })).toBeVisible();
+  await expect(page.getByText('Fit score 0.52 on 219 test lots', { exact: true })).toBeVisible();
   await expect(page.getByText('No estimate.', { exact: true })).toBeVisible();
   await expect(page.locator('.pe-watch-card')).not.toContainText('Low confidence');
   await page.route('**/api/status', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<html></html>' }));
@@ -256,7 +256,7 @@ test('Model watch follows each model\'s recorded use, and says when the scores c
 test('Model watch never prints a missing sample count', async ({ page }) => {
   await mockBackend(page, { '/api/status': json(200, { ok: true, modelAcceptance: { models: [{ defect: 'PRINT', r2: 0.6404, sampleCount: null }] } }) });
   await open(page, '#/explorer');
-  await expect(page.getByText('Fit score 0.64 on modeled lots', { exact: true })).toBeVisible();
+  await expect(page.getByText('Fit score 0.64 on test lots', { exact: true })).toBeVisible();
   await expect(page.locator('main')).not.toContainText('null');
 });
 
@@ -493,7 +493,7 @@ test('seen before lists past lots and shows the zero-result state', async ({ pag
   await expect(card.getByText('Entered by operator')).toHaveCount(0);
   await card.getByRole('button', { name: 'Search history' }).click();
   await expect(card.getByText('No past lots found')).toBeVisible();
-  await expect(card).toContainText('No modeled lot near 91% humidity had crease cracking as its main defect.');
+  await expect(card).toContainText('No lot in the lot history near 91% humidity had crease cracking as its main defect.');
   await expect(card.locator('.pd-stats')).toHaveCount(0);
   expect(searches).toEqual([{ defect: 'CRACK', ambientRhPct: 52 }, { defect: 'CRACK', ambientRhPct: 91 }]);
 
