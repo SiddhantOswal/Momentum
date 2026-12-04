@@ -611,6 +611,34 @@ test('Catalog match lists every read line with its status and catalog box', asyn
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
+// ARC-FIN-UX-20: the constraints card lists the rules the search applied, with the allowed ranges.
+test('Constraints for this comparison lists the applied rules and the allowed ranges', async ({ page }) => {
+  await mockBackend(page);
+  await openStep(page, '#/new-lot/settings', filled());
+  const card = page.getByRole('region', { name: 'Constraints for this comparison' });
+  const rules = card.getByRole('list', { name: 'Constraints applied' }).getByRole('listitem');
+  await expect(rules).toHaveCount(5);
+  await expect(rules.nth(0)).toContainText('At most 3 of 7 settings change');
+  await expect(rules.nth(0)).toContainText('2 settings change here.');
+  await expect(rules.nth(1)).toContainText('Each setting stays within its allowed range');
+  await expect(rules.nth(2)).toContainText('The entered plan is always a candidate');
+  await expect(rules.nth(3)).toContainText('Crease cracking is advisory');
+  await expect(rules.nth(3)).toContainText('not counted in the totals');
+  await expect(rules.nth(4)).toContainText('Box strength risk rises');
+  await expect(rules.nth(4)).toContainText('0.7% to 0.75%, against the entered plan.');
+  const ranges = card.getByRole('definition');
+  await expect(ranges).toHaveText([
+    '20–60 m/min', '150–185 °C', 'LOW, MEDIUM, HIGH', '25–60 s', 'LOW, MEDIUM, HIGH', '2–16 h', '30–80 sheets/min',
+  ]);
+  await expect(card.getByRole('term').first()).toHaveText('Single-facer speed');
+  await expect(card).toContainText('Typed constraints, such as keeping a setting as entered, are not available yet.');
+  await expect(card).not.toContainText(/not connected/i);
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(ranges).toHaveCount(7);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
 test('letters in the quantity are named as such and cannot be confirmed', async ({ page }) => {
   await mockBackend(page);
   await openStep(page, '#/new-lot/order', filled({ plan: undefined, checks: [false, false, false], orderConfirmed: false }));

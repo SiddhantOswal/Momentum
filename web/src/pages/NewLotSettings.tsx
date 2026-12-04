@@ -3,8 +3,9 @@ import { Banner, Button, ButtonLink, Card, NotConnected } from "../components/m"
 import { DEFECTS, formatNumber } from "../lib/api";
 import type { ModelScore, PlanResult, Risk } from "./newlot/api";
 import { explain, readStatus } from "./newlot/actions";
-import { IdsBar, NewLotPage, StatusIcon, Toasts, useToasts, defectLabel, pct, type Toast } from "./newlot/parts";
-import { ChangesTable, ScrapCard, risesIn, unchangedCount } from "./newlot/plan-view";
+import { LEVERS } from "../lib/session";
+import { IdsBar, NewLotPage, StatusIcon, Toasts, useToasts, defectLabel, leverLabel, leverText, pct, type Toast } from "./newlot/parts";
+import { ChangesTable, ScrapCard, advisory, risesIn, unchangedCount } from "./newlot/plan-view";
 import { inputsChanged, useLot, type LotState } from "./newlot/store";
 import { NewLotRecovery } from "./NewLotRecovery";
 
@@ -40,6 +41,53 @@ function ExplainPanel({ lot }: { lot: LotState }) {
         )}
       </div>
     </>
+  );
+}
+
+/** A setting's allowed range, from the lever list that matches the request schema. */
+function rangeText(lever: (typeof LEVERS)[number]) {
+  return "options" in lever ? lever.options.map((option) => leverText(lever.key, option)).join(", ") : `${lever.min}–${lever.max} ${lever.unit}`;
+}
+
+/** The rules the search applied to this lot, each with this plan's result against it. */
+function ConstraintsCard({ plan, changed }: { plan: PlanResult; changed: number }) {
+  const risk = plan.optimization?.best.risk ?? plan.jobSheet.recommended.risk;
+  const left = advisory(risk);
+  const rises = plan.optimization ? risesIn(plan.optimization) : [];
+  const rules: [boolean, string, string][] = [
+    [changed <= 3, "At most 3 of 7 settings change", `${changed} ${changed === 1 ? "setting changes" : "settings change"} here.`],
+    [true, "Each setting stays within its allowed range", "The ranges are listed here."],
+    [true, "The entered plan is always a candidate", "So the advised setup never has a higher predicted cost."],
+    [true, left.length ? `${left.map(defectLabel).join(", ")} ${left.length === 1 ? "is" : "are"} advisory` : "All five defects are counted",
+      left.length ? "Low confidence, not counted in the totals." : "Every defect counts in the totals."],
+    [rises.length === 0, rises.length === 0 ? "No counted defect risk rises" : `${rises.map((rise) => defectLabel(rise.defect)).join(", ")} risk rises`,
+      rises.length === 0 ? "Compared with the entered plan."
+        : rises.length === 1 ? `${pct(rises[0].from)} to ${pct(rises[0].to)}, against the entered plan.`
+          : rises.map((rise) => `${defectLabel(rise.defect)} ${pct(rise.from)} to ${pct(rise.to)}.`).join(" ")],
+  ];
+  return (
+    <section className="cd c8" aria-labelledby="nl-constraints">
+      <div className="ct"><h2 className="t" id="nl-constraints">Constraints for this comparison</h2></div>
+      <div className="cs">
+        <ul aria-label="Constraints applied">
+          {rules.map(([ok, name, note]) => (
+            <li key={name} className={`ci ${ok ? "ok" : "wn"}`}>
+              <StatusIcon kind={ok ? "ok" : "warn"} />
+              <span><b>{name}</b><small>{note}</small></span>
+            </li>
+          ))}
+        </ul>
+        <div>
+          <div className="th">Allowed ranges</div>
+          <dl aria-label="Allowed setting ranges">
+            {LEVERS.map((lever) => (
+              <div key={lever.key}><dt>{leverLabel(lever.key)}</dt><dd className="n">{rangeText(lever)}</dd></div>
+            ))}
+          </dl>
+        </div>
+      </div>
+      <p className="lb" style={{ fontSize: 13, margin: "12px 0 0" }}>Typed constraints, such as keeping a setting as entered, are not available yet.</p>
+    </section>
   );
 }
 
@@ -153,10 +201,7 @@ function Comparison({ lot, plan }: { lot: LotState; plan: PlanResult }) {
           <ChangesTable changes={changes} />
           <ExplainPanel lot={lot} />
         </Card>
-        <NotConnected span={8} title="Constraints for this comparison"
-          missing="Typed constraints, such as keeping a setting as entered, are not connected yet. The search may change up to three of the seven settings.">
-          <div className="lb" style={{ fontSize: 13, marginTop: 10 }}>The system calculates and checks. A person approves.</div>
-        </NotConnected>
+        <ConstraintsCard plan={plan} changed={changes.length} />
         <TradeOffCard plan={plan} />
         <TrustCard risk={plan.jobSheet.recommended.risk} />
       </div>

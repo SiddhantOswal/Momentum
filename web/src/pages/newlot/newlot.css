@@ -93,6 +93,20 @@
 .m .nl .cm-st { font-size: 14px; }
 .m .nl .cm-box { grid-column: 2 / -1; font-size: 13px; color: var(--mu); overflow-wrap: anywhere; }
 
+/* Constraints for this comparison: the applied rules beside the allowed ranges */
+.m .nl .cs { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 8px 28px; }
+.m .nl .cs ul { list-style: none; margin: 0; padding: 0; }
+.m .nl .cs li { align-items: flex-start; padding: 7px 0; border-top: 1px solid var(--ln); }
+.m .nl .cs li:first-child { border-top: 0; padding-top: 0; }
+.m .nl .cs li > svg { margin-top: 1px; }
+.m .nl .cs li b { display: block; font-size: 15px; font-weight: 600; line-height: 1.35; }
+.m .nl .cs li small { display: block; font-size: 13px; line-height: 1.4; color: var(--mu); }
+.m .nl .cs .th { margin-bottom: 4px; }
+.m .nl .cs dl { margin: 0; }
+.m .nl .cs dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-top: 1px solid var(--ln); font-size: 13.5px; }
+.m .nl .cs dt { color: var(--mu); }
+.m .nl .cs dd { margin: 0; font-weight: 600; text-align: right; }
+
 /* status rows (Approve, Recovery, Stale) */
 .m .nl .st { display: flex; align-items: center; gap: 12px; height: 42px; border-top: 1px solid var(--ln); }
 .m .nl .st > div { flex: 1; font-size: 15px; font-weight: 600; min-width: 0; }
@@ -150,6 +164,7 @@
   .m .nl .file b { white-space: normal; overflow-wrap: anywhere; }
   .m .nl .cm-lines li { grid-template-columns: 52px minmax(0, 1fr) auto; padding: 8px 6px; }
   .m .nl .cm-st { grid-column: 2 / -1; }
+  .m .nl .cs { grid-template-columns: minmax(0, 1fr); }
 
   /* Tables become stacked rows: the setting on its own line, then its values. The header row
      stays for screen readers only. Row templates are set inline, hence !important. */
