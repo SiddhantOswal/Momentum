@@ -17,9 +17,9 @@ test("the active config gives crack the advisory class and the other four the op
   assert.match(targetUse.CRACK.reason, /too weak to choose settings/);
   for (const defect of DEFECTS) {
     const model = active.models.find((entry) => entry.defect === defect);
-    // One plain phrasing for every target; it names the lots as modelled, not measured.
+    // One plain phrasing for every target; it names the lots as test lots (ARC-FIN-UX-20).
     assert.match(targetUse[defect].reason,
-      new RegExp(`^Model fit on ${active.holdout.sampleCount} modeled September 2026 lots: ${model.r2.toFixed(2)} \\(R²\\)`),
+      new RegExp(`^Model fit on ${active.holdout.sampleCount} test lots, September 2026: ${model.r2.toFixed(2)} \\(R²\\)`),
       `${defect} reason cites its holdout fit`);
     assert.doesNotMatch(targetUse[defect].reason, /\bholdout\b|\bR2\b|accura/i);
   }

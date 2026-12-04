@@ -235,8 +235,8 @@ test("job card shows the use class per defect and labels advisory crack as low c
   assert.doesNotMatch(renderedText, /low confidence in monsoon|under monsoon conditions/);
   assert.equal(renderedText.match(/\(covers WARP, DELAM, STRENGTH, PRINT\)/g)?.length, 3, "both totals and the savings");
   assert.match(renderedText, /Model use per defect/);
-  assert.match(renderedText, /WARP: counts toward the totals and the recommendation\. Model fit on 219 modeled September 2026\s?lots: 0\.47 \(R²\)/);
-  assert.match(renderedText, /CRACK: advisory, low confidence; shown for information, not used for the totals or the\s?recommendation\. Model fit on 219 modeled September 2026 lots: 0\.11 \(R²\), too weak to choose\s?settings/);
+  assert.match(renderedText, /WARP: counts toward the totals and the recommendation\. Model fit on 219 test\s?lots,\s?September\s?2026: 0\.47 \(R²\)/);
+  assert.match(renderedText, /CRACK: advisory, low confidence; shown for information, not used for the totals or the\s?recommendation\. Model fit on 219 test\s?lots,\s?September\s?2026: 0\.11 \(R²\), too weak to\s?choose\s?settings/);
   assert.doesNotMatch(renderedText, /Holdout R2/);
 });
 
