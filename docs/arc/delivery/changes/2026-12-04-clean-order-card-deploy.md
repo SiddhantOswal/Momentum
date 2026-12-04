@@ -8,4 +8,4 @@
 - Rollback: `gcloud run services update-traffic momentum --project=prepagent-hack --region=asia-south1 --to-revisions=momentum-finals-prod4=100`.
 
 ## Result
-Not run yet.
+Run 4 Dec 2026. Build from `c4add92` (Cloud Build `8dd221ea`, manifest `f0f7d0df…`), image `prepagent@sha256:caac9baf…`. `momentum-finals-prod5`: 48 of 48 settings identical to `finals-prod4`, minimum 2, maximum 10, concurrency 80, Ready; traffic 100%. Live, signed in (bundle `index-DNoj_OS5.js`): the order card has no "Approved samples" label, no "Gemini reads the file once" hint and no retention note; the select is named "Purchase order" and prompts "Choose a purchase order". `momentum-finals-prod4` kept for rollback.
