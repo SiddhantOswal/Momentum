@@ -3,7 +3,7 @@
 export const LINKS = {
   app: '/login',     // "Open Momentum": the sign-in page, which hands over to the dashboard
   dashboard: '/app/', // where people land after signing in
-  demoVideo: '',
+  productTourVideo: '', // the footer's tour button is hidden while this is empty
   blog: 'https://medium.com/@oswalsiddhant2001/we-own-a-factory-so-we-started-building-its-intelligence-e78de371b210',
   team: [
     { name: 'Siddhant Oswal', linkedin: 'https://www.linkedin.com/in/siddhant-oswal/', x: 'https://x.com/Siddhos' },
@@ -18,6 +18,8 @@ export function applyLinks() {
     if (typeof v === 'string' && v) {
       a.href = v;
       if (/^https?:/.test(v)) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+    } else if (a.hasAttribute('data-hide-empty')) {
+      a.hidden = true;
     } else if (!a.classList.contains('btn')) {
       a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true');
     }

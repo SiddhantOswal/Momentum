@@ -36,7 +36,7 @@
       <svg class="brand__logo" viewBox="0 0 766 140" aria-hidden="true"><use href="#mml"/></svg>
     </a>
     <nav class="nav__links" aria-label="Primary">
-      <a href="#demo">Demo</a>
+      <a href="#tour">Product tour</a>
       <a href="#how">How it works</a>
       <a href="#people">Who uses it</a>
     </nav>
@@ -74,27 +74,27 @@
           <p>A job arrives. Someone reads the spec, someone recalls the settings that worked last time, and the run begins. When the output warps or the finish drifts, the waste is already on the pallet.</p>
           <p>Momentum sits in front of that moment. It reads the job, scores the defect risk, proposes settings and asks a supervisor to approve before anything is cut.</p>
         </div>
-        <a class="link-arrow" href="#demo"><span>Watch a job go through</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v13M4.5 11 10 16.5 15.5 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <a class="link-arrow" href="#tour"><span>Watch a job go through</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v13M4.5 11 10 16.5 15.5 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
       </div>
     </section>
 
-    <!-- DEMO -->
-    <section class="sec demo" id="demo" aria-labelledby="demoH">
+    <!-- PRODUCT TOUR -->
+    <section class="sec tour" id="tour" aria-labelledby="tourH">
       <div class="wrap">
-        <div class="demo__head">
-          <h2 id="demoH">Watch one job go through.</h2>
+        <div class="tour__head">
+          <h2 id="tourH">Watch one job go through.</h2>
           <p>A purchase order goes in and a released job card comes out. It plays on its own, shown here on a corrugated box order. The order, names and figures are made up for this example. Pick a step to jump to it.</p>
         </div>
 
-        <div class="demo__grid">
-          <ol class="demo__steps" id="demoSteps">
+        <div class="tour__grid">
+          <ol class="tour__steps" id="tourSteps">
             <li><button class="step is-active" type="button" data-step="0"><i class="step__bar"></i><span class="step__n">01</span><b>Read the order</b><span class="step__d">Order number, buyer, date, item and quantity are read from it. Board, size and print come from the item catalog.</span></button></li>
             <li><button class="step" type="button" data-step="1"><i class="step__bar"></i><span class="step__n">02</span><b>Confirm the conditions</b><span class="step__d">The operator confirms humidity, moisture, temperature, date, shift and the planned settings.</span></button></li>
-            <li><button class="step" type="button" data-step="2"><i class="step__bar"></i><span class="step__n">03</span><b>See the risk</b><span class="step__d">Five defect risks are scored, then up to three setting changes are compared for lower modeled cost.</span></button></li>
+            <li><button class="step" type="button" data-step="2"><i class="step__bar"></i><span class="step__n">03</span><b>See the risk</b><span class="step__d">Five defect risks are scored, then up to three setting changes are compared for lower predicted cost.</span></button></li>
             <li><button class="step" type="button" data-step="3"><i class="step__bar"></i><span class="step__n">04</span><b>Approve and release</b><span class="step__d">A supervisor signs off and the job card is issued.</span></button></li>
           </ol>
 
-          <div class="demo__stage">
+          <div class="tour__stage">
             <div class="app-wrap">
               <div class="app" id="app" role="img" aria-label="Animated walkthrough of Momentum: a purchase order is uploaded and read, conditions are confirmed, defect risk is scored and reduced, and a supervisor approves the job card.">
                 <div class="app__head" aria-hidden="true">
@@ -164,7 +164,7 @@
 
                   <!-- Screen 2: risk and settings -->
                   <section class="scr" data-scr="2">
-                    <header class="scr__h"><h4>Defect risk</h4><p>Estimated by five trained models.</p></header>
+                    <header class="scr__h"><h4>Defect risk</h4><p>Predicted by five trained models.</p></header>
                     <div class="s2">
                       <div class="risks" id="risks">
                         <div class="rk" data-warp="1"><span class="rk__n">Warping</span><div class="rk__bar"><i style="--v:.58"></i></div><b class="rk__l"><em class="lv lv--a">2.4%</em><em class="lv lv--b">1.1%</em></b></div>
@@ -191,9 +191,9 @@
                     <div class="s3">
                       <div class="sum">
                         <dl>
-                          <div><dt>Warping estimate</dt><dd>1.1%</dd></div>
+                          <div><dt>Predicted warping</dt><dd>1.1%</dd></div>
                           <div><dt>Settings changed</dt><dd>3 of 7</dd></div>
-                          <div><dt>With it</dt><dd>Estimate and explanation</dd></div>
+                          <div><dt>With it</dt><dd>Prediction and explanation</dd></div>
                           <div><dt>Prepared by</dt><dd>Operator, Line 2</dd></div>
                         </dl>
                         <div class="sum__act">
@@ -220,7 +220,7 @@
                 </div>
               </div>
             </div>
-            <button class="demo__toggle" id="demoToggle" type="button" aria-pressed="false"><span class="demo__ic" aria-hidden="true"></span><span class="demo__lbl">Pause demo</span></button>
+            <button class="tour__toggle" id="tourToggle" type="button" aria-pressed="false"><span class="tour__ic" aria-hidden="true"></span><span class="tour__lbl">Pause tour</span></button>
           </div>
         </div>
       </div>
@@ -239,9 +239,9 @@
             <li class="st"><span class="st__n">01</span><div><h3>Choose the order</h3><p>Choose a sample purchase order. Gemini reads its number, buyer, date, items and quantities.</p></div></li>
             <li class="st"><span class="st__n">02</span><div><h3>Match the catalog</h3><p>Each item code is matched to the plant's item catalog, which supplies board, size and print.</p></div></li>
             <li class="st"><span class="st__n">03</span><div><h3>Confirm the conditions</h3><p>The operator confirms humidity, moisture, temperature, date, shift and the planned machine settings.</p></div></li>
-            <li class="st"><span class="st__n">04</span><div><h3>Predict the risk</h3><p>A model estimates the risk of warping, delamination, strength, print quality and cracking.</p></div></li>
-            <li class="st"><span class="st__n">05</span><div><h3>Optimize the settings</h3><p>A search over set values finds the lowest modeled cost, counting scrap and any slowdown, with at most three changes, or keeps your plan.</p></div></li>
-            <li class="st"><span class="st__n">06</span><div><h3>Explain the estimate</h3><p>The draft stores an explanation of what the models weighed and says who wrote it.</p></div></li>
+            <li class="st"><span class="st__n">04</span><div><h3>Predict the risk</h3><p>A model predicts the risk of warping, delamination, strength, print quality and cracking.</p></div></li>
+            <li class="st"><span class="st__n">05</span><div><h3>Optimize the settings</h3><p>A search over set values finds the lowest predicted cost, counting scrap and any slowdown, with at most three changes, or keeps your plan.</p></div></li>
+            <li class="st"><span class="st__n">06</span><div><h3>Explain the prediction</h3><p>The draft stores an explanation of what the models weighed and says who wrote it.</p></div></li>
             <li class="st"><span class="st__n">07</span><div><h3>Approve and release</h3><p>A supervisor approves. The job card is issued with the settings attached.</p></div></li>
           </ol>
         </div>
@@ -254,7 +254,7 @@
         <h2 id="peopleH">Built for the floor and the desk above it.</h2>
         <div class="roles">
           <article class="role"><span class="role__k">Operators</span><h3>Prepare a job step by step.</h3><p>The spec, the conditions and the settings to run, on one job card.</p></article>
-          <article class="role"><span class="role__k">Supervisors</span><h3>Approve with the estimate beside you.</h3><p>The setting changes sit with the approve button.</p></article>
+          <article class="role"><span class="role__k">Supervisors</span><h3>Approve with the prediction beside you.</h3><p>The setting changes sit with the approve button.</p></article>
           <article class="role"><span class="role__k">Maintenance</span><h3>See every setting that changed.</h3><p>The job card names each setting to run and the value it replaces.</p></article>
           <article class="role"><span class="role__k">Managers</span><h3>See the changes and the model fit.</h3><p>Insights shows the newest plan's changes and how well each model fits September 2026 lots.</p></article>
         </div>
@@ -278,7 +278,7 @@
         <h2>See a sample order go through.</h2>
         <div class="foot__btns">
           <a class="btn btn--primary" data-link="app" href="/login"><span>Open Momentum</span></a>
-          <a class="btn btn--ghost" data-link="demoVideo" href="#demo"><span>Watch demo</span></a>
+          <a class="btn btn--ghost" data-link="productTourVideo" data-hide-empty href="#tour"><span>Watch the product tour</span></a>
         </div>
       </div>
 
@@ -306,7 +306,7 @@
         <div>
           <h3>On this page</h3>
           <ul>
-            <li><a href="#demo">Demo</a></li>
+            <li><a href="#tour">Product tour</a></li>
             <li><a href="#how">How it works</a></li>
             <li><a href="#people">Who uses it</a></li>
           </ul>
