@@ -127,7 +127,7 @@ test("a stored plant reading keeps its simulated or live label, and an unverifie
   const simulated = (await planned(claim, { reading: plantReading("simulated") })).sent;
   assert.deepEqual(sources(simulated), { ambientRhPct: "simulated_sensor", ambientTempC: "operator_entry", paperMoisturePct: "simulated_sensor" });
   const humidity = simulated.find((entry) => entry.field === "ambientRhPct");
-  assert.deepEqual([humidity.label, humidity.observedAt], ["Stored simulated reading", "2026-10-14T05:00:00.000Z"]);
+  assert.deepEqual([humidity.label, humidity.observedAt], ["Stored dataset reading, not a plant sensor", "2026-10-14T05:00:00.000Z"]);
   assert.equal(sources((await planned(claim, { reading: plantReading("live") })).sent).ambientRhPct, "plant_sensor");
   assert.deepEqual(sources((await planned(claim, { reading: plantReading("unverified") })).sent), ALL_OPERATOR);
   assert.equal(sources((await planned({ ...claim, ambientRhPct: "70" }, { reading: plantReading("simulated") })).sent).ambientRhPct, "operator_entry");
@@ -180,7 +180,7 @@ test("a value the guard filled is recorded as the month's typical value or the w
   const blank = { runDate: "2026-07-14", shift: "DAY", ambientTempC: 26, paperMoisturePct: 10.8 };
   const seasonal = (await prepared({ manualConditions: blank, guard: createConditionGuard() })).conditions.conditionProvenance[0];
   assert.deepEqual([seasonal.provenance, seasonal.value, seasonal.label],
-    ["dataset_seasonal", seasonalValue("ambientRhPct", 7), "Typical value for the month from modeled history"]);
+    ["dataset_seasonal", seasonalValue("ambientRhPct", 7), "Typical value for the month from the lot history"]);
   const guard = createConditionGuard({ weatherProvider: async () => ({ ok: true, ...storedReading }) });
   const weather = (await prepared({ manualConditions: blank, guard })).conditions.conditionProvenance[0];
   assert.deepEqual([weather.provenance, weather.value, weather.observationId, weather.observedAt],

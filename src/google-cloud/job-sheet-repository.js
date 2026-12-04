@@ -144,7 +144,7 @@ export function createJobSheetRepository({ bigquery, writer, projectId = "prepag
     },
 
     async approve({ jobId, cardUri, approvedAt: decidedAt, signal, supervisorPrincipal, correlationId } = {}) {
-      if (isDemoPrincipal(supervisorPrincipal) && !approvalAuditEnabled) return { ok: false, error: { code: "APPROVAL_AUDIT_REQUIRED", message: "Demo approval requires durable actor auditing." } };
+      if (isDemoPrincipal(supervisorPrincipal) && !approvalAuditEnabled) return { ok: false, error: { code: "APPROVAL_AUDIT_REQUIRED", message: "Session approval requires durable actor auditing." } };
       if (approvalAuditEnabled && (!canAccessApprovalJob(supervisorPrincipal, jobId) ||
           !/^[0-9a-f-]{36}$/i.test(correlationId ?? ""))) {
         return { ok: false, error: { code: "SUPERVISOR_AUTHORIZATION_REQUIRED", message: "Verified supervisor identity and a server correlation ID are required." } };

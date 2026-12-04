@@ -51,7 +51,7 @@ test("JobSheet renderer creates a valid PDF containing supplied order and produc
   ].map((stage) => renderedText.indexOf(stage));
   assert.ok(stages.every((position) => position >= 0));
   assert.deepEqual(stages, [...stages].sort((left, right) => left - right));
-  assert.match(renderedText, /Model estimate: scrap reduction against the entered plan/);
+  assert.match(renderedText, /Predicted scrap reduction against the entered plan/);
   assert.match(renderedText, /0 kg; INR 0/);
   assert.match(renderedText, /Status: DRAFT/);
   assert.match(renderedText, /Explanation text supplied by the renderer test fixture\./);
@@ -78,7 +78,7 @@ test("JobSheet renderer omits absent optional plant and evidence without inventi
   const content = pdfText(pdf);
 
   assert.doesNotMatch(content, /Plant ID:/);
-  assert.doesNotMatch(content, /Similar lots from modeled history/);
+  assert.doesNotMatch(content, /Similar lots from the lot history/);
   assert.match(content, /No recommended changes were supplied\./);
 });
 
@@ -177,7 +177,7 @@ test("local synthetic cards disclose mock approval before the job identity; defa
 test("estimate heading is labelled as a model estimate and never as savings (AC1.22)", async () => {
   for (const status of ["DRAFT", "APPROVED"]) {
     const text = pdfText(await renderJobSheetPdf({ ...jobSheetFixture, status }));
-    assert.ok(text.includes("Model estimate: scrap reduction against the entered plan"));
+    assert.ok(text.includes("Predicted scrap reduction against the entered plan"));
     assert.doesNotMatch(text, /Savings estimate/i);
   }
 });
@@ -235,8 +235,8 @@ test("job card shows the use class per defect and labels advisory crack as low c
   assert.doesNotMatch(renderedText, /low confidence in monsoon|under monsoon conditions/);
   assert.equal(renderedText.match(/\(covers WARP, DELAM, STRENGTH, PRINT\)/g)?.length, 3, "both totals and the savings");
   assert.match(renderedText, /Model use per defect/);
-  assert.match(renderedText, /WARP: counts toward the totals and the recommendation\. Model fit on 219 modeled September 2026\s?lots: 0\.47 \(R²\)/);
-  assert.match(renderedText, /CRACK: advisory, low confidence; shown for information, not used for the totals or the\s?recommendation\. Model fit on 219 modeled September 2026 lots: 0\.11 \(R²\), too weak to choose\s?settings/);
+  assert.match(renderedText, /WARP: counts toward the totals and the recommendation\. Model fit on 219 test\s?lots,\s?September\s?2026: 0\.47 \(R²\)/);
+  assert.match(renderedText, /CRACK: advisory, low confidence; shown for information, not used for the totals or the\s?recommendation\. Model fit on 219 test\s?lots,\s?September\s?2026: 0\.11 \(R²\), too weak to\s?choose\s?settings/);
   assert.doesNotMatch(renderedText, /Holdout R2/);
 });
 

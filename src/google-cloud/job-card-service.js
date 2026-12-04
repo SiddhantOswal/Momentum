@@ -105,7 +105,7 @@ export function createJobCardService({ repository, storage, renderPdf, bucket, r
 
   return Object.freeze({
     async approveJob({ jobId, lang = "en", currency = "INR", signal, supervisorPrincipal, correlationId = randomUUID() } = {}) {
-      if (isDemoPrincipal(supervisorPrincipal) && !requireApprovalAudit) return unavailable("Demo approval requires durable actor auditing.");
+      if (isDemoPrincipal(supervisorPrincipal) && !requireApprovalAudit) return unavailable("Session approval requires durable actor auditing.");
       if (requireApprovalAudit && !canAccessApprovalJob(supervisorPrincipal, jobId)) {
         return { ok: false, error: { code: "SUPERVISOR_AUTHORIZATION_REQUIRED", message: "An authenticated, approved supervisor is required." } };
       }
@@ -189,7 +189,7 @@ export function createJobCardService({ repository, storage, renderPdf, bucket, r
     },
 
     async getJobCard({ jobId, lang = "en", currency = "INR", signal, supervisorPrincipal } = {}) {
-      if (isDemoPrincipal(supervisorPrincipal) && !requireApprovalAudit) return unavailable("Demo approval requires durable actor auditing.");
+      if (isDemoPrincipal(supervisorPrincipal) && !requireApprovalAudit) return unavailable("Session approval requires durable actor auditing.");
       if (requireApprovalAudit && !canAccessApprovalJob(supervisorPrincipal, jobId)) {
         return { ok: false, error: { code: "SUPERVISOR_AUTHORIZATION_REQUIRED", message: "An authenticated, approved supervisor is required." } };
       }

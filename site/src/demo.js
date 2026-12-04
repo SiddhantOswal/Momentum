@@ -13,10 +13,10 @@ export function initDemo({ reduced = false } = {}) {
   const ring = cur.querySelector('.cur__ring');
   const scrs = [...stage.querySelectorAll('.scr')];
   const stepper = [...app.querySelectorAll('.stepper li')];
-  const stepBtns = [...document.querySelectorAll('#demoSteps .step')];
+  const stepBtns = [...document.querySelectorAll('#tourSteps .step')];
   const stepBars = stepBtns.map((b) => b.querySelector('.step__bar'));
-  const toggle = document.getElementById('demoToggle');
-  const toggleLbl = toggle.querySelector('.demo__lbl');
+  const toggle = document.getElementById('tourToggle');
+  const toggleLbl = toggle.querySelector('.tour__lbl');
 
   let tl = null;
   let flags = []; // class toggles driven by playhead time, so seeking and looping stay exact
@@ -197,7 +197,7 @@ export function initDemo({ reduced = false } = {}) {
   toggle.addEventListener('click', () => {
     userPaused = !userPaused;
     toggle.setAttribute('aria-pressed', String(userPaused));
-    toggleLbl.textContent = userPaused ? 'Play demo' : 'Pause demo';
+    toggleLbl.textContent = userPaused ? 'Play tour' : 'Pause tour';
     updatePlayState();
   });
 

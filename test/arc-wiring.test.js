@@ -97,7 +97,7 @@ test("index.mjs hands the Arc turn runner the model ports", async () => {
 
 test("with live ports a typed data question is routed, written and checked instead of SERVICE_UNAVAILABLE", { timeout: 3000 }, async () => {
   const requests = [];
-  const written = "Print scores the highest R2, 0.64, on 219 modeled lots.";
+  const written = "Print scores the highest R2, 0.64, on 219 test lots.";
   const live = createArcModelPorts(ports(liveEnv, requests, (body) => body.tools
     ? routedToStatus() : { role: "model", parts: [{ text: written }] }));
   assert.equal(typeof live.writer, "function");
@@ -112,7 +112,7 @@ test("with live ports a typed data question is routed, written and checked inste
   const [, writer] = requests;
   assert.match(writer.url, /^https:\/\/asia-south1-aiplatform\.googleapis\.com\/.*\/models\/gemini-3\.5-flash:generateContent$/);
   assert.equal(writer.body.tools, undefined, "the writer declares no tools");
-  const prompt = readFileSync(new URL("../prompts/writer/v1/system.txt", import.meta.url), "utf8").replace(/\n$/, "");
+  const prompt = readFileSync(new URL("../prompts/writer/v2/system.txt", import.meta.url), "utf8").replace(/\n$/, "");
   assert.deepEqual(writer.body.systemInstruction, { parts: [{ text: prompt }] });
   const sent = JSON.parse(writer.body.contents[0].parts[0].text);
   assert.deepEqual(Object.keys(sent), ["question", "facts"]);

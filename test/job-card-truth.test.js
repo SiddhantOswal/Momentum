@@ -1,7 +1,9 @@
 // The job card states only what happened, in the product's own words and units.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { renderJobSheetPdf } from "../src/job-sheet-pdf.js";
+import { RETIRED_WORDING } from "../src/product-wording.js";
 import { readPurchaseOrderUpload } from "../src/commands/purchase-order-upload.js";
 import { jobSheetFixture } from "./fixtures/job-sheet.js";
 import { pdfText } from "./helpers/pdf-text.js";
@@ -15,10 +17,35 @@ test("stages are not called an approved prototype order", async () => {
   assert.doesNotMatch(text, /prototype|demo/i);
 });
 
-test("past lots are named as modeled history", async () => {
+test("past lots are named as the lot history", async () => {
   const text = pdfText(await renderJobSheetPdf({ ...jobSheetFixture, evidence }));
-  assert.match(text, /Similar lots from modeled history, not measured production/);
+  assert.match(text, /Similar lots from the lot history, not measured production/);
   assert.doesNotMatch(text, /Historical evidence supplied/);
+});
+
+// ARC-FIN-UX-20: an issued card with every optional section uses product wording only.
+test("a card with every source line uses no retired wording", async () => {
+  const targetUse = JSON.parse(readFileSync(new URL("../config/model-acceptance.json", import.meta.url), "utf8")).targetUse;
+  const conditionProvenance = [
+    { field: "ambientRhPct", value: 50, unit: "% RH", provenance: "simulated_sensor", sourceDetail: "sensor", label: "Stored dataset reading, not a plant sensor", confirmed: true },
+    { field: "ambientTempC", value: 28, unit: "°C", provenance: "dataset_seasonal", sourceDetail: "seasonal_typical", label: "Typical value for the month from the lot history", confirmed: true },
+    { field: "paperMoisturePct", value: 9, unit: "%", provenance: "synthetic_example", sourceDetail: "example", label: "Example value", confirmed: true },
+  ];
+  const reading = { readingId: "READ-1", timestamp: "2026-11-20T06:00:00.000Z", plantId: "PLANT-01", source: "simulated",
+    recordedSource: "dataset", retrievedAt: "2026-11-20T08:00:00.000Z", ageSeconds: 7200, freshness: "fresh" };
+  const risk = (side) => ({ ...side.risk, targetUse });
+  const sheets = [
+    { ...approved, evidence, conditions: { ...jobSheetFixture.conditions, conditionProvenance, provenance: reading, supervisorConfirmed: true },
+      baseline: { ...jobSheetFixture.baseline, risk: risk(jobSheetFixture.baseline) },
+      recommended: { ...jobSheetFixture.recommended, risk: risk(jobSheetFixture.recommended) } },
+    { ...jobSheetFixture, evidence, conditions: { ...jobSheetFixture.conditions, conditionSource: "simulated-sensor", provenance: reading } },
+  ];
+  for (const sheet of sheets) {
+    const text = pdfText(await renderJobSheetPdf(sheet, { approvedAt: "2026-11-29T07:35:52.443Z" }));
+    assert.match(text, /Predicted scrap reduction against the entered plan/);
+    assert.match(text, /Dataset reading age: 2 h/);
+    assert.doesNotMatch(text, RETIRED_WORDING);
+  }
 });
 
 test("units match the product", async () => {

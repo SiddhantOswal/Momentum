@@ -11,6 +11,7 @@ import { createAnswerBlocks } from "../src/arc/answer-blocks.js";
 import { checkWriterText } from "../src/arc/answer-checks.js";
 import { SPEC_CHIPS } from "../src/arc/answer-labels.js";
 import { factsFor, renderTemplate } from "../src/arc/answer-render.js";
+import { RETIRED_WORDING } from "../src/product-wording.js";
 import { turnView } from "../src/arc/run-view.js";
 import { action, events, fixture, modelCall, text } from "../test/fixtures/arc-turn-runner.js";
 
@@ -30,7 +31,7 @@ async function answerOf(setup, input) {
 const typedScores = (writer) => fixture({ router: () => ({ calls: [modelCall("get_status")] }), writer });
 
 test("a checked written answer carries the Gemini chip", { timeout: 3000 }, async () => {
-  const answer = await answerOf(typedScores(() => ({ outcome: "shown", text: "Print scores 0.64 on 219 modeled lots." })), text("Can I trust the models?"));
+  const answer = await answerOf(typedScores(() => ({ outcome: "shown", text: "Print scores 0.64 on 219 test lots." })), text("Can I trust the models?"));
   assert.deepEqual([answer.generatedByGemini, answer.writerOutcome], [true, "shown"]);
 });
 
@@ -55,7 +56,7 @@ test("a refusal carries no Gemini chip and three suggestions from config", { tim
 test("a writer port cannot attach labels; the card labels come from config", { timeout: 3000 }, async () => {
   const answer = await answerOf(typedScores(() => ({ outcome: "shown", text: "Print scores 0.64.", labels: ["Measured"], generatedByGemini: false })), text("Can I trust the models?"));
   assert.equal(answer.generatedByGemini, true);
-  assert.deepEqual(answer.blocks.map(({ kind, labels }) => [kind, labels]), [["chart", ["Modeled, scored on 219 lots"]]]);
+  assert.deepEqual(answer.blocks.map(({ kind, labels }) => [kind, labels]), [["chart", ["Scored on 219 test lots (September 2026)"]]]);
   assert.doesNotMatch(JSON.stringify(answer), /Measured/);
 });
 
@@ -86,12 +87,12 @@ test("a job or card reference carries no Gemini chip", () => {
 
 test("the model-score chart label is built from the sample count in config", () => {
   const [chart] = blocks({ intent: "get_status", resultRefs: [scoreRef] });
-  assert.deepEqual(chart.labels, [`Modeled, scored on ${modelAcceptance.holdout.sampleCount} lots`]);
+  assert.deepEqual(chart.labels, [`Scored on ${modelAcceptance.holdout.sampleCount} test lots (September 2026)`]);
   const changed = {
     ...modelAcceptance, holdout: { ...modelAcceptance.holdout, sampleCount: 180 },
     models: modelAcceptance.models.map((model) => ({ ...model, sampleCount: 180 })),
   };
-  assert.deepEqual(createAnswerBlocks({ modelAcceptance: changed })({ resultRefs: [scoreRef] })[0].labels, ["Modeled, scored on 180 lots"]);
+  assert.deepEqual(createAnswerBlocks({ modelAcceptance: changed })({ resultRefs: [scoreRef] })[0].labels, ["Scored on 180 test lots (September 2026)"]);
 });
 
 test("scores with different sample counts get the dictionary's fallback label", () => {
@@ -109,7 +110,7 @@ test("each chart value is the config R2 rounded to two decimals (AC2.1)", () => 
   const [chart] = blocks({ resultRefs: [scoreRef] });
   assert.deepEqual(chart.series.map(({ value }) => value), modelAcceptance.models.map(({ r2 }) => Number(r2.toFixed(2))));
   assert.deepEqual(chart.series.map(({ name }) => name), ["Warp", "Delamination", "Strength", "Print", "Crack"]);
-  assert.equal(chart.note, "They come from modeled history, not measured production.");
+  assert.equal(chart.note, "A fit score, not an accuracy percentage.");
 });
 
 test("an insufficient-data card uses the dictionary's missing text and config suggestions", () => {
@@ -147,16 +148,24 @@ for (const [name, written] of [
 }
 
 for (const [name, written] of [
-  ["written text that calls a modeled value measured falls back", "Crack has a measured R2 of 0.11."],
-  ["written text that calls a model estimate a saving falls back", "The plan gives a saving on 219 modeled lots."],
+  ["written text that calls a predicted value measured falls back", "Crack has a measured R2 of 0.11."],
+  ["written text that calls a prediction a saving falls back", "The plan gives a saving on 219 test lots."],
   ["written text with a pass verdict on a model score falls back", "Print passes with 0.64."],
   ["written text with a causal claim falls back", "Humidity causes the low Crack score of 0.11."],
+  ["written text with retired wording falls back", "Crack scores 0.11 on 219 modeled lots."],
 ]) {
   test(name, () => assert.equal(checkWriterText(written, [scores]), "ANSWER_WORDING"));
 }
 
+test("template answers use the product wording and still say what is not measured", () => {
+  const history = factsFor({ tool: "search_defect_history", args: { defect: "CRACK", ambientRhPct: 80 }, result: { ok: true, caseCount: 2 } });
+  for (const facts of [scores, history]) assert.doesNotMatch(renderTemplate({ data: [facts] }), RETIRED_WORDING);
+  assert.match(renderTemplate({ data: [scores] }), /Scored on 219 test lots \(September 2026\)\. A fit score, not an accuracy percentage\.$/);
+  assert.match(renderTemplate({ data: [history] }), /Lot history\. The lot history holds no measured production\.$/);
+});
+
 test("written text that says a value is not measured passes the wording rule", () => {
-  assert.equal(checkWriterText("Crack scores 0.11 on modeled lots, not measured production.", [scores]), null);
+  assert.equal(checkWriterText("Crack scores 0.11 on test lots, not measured production.", [scores]), null);
 });
 
 test("a typed job-card answer reads back as a job reference without the Gemini chip", { timeout: 3000 }, async () => {

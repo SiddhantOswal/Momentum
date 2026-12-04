@@ -36,7 +36,7 @@ export function createAnswerBlocks({
     const counts = new Set(models.map(({ sampleCount }) => sampleCount));
     const label = metricLabel(scoreMetric, { sampleCount: counts.size === 1 ? [...counts][0] : undefined });
     return {
-      kind: "chart", title: "Holdout R2 per model", labels: [label], note: SENTENCES.modeled,
+      kind: "chart", title: "R² per model", labels: [label], note: SENTENCES.fitScore,
       series: models.map(({ defect: name, r2 }) => ({
         name: DEFECT_NAMES[name], value: Math.round(r2 * 100) / 100, unit: null, labels: [label],
       })),

@@ -31,7 +31,7 @@ test("model_holdout_r2 reads its values and label from the acceptance config", a
   assert.equal(all.ok, true);
   assert.equal(all.status, "ok");
   assert.equal(all.provenance, "model_estimate");
-  assert.equal(all.label, "Modeled, scored on 219 lots");
+  assert.equal(all.label, "Scored on 219 test lots (September 2026)");
   assert.deepEqual(all.source, { kind: "config", ref: "config/model-acceptance.json" });
   assert.deepEqual(all.rows.map((r) => [r.defect, r.r2, r.maePp, r.sampleCount]), modelAcceptance.models.map((m) => [m.defect, m.r2, m.maePp, m.sampleCount]));
   assert.equal(requests.length, 0, "a config metric must not query BigQuery");
@@ -46,7 +46,7 @@ test("model_holdout_r2 follows a changed config instead of a hard-coded value", 
   changed.models.forEach((m) => { m.sampleCount = 300; });
   const result = await service({ acceptance: changed }).queryMetric({ metricId: "model_holdout_r2", params: { defect: "WARP" } });
   assert.equal(result.rows[0].r2, 0.9999);
-  assert.equal(result.label, "Modeled, scored on 300 lots");
+  assert.equal(result.label, "Scored on 300 test lots (September 2026)");
 });
 
 test("model_holdout_r2 reports insufficient data when the evaluation is not accepted", async () => {
@@ -55,7 +55,7 @@ test("model_holdout_r2 reports insufficient data when the evaluation is not acce
   assert.equal(result.status, "insufficient_data");
   assert.equal(result.missing, dictionary.metrics[0].insufficient.missing);
   assert.deepEqual(result.rows, []);
-  assert.equal(result.label, "Modeled, holdout evaluation not available");
+  assert.equal(result.label, "Scored on test lots (September 2026), count not recorded");
 });
 
 test("defect_history_at_humidity binds typed parameters and returns labelled rows", async () => {
@@ -67,7 +67,7 @@ test("defect_history_at_humidity binds typed parameters and returns labelled row
     defect: "WARP", lots_in_band: 412, n_cases: 57, avg_rate_when_main: 1.84, cost_when_main: 31250, avg_rate_all_lots: 0.92,
   }]);
   assert.equal(result.provenance, "synthetic");
-  assert.equal(result.label, "Modeled records");
+  assert.equal(result.label, "Lot history");
   assert.deepEqual(result.source, { kind: "table", ref: "prepagent.lots" });
   assert.equal(result.columns.find((c) => c.name === "cost_when_main").unit, "INR");
   assert.equal(result.bytesProcessed, 1048576);

@@ -29,13 +29,13 @@ const LEVER_CAMEL = Object.freeze({
 });
 
 const LEVER_REASON = Object.freeze({
-  sfSpeedMpm:      "Single-facer speed changed in the lowest modeled total-cost candidate; not a causal effect estimate.",
-  rollTempC:       "Roll temperature changed in the lowest modeled total-cost candidate; not a causal effect estimate.",
-  gumApplication:  "Gum application changed in the lowest modeled total-cost candidate; not a causal effect estimate.",
-  gumViscositySec: "Gum viscosity changed in the lowest modeled total-cost candidate; not a causal effect estimate.",
-  pastingPressure: "Pasting pressure changed in the lowest modeled total-cost candidate; not a causal effect estimate.",
-  dryingHours:     "Drying time changed in the lowest modeled total-cost candidate; not a causal effect estimate.",
-  printSpeedSpm:   "Print speed changed in the lowest modeled total-cost candidate; not a causal effect estimate.",
+  sfSpeedMpm:      "Single-facer speed changed in the advised setup with the lowest predicted total cost; not a causal effect estimate.",
+  rollTempC:       "Roll temperature changed in the advised setup with the lowest predicted total cost; not a causal effect estimate.",
+  gumApplication:  "Gum application changed in the advised setup with the lowest predicted total cost; not a causal effect estimate.",
+  gumViscositySec: "Gum viscosity changed in the advised setup with the lowest predicted total cost; not a causal effect estimate.",
+  pastingPressure: "Pasting pressure changed in the advised setup with the lowest predicted total cost; not a causal effect estimate.",
+  dryingHours:     "Drying time changed in the advised setup with the lowest predicted total cost; not a causal effect estimate.",
+  printSpeedSpm:   "Print speed changed in the advised setup with the lowest predicted total cost; not a causal effect estimate.",
 });
 
 const EXPECTED_COLUMNS = Object.freeze([

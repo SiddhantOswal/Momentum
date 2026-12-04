@@ -299,7 +299,7 @@ function demoAgentUnavailable(c) {
     ok: false,
     error: {
       code: "SERVICE_UNAVAILABLE",
-      message: "Legacy demo-agent routes are available only in explicitly enabled local demo mode.",
+      message: "These legacy agent routes are available only in the local backup mode.",
     },
   }, 503);
 }
@@ -989,7 +989,7 @@ app.post("/job-sheets/render.pdf", async (c) => {
       ok: false,
       error: {
         code: "SERVICE_UNAVAILABLE",
-        message: "Caller-supplied PDF rendering is a local demo utility and is disabled in Cloud Run.",
+        message: "Caller-supplied PDF rendering is a local utility and is disabled in Cloud Run.",
       },
     }, 503);
   }

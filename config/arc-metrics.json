@@ -8,7 +8,7 @@
       "version": 1,
       "enabled": true,
       "questions": [1],
-      "description": "Holdout R2 and mean absolute error of the five defect models on the September 2026 modeled lots.",
+      "description": "Holdout R2 and mean absolute error of the five defect models on the September 2026 test lots.",
       "kind": "config",
       "reader": "modelHoldout",
       "params": [
@@ -23,9 +23,9 @@
       ],
       "unit": "R2 (unitless) and percentage points",
       "provenance": "model_estimate",
-      "label": "Modeled, scored on {sampleCount} lots",
-      "labelFallback": "Modeled, holdout evaluation not available",
-      "basis": "R2 on one modeled month not used in training; that month informed the model choice. Not measured on plant data.",
+      "label": "Scored on {sampleCount} test lots (September 2026)",
+      "labelFallback": "Scored on test lots (September 2026), count not recorded",
+      "basis": "R2 on one month of test lots not used in training; that month informed the model choice. Not measured on plant data.",
       "source": { "kind": "config", "ref": "config/model-acceptance.json" },
       "insufficient": {
         "when": "no_rows",
@@ -38,7 +38,7 @@
       "version": 1,
       "enabled": true,
       "questions": [6],
-      "description": "How often a defect was the main problem in modeled lots within 10 points of a given humidity, and what those lots scrapped.",
+      "description": "How often a defect was the main problem in the lot history within 10 points of a given humidity, and what those lots scrapped.",
       "kind": "bigquery",
       "sqlFile": "sql/arc/defect_history_at_humidity.sql",
       "params": [
@@ -58,12 +58,12 @@
       ],
       "unit": "lots, % of lot, INR",
       "provenance": "synthetic",
-      "label": "Modeled records",
-      "basis": "Modeled lot history, 2024-10-01 to 2026-09-30. No measured lots.",
+      "label": "Lot history",
+      "basis": "Covers 2024-10-01 to 2026-09-30. It holds no measured lots.",
       "source": { "kind": "table", "ref": "prepagent.lots" },
       "insufficient": {
         "when": "zero:n_cases",
-        "missing": "No modeled lot had this defect as its main problem within 10 points of this humidity. The modeled history covers 2024-10-01 to 2026-09-30 and holds no measured lots."
+        "missing": "No lot in the lot history had this defect as its main problem within 10 points of this humidity. The lot history covers 2024-10-01 to 2026-09-30 and holds no measured lots."
       },
       "writerFields": ["defect", "lots_in_band", "n_cases", "avg_rate_when_main", "cost_when_main", "avg_rate_all_lots"]
     },
@@ -72,7 +72,7 @@
       "version": 1,
       "enabled": true,
       "questions": [13],
-      "description": "Items with the highest modeled scrap cost from 2025-10-01 to 2026-09-30.",
+      "description": "Items with the highest scrap cost in the lot history from 2025-10-01 to 2026-09-30.",
       "kind": "bigquery",
       "sqlFile": "sql/arc/top_scrap_items.sql",
       "params": [
@@ -88,12 +88,12 @@
       ],
       "unit": "lots, % of lot, currency",
       "provenance": "synthetic",
-      "label": "Modeled records",
-      "basis": "Modeled lot history, twelve months to 2026-09-30. No measured lots.",
+      "label": "Lot history",
+      "basis": "Twelve months to 2026-09-30. It holds no measured lots.",
       "source": { "kind": "table", "ref": "prepagent.lots" },
       "insufficient": {
         "when": "no_rows",
-        "missing": "The modeled lot history has no lots from 2025-10-01 to 2026-09-30."
+        "missing": "The lot history has no lots from 2025-10-01 to 2026-09-30."
       },
       "writerFields": ["item_code", "lots", "avg_scrap_pct", "scrap_cost_12m", "main_defect", "currency"]
     },

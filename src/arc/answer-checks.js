@@ -4,6 +4,7 @@ import {
 } from "../google-cloud/risk-evidence-service.js";
 import { SUMMARY_MAX_TEXT } from "../insights/summary-facts.js";
 import { SPEC_CHIPS } from "./answer-labels.js";
+import { RETIRED_WORDING } from "../product-wording.js";
 
 /**
  * Checks that run on answer text before it is stored or shown (05 section 5,
@@ -161,7 +162,7 @@ export function checkWriterText(text, facts) {
   const groundingFailure = checkGrounding(trimmed, facts);
   if (groundingFailure) return groundingFailure;
   if (containsCausalClaim(withoutNegatedCausation(trimmed)) || containsUnverifiedOutcomeClaim(trimmed) ||
-      STATUS_WORDS.test(trimmed.replace(NEGATED_STATUS, " ")) || VERDICT.test(trimmed)) {
+      STATUS_WORDS.test(trimmed.replace(NEGATED_STATUS, " ")) || VERDICT.test(trimmed) || RETIRED_WORDING.test(trimmed)) {
     return "ANSWER_WORDING";
   }
   const { labels } = factIndex(facts);
