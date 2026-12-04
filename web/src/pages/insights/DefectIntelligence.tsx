@@ -18,14 +18,14 @@ function Shares({ history }: { history: History }) {
         ))}
       </div>
       <p className="mt in-caption" id="in-share-caption">Share of lots where this was the main defect, by month</p>
-      <ol className="in-months" aria-label={`${DEFECT_NAME[defect]}, share of modeled lots by month`} aria-describedby="in-share-caption">
+      <ol className="in-months" aria-label={`${DEFECT_NAME[defect]}, share of lots by month`} aria-describedby="in-share-caption">
         {history.months.map(({ month, lots, mainDefect }) => {
           const { lots: matched, sharePct } = mainDefect[defect];
           return (
             <li key={month}>
               <span className="in-month">{monthName(month)}</span>
               {lots === 0 || sharePct === null
-                ? <span className="in-none">No modeled lots</span>
+                ? <span className="in-none">No lots</span>
                 : (
                   <>
                     <span className="in-column" aria-hidden="true"><i style={{ "--share": `${sharePct}%` } as CSSProperties} /></span>
@@ -42,11 +42,11 @@ function Shares({ history }: { history: History }) {
 
 export function DefectIntelligence({ history }: { history: PageSection<History> }) {
   return (
-    <Card span={8} title="Modeled defect intelligence">
+    <Card span={8} title="Defect intelligence">
       {history.status === "ready"
         ? <Shares history={history.data} />
-        : <SectionState section={history} card="defect history" reading="Reading modeled history…"
-          empty="No modeled lots are recorded from May to November." unavailable="Modeled history could not be read." notConfigured="Modeled history is not connected." />}
+        : <SectionState section={history} card="defect history" reading="Reading the lot history…"
+          empty="The lot history has no lots from May to November." unavailable="The lot history could not be read." notConfigured="The lot history is not connected." />}
     </Card>
   );
 }

@@ -6,13 +6,13 @@ import { Attribution } from "./insights/Attribution";
 import { LotCompare } from "./insights/LotCompare";
 import { LotTiles } from "./insights/LotTiles";
 import { ModelFit } from "./insights/ModelFit";
+import { AdvisedSavings } from "./insights/AdvisedSavings";
 import { ApprovedJobCard } from "./insights/ApprovedJobCard";
 import { Capacity } from "./insights/Capacity";
 import { ConveyorScene } from "./insights/ConveyorScene";
 import { DefectIntelligence } from "./insights/DefectIntelligence";
 import { DeliveryTimeline } from "./insights/DeliveryTimeline";
 import { LowConfidenceNotice } from "./insights/LowConfidenceNotice";
-import { MeasuredSavings } from "./insights/MeasuredSavings";
 import { PhotoScore } from "./insights/PhotoScore";
 import { useInsightsPage } from "./insights/page";
 import { ProductionPlanning } from "./insights/ProductionPlanning";
@@ -47,20 +47,13 @@ export function Insights() {
         <SettingsCard lot={latest} />
         <ModelFit status={status} lowConfidence={lowConfidence(status) ?? new Set()} />
         <Attribution lot={latest} />
-        <section className="cd c4" aria-labelledby="in-read-attr" style={{ display: "flex", flexDirection: "column" }}>
-          <div className="ct"><h2 className="t" id="in-read-attr" style={{ margin: 0 }}>Reading attribution</h2></div>
-          <ul className="in-read">
-            <li>What the model used, not what caused it.</li>
-            <li>Negative lowers modeled risk.</li>
-          </ul>
-        </section>
         <div className="c4" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <SoftwareChecks checks={page.softwareChecks} />
           <PhotoScore score={page.photoAccuracy} />
           <ApprovedJobCard card={page.jobCard} />
         </div>
         <ConveyorScene />
-        <MeasuredSavings />
+        <AdvisedSavings />
         <DefectIntelligence history={page.history} />
         <DeliveryTimeline delivery={page.delivery} />
         <Throughput history={page.history} />

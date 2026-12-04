@@ -21,7 +21,7 @@ function RunLine({ lot, job }: { lot?: LiveLot; job?: Result<JobResponse> }) {
         ? (
           <div className="n" style={{ fontSize: 22, lineHeight: "28px", fontWeight: 600, whiteSpace: "nowrap" }}>
             {kg(sheet.baseline.risk.totalScrapKg)} → {kg(sheet.recommended.risk.totalScrapKg)}{" "}
-            <span style={{ fontSize: 15, color: "var(--mu)", fontWeight: 500 }}>kg modeled scrap</span>
+            <span style={{ fontSize: 15, color: "var(--mu)", fontWeight: 500 }}>kg predicted scrap</span>
           </div>
         )
         : <div style={{ fontSize: 15, color: "var(--mu)", marginTop: 2 }}>{job ? "Its scrap figures open in the session that planned it." : "Reading the job record…"}</div>}

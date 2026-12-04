@@ -10,7 +10,7 @@ function plannedLot(plan: LatestPlan): Figure {
   return { value: formatNumber(plan.quantity), unit: "boxes", sub: `${plan.itemCode}, order ${plan.orderId}` };
 }
 
-function modeledScrap({ baseline, recommended }: LatestPlan): Figure {
+function predictedScrap({ baseline, recommended }: LatestPlan): Figure {
   const before = baseline.risk.scrapKg;
   const after = recommended.risk.scrapKg;
   // Compared as printed, so two figures that read the same are never called a change.
@@ -21,10 +21,10 @@ function modeledScrap({ baseline, recommended }: LatestPlan): Figure {
   };
 }
 
-function modeledSaving({ savings }: LatestPlan): Figure {
+function advisedSaving({ savings }: LatestPlan): Figure {
   return {
     value: money(savings.amount, savings.currency), good: savings.amount > 0,
-    sub: `${savings.amount < 0 ? "Higher modeled cost. " : ""}Not a measured saving`,
+    sub: savings.amount < 0 ? "Higher predicted cost than the entered plan" : "Predicted before production",
   };
 }
 
@@ -37,8 +37,8 @@ function changedSettings({ changes }: LatestPlan): Figure {
 
 const TILES = [
   { title: "Planned lot", figure: plannedLot },
-  { title: "Modeled scrap", figure: modeledScrap },
-  { title: "Modeled saving", figure: modeledSaving },
+  { title: "Predicted scrap", figure: predictedScrap },
+  { title: "Advised saving", figure: advisedSaving },
   { title: "Changed settings", figure: changedSettings },
 ];
 

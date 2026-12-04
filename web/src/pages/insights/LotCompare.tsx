@@ -31,17 +31,17 @@ function Pair({ title, entered, recommended, format }: { title: string; entered:
 /** Entered against recommended scrap and scrap cost for the latest planned lot. */
 export function LotCompare({ lot }: { lot: LatestLot }) {
   if (lot.status !== "ready") {
-    return <Card title="Latest lot, modeled comparison" span={8}><LotState lot={lot} card="modeled comparison" /></Card>;
+    return <Card title="Latest lot, predicted comparison" span={8}><LotState lot={lot} card="predicted comparison" /></Card>;
   }
   const { itemCode, baseline, recommended } = lot.data;
   return (
-    <Card title={`Latest lot ${itemCode}, modeled comparison`} span={8}>
+    <Card title={`Latest lot ${itemCode}, predicted comparison`} span={8}>
       <div className="in-cmp">
-        <Pair title="Modeled scrap" entered={baseline.risk.scrapKg} recommended={recommended.risk.scrapKg} format={kilograms} />
-        <Pair title="Modeled scrap cost" entered={baseline.risk.scrapCost} recommended={recommended.risk.scrapCost}
+        <Pair title="Predicted scrap" entered={baseline.risk.scrapKg} recommended={recommended.risk.scrapKg} format={kilograms} />
+        <Pair title="Predicted scrap cost" entered={baseline.risk.scrapCost} recommended={recommended.risk.scrapCost}
           format={(value) => money(value, recommended.risk.currency)} />
       </div>
-      <div className="lb" style={{ marginTop: 14, fontSize: 13.5 }}>Model estimates for one lot. Not measured savings.</div>
+      <div className="lb" style={{ marginTop: 14, fontSize: 13.5 }}>Predicted for one lot before production.</div>
     </Card>
   );
 }

@@ -22,8 +22,8 @@ function TradeOff({ jobId }: { jobId: string }) {
     );
   }
   const line = tradeOffLine(job);
-  if (!line) return <p className="lb in-trade">No modeled defect rate rises.</p>;
-  return <p className="in-trade warn"><Icon name="warn" /><span>Modeled estimate. {line}</span></p>;
+  if (!line) return <p className="lb in-trade">No predicted defect rate rises.</p>;
+  return <p className="in-trade warn"><Icon name="warn" /><span>Predicted. {line}</span></p>;
 }
 
 /** The kraft card: the setting changes of the latest planned lot and what they trade away. */
