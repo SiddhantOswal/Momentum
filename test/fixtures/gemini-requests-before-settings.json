@@ -358,7 +358,7 @@
         "model": "gemini-3.5-flash",
         "photoSha256": "8ee13a3b023f34ab2408e44c7484dc09aa1b4b4832334a562b89cb78297b1833",
         "classifiedAt": "2026-11-21T10:00:00.000Z",
-        "provenance": "Owner-approved real demo photo; not simulated, not a calibrated factory quality assessment.",
+        "provenance": "Owner-approved reference photo; not a calibrated factory quality assessment.",
         "modelUsage": {
           "promptTokenCount": 120,
           "candidatesTokenCount": 40,

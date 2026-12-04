@@ -30,7 +30,7 @@ test('generation, content hash and JPEG structure are checked before classificat
  for(const options of [{changedBefore:true},{corrupt:true},{bytes:new Uint8Array([1,2,3])}]){const c=setup(options);assert.equal((await c.service.classify({photoId:'photo-01'})).ok,false);assert.equal(c.calls,0);}
 });
 test('one metered classification returns only validated actual label and honest provenance',async()=>{
- const c=setup({label:'CRACK'});const r=await c.service.classify({photoId:'photo-01'});assert.equal(r.ok,true);assert.equal(r.label,'CRACK');assert.equal(c.calls,1);assert.equal(c.reads,1);assert.match(r.provenance,/not simulated/);assert.equal(r.modelUsage.promptTokenCount,100);assert.equal(r.expectedLabel,undefined);assert.equal(r.confidence,undefined);
+ const c=setup({label:'CRACK'});const r=await c.service.classify({photoId:'photo-01'});assert.equal(r.ok,true);assert.equal(r.label,'CRACK');assert.equal(c.calls,1);assert.equal(c.reads,1);assert.match(r.provenance,/^Owner-approved reference photo; not a calibrated factory quality assessment\.$/);assert.equal(r.modelUsage.promptTokenCount,100);assert.equal(r.expectedLabel,undefined);assert.equal(r.confidence,undefined);
 });
 test('unsupported output never produces success or retries',async()=>{
  const c=setup({label:'OTHER'});assert.equal((await c.service.classify({photoId:'photo-01'})).ok,false);assert.equal(c.calls,1);

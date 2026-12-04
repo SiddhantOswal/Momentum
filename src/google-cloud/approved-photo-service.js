@@ -67,7 +67,7 @@ export function createApprovedPhotoService({ storage, gemini, inventory, model, 
         const result = Result.safeParse(raw);
         if (!result.success) return unavailable();
         return { ok:true,source:"vertex-gemini",isRealModelPrediction:true,photoId:photo.id,label:result.data.label,model,
-          photoSha256:photo.sha256,classifiedAt:now().toISOString(),provenance:"Owner-approved real demo photo; not simulated, not a calibrated factory quality assessment.",
+          photoSha256:photo.sha256,classifiedAt:now().toISOString(),provenance:"Owner-approved reference photo; not a calibrated factory quality assessment.",
           ...(modelUsage ? {modelUsage} : {}),generation:arcModelSettings.generation("photo") };
       } catch(error) {
         if (error?.name==="AbortError") throw error;

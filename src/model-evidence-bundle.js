@@ -105,7 +105,7 @@ export function validateModelEvidenceBundle(bundle, currentModels, { preparedQue
     require(Number.isFinite(m?.r2) && Number.isFinite(actualR2) && m.r2 === actualR2,
       `${p}.r2`, "Actual metric is missing or differs from the saved result.", "EVALUATION_METRIC_UNVERIFIED");
     if (Number.isFinite(actualR2)) require(actualR2 >= REQUIRED_MODEL_R2[defect],
-      `${p}.r2`, "Observed metric is below the unchanged prototype threshold.", "MODEL_THRESHOLD_NOT_MET");
+      `${p}.r2`, "Observed metric is below the unchanged reference threshold.", "MODEL_THRESHOLD_NOT_MET");
     const review = m?.featureReview, featureEvidence = run?.modelLevelGlobalExplanation;
     require(Array.isArray(featureEvidence?.explanations) && featureEvidence.explanations.length > 0 &&
       review?.decision === "APPROVE_PROTOTYPE" && text(review?.reviewer) && timestamp(review?.reviewedAt) &&

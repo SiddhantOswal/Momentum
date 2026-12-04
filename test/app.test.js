@@ -556,7 +556,7 @@ test("legacy mock-agent endpoints are unavailable in live-service even when demo
       assert.equal(response.status, 503, path);
       assert.equal(payload.ok, false, path);
       assert.equal(payload.error.code, "SERVICE_UNAVAILABLE", path);
-      assert.match(payload.error.message, /explicitly enabled local demo mode/, path);
+      assert.match(payload.error.message, /available only in the local backup mode/, path);
       assert.doesNotMatch(JSON.stringify(payload), /mock-demo|riskRates|recommended/i, path);
     }
   } finally {
@@ -575,7 +575,7 @@ test("legacy mock-agent endpoints are unavailable in offline mode", async () => 
     assert.equal(response.status, 503);
     const payload = await response.json();
     assert.equal(payload.error.code, "SERVICE_UNAVAILABLE");
-    assert.match(payload.error.message, /explicitly enabled local demo mode/);
+    assert.match(payload.error.message, /available only in the local backup mode/);
     assert.equal(payload.ratesPct, undefined);
   } finally {
     await stopServer(child);

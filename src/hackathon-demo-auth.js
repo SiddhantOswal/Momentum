@@ -21,7 +21,7 @@ export function demoOwnsLot(principal, lotId) {
     new RegExp(`^LOT-HACK-${principal.sessionId}-[a-f0-9]{12}$`).test(lotId);
 }
 export function demoJobIdentity(principal, identity) {
-  if (!isDemoPrincipal(principal)) throw new TypeError("Verified demo session required.");
+  if (!isDemoPrincipal(principal)) throw new TypeError("Verified session required.");
   const keyHash = createHmac("sha256", principal.sessionId).update(identity.keyHash).digest("hex");
   return { ...identity, keyHash,
     jobNamespace: `HACK-${principal.sessionId}`,

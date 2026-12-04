@@ -486,11 +486,11 @@ export function createJobCoordinator({
       traceRegistry.finishRun(runId, "failed");
       return {
         ...validationFailure(
-          "Prediction needs confirmed manual conditions or a stored simulated reading.",
+          "Prediction needs confirmed manual conditions or a stored dataset reading.",
           [{
             path: ["conditions", "provenance"],
             code: "sensor_conditions_unverified",
-            message: "Use manually entered values or an explicitly labeled simulated reading; unverified sources cannot be used.",
+            message: "Use manually entered values or a labelled dataset reading; unverified sources cannot be used.",
           }]
         ),
         runId,
@@ -696,7 +696,7 @@ export function createJobCoordinator({
       traceRegistry.finishRun(runId, "failed");
       return {
         ...validationFailure(
-          "Historical similar-run evidence did not match its source contract.",
+          "Similar lots from the lot history did not match their source contract.",
           parsedEvidence?.error.issues ?? [{
             path: ["evidence"],
             code: "required",

@@ -65,18 +65,18 @@ const requirements = {
   currentConditions: "Stored readings in BigQuery are not configured.",
   predictRisk: "The BigQuery ML models and predict query are not configured.",
   optimizeRisk: "A written owner-approved optimizer contract ID and version are required before optimization is configured.",
-  findSimilarRuns: "The historical similar-run query is not configured.",
+  findSimilarRuns: "The similar-lot query on the lot history is not configured.",
   explainRisk: "The BigQuery ML explanation query and Gemini are not configured.",
-  findSeenBefore: "The historical defect-evidence query is not configured.",
+  findSeenBefore: "The defect-evidence query on the lot history is not configured.",
   explainAttribution: "The BigQuery ML explanation query is not configured.",
   prepareJob: "Cloud Storage, Gemini, BigQuery, and the BigQuery ML models are not configured.",
   approveJob: "Job-sheet persistence and Cloud Storage card generation are not configured.",
   getJobCard: "Cloud Storage job-card files are not configured.",
   saveFeedback: "BigQuery, Cloud Storage photo uploads, and note translation are not configured.",
-  getInsights: "BigQuery historical lot and feedback data are not configured.",
+  getInsights: "BigQuery lot history and feedback data are not configured.",
   getImpactSummary: "The four live Impact dashboard queries are not configured.",
   queryMetric: "The Arc metric queries are not enabled.",
-  queryMonthlyHistory: "The monthly modeled history query is not enabled.",
+  queryMonthlyHistory: "The monthly lot history query is not enabled.",
   queryPlannedLots: "Job-sheet storage in BigQuery is not configured.",
   getLotOrder: "BigQuery lot-to-order association lookup is not configured.",
 };
@@ -365,7 +365,7 @@ function createSyntheticDemoServicePorts() {
         timestamp: "2026-10-11T12:00:00.000Z",
         plantId: "PLANT-DEMO-01",
         source: "simulated",
-        recordedSource: "local mock demo",
+        recordedSource: "local mock",
         retrievedAt: "2026-10-11T12:00:00.000Z",
         ageSeconds: 60,
         freshness: "unassessed",
@@ -400,7 +400,7 @@ function createSyntheticDemoServicePorts() {
         levers: { ...{ sfSpeedMpm: 40, rollTempC: 165, gumApplication: "MED", gumViscositySec: 40, pastingPressure: "MED", dryingHours: 6, printSpeedSpm: 50 } },
         ratesPct: { WARP: 2, DELAM: 1, STRENGTH: 1, PRINT: 1, CRACK: 0 },
         itemCode: "SKU-TEST-42",
-        description: "Local mock demo evidence only.",
+        description: "Local mock evidence only.",
       }],
     }),
     createDraftJobSheet: async ({ jobSheet, jobId, plantId, signal } = {}) => {
@@ -439,7 +439,7 @@ function createSyntheticDemoServicePorts() {
       if (normalized.status !== "APPROVED" || !normalized.approvedAt) {
         return { ok: false, error: { code: "CONFLICT", message: "The job card is not available until approval." } };
       }
-      const pdf = await renderJobSheetPdf(printableJobSheetForPdf({ ...normalized, explanation: "LOCAL MOCK BACKUP — mock recommendations and simulated approval; in-memory only, no live models or Cloud Storage. " + normalized.explanation }), { locale: lang ?? "en", localSyntheticDemo: true });
+      const pdf = await renderJobSheetPdf(printableJobSheetForPdf({ ...normalized, explanation: "LOCAL MOCK BACKUP — mock recommendations and a local approval; in-memory only, no live models or Cloud Storage. " + normalized.explanation }), { locale: lang ?? "en", localSyntheticDemo: true });
       return { ok: true, bytes: pdf, contentType: "application/pdf", filename: `job-card-${jobId}.pdf` };
     },
     saveFeedback: async (input = {}) => { const record = { ...input, savedAt: new Date().toISOString() }; feedbackRecords.push(record); return { ok: true, ...record, source: "mock-demo", storageScope: "process-memory", isRealModelPrediction: false }; },
@@ -459,7 +459,7 @@ function createSyntheticDemoServicePorts() {
       counterfactual: { month: "2026-09", scrapCost: 120, currency: "INR", label: "Local mock counterfactual, not observed production" },
       source: "mock-demo",
       isRealModelPrediction: false,
-      note: "Local mock demo values are illustrative only.",
+      note: "Local mock values, not live results.",
     }),
   });
 }

@@ -752,7 +752,7 @@ export const ApprovalAuditSchema = z.object({
       audit.identityProvider !== "server-signed-demo-session" || audit.authenticatedHuman !== false ||
       !/^demo:[a-f0-9]{32}$/.test(audit.actorUid) ||
       !new RegExp(`^JOB-HACK-${audit.actorUid.slice(5)}-[a-f0-9]{40}$`).test(audit.jobId))) {
-    ctx.addIssue({ code: "custom", message: "Demo approval requires complete matching session provenance." });
+    ctx.addIssue({ code: "custom", message: "Session approval requires complete matching session provenance." });
   }
 });
 

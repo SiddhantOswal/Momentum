@@ -278,7 +278,7 @@ export function createSimilarRunsService({ bigquery, sql } = {}) {
       return { ok: true, agent: "findSimilarRuns", source: "bigquery", evidence };
     } catch (error) {
       if (error?.name === "AbortError") throw error;
-      return unavailable("Historical similar-run evidence is temporarily unavailable.");
+      return unavailable("Similar lots from the lot history are temporarily unavailable.");
     }
   };
 }
@@ -368,7 +368,7 @@ function attributionSummary(rows, baseline, best, advisory = []) {
     const name = `${DEFECT_WORDS[defect] ?? defect.toLowerCase()}${advisory.includes(defect) ? ` (${ADVISORY_LABEL})` : ""}`;
     lines.push(`For ${name}, the model predicts ${first.predictedPct}% against a typical ${first.typicalPct}%, and its largest attributions are ${drivers}.`);
   }
-  lines.push("These attributions are model associations, not proof of cause and effect, and come from history modeled on the plant.");
+  lines.push("These attributions are model associations learned from the lot history, not proof of cause and effect.");
   return lines.join(" ");
 }
 
@@ -480,7 +480,7 @@ export function createRiskExplanationService({ bigquery, gemini, sql } = {}) {
       const parsedEvidence = z.array(SimilarRunSchema).max(5).safeParse(evidence);
       if (!parsedOrder.success || !parsedConditions.success || !parsedPrediction.success ||
           !parsedOptimization.success || !parsedEvidence.success) {
-        return unavailable("Validated order, conditions, prediction, optimizer result and historical evidence are required for an explanation.");
+        return unavailable("Validated order, conditions, prediction, optimizer result and lot history evidence are required for an explanation.");
       }
       const inputOrder = parsedOrder.data;
       const inputConditions = parsedConditions.data;
@@ -716,7 +716,7 @@ export function createSeenBeforeService({ bigquery, sql } = {}) {
       };
     } catch (error) {
       if (error?.name === "AbortError") throw error;
-      return unavailable("Historical defect evidence is temporarily unavailable.");
+      return unavailable("Defect evidence from the lot history is temporarily unavailable.");
     }
   };
 }
