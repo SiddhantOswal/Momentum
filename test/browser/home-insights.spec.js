@@ -160,9 +160,9 @@ for (const theme of ['dark', 'light']) {
     const main = page.locator('main');
 
     await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeAttached();
-    await expect(page.getByRole('heading', { name: 'Start with a sample order.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Start with a purchase order.' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Open Preparation Flow' })).toHaveAttribute('href', '#/prep-flow');
-    await expect(page.getByRole('link', { name: 'Try a sample order' }).first()).toHaveAttribute('href', '#/new-lot/order');
+    await expect(page.getByRole('link', { name: 'Open a purchase order' }).first()).toHaveAttribute('href', '#/new-lot/order');
     await expect(main.getByText('Modelled on our plant')).toHaveCount(0);
 
     await expect(main.getByText('Latest prepared run, TESTITEM1')).toBeVisible();
@@ -271,7 +271,7 @@ test('Home shows not-connected states, not numbers, when records are missing', a
   await expect(trust).not.toContainText('Not connected');
   await expect(page.getByRole('status').filter({ hasText: 'Model status could not be read' })).toBeVisible();
   await expect(trust).not.toContainText(/\d\.\d\d/);
-  await expect(page.locator('main').getByText('No prepared run yet. Try a sample order to make one.')).toBeVisible();
+  await expect(page.locator('main').getByText('No prepared run yet. Open a purchase order to make one.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Production route' })).toContainText('No stored plan yet');
   await expect(page.getByRole('region', { name: 'Job card' })).toContainText('No draft is waiting for approval.');
   await expect(page.getByRole('table', { name: 'Recent lots' })).toContainText('No lots yet.');

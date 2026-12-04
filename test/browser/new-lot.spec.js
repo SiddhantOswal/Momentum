@@ -433,7 +433,7 @@ test('a sample started from Home after the lot list shows this lot approved open
   await openStep(page, '#/new-lot/order', filled());
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
   await expect(page.getByRole('table', { name: 'Recent lots' })).toContainText('Approved');
-  await page.locator('main').getByRole('link', { name: 'Try a sample order' }).first().click();
+  await page.locator('main').getByRole('link', { name: 'Open a purchase order' }).first().click();
   await expect(page.getByRole('group', { name: 'Lot' })).toContainText('No order read');
 });
 
@@ -443,7 +443,7 @@ test('a lot approved elsewhere is replaced by a new one when a sample starts', a
   await openStep(page, '#/new-lot/approve', filled());
   await expect(page.getByRole('link', { name: 'Open the job card PDF' })).toBeVisible();
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
-  await page.locator('main').getByRole('link', { name: 'Try a sample order' }).last().click();
+  await page.locator('main').getByRole('link', { name: 'Open a purchase order' }).last().click();
   await expect(page.getByRole('group', { name: 'Lot' })).toContainText('No order read');
 });
 
@@ -472,7 +472,7 @@ test('opening the sample link elsewhere keeps the approved lot in this tab', asy
   await mockBackend(page);
   await openStep(page, '#/new-lot/order', filled({ approved: { jobSheet: { ...SHEET, status: 'APPROVED' }, revision: REVISION } }));
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
-  await page.locator('main').getByRole('link', { name: 'Try a sample order' }).first().click({ modifiers: ['Alt'] });
+  await page.locator('main').getByRole('link', { name: 'Open a purchase order' }).first().click({ modifiers: ['Alt'] });
   expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('momentum-new-lot'))?.itemCode)).toBe('PKBX0041');
 });
 
@@ -491,7 +491,7 @@ for (const [name, state, item] of [
     await mockBackend(page);
     await openStep(page, '#/new-lot/order', state());
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
-    await page.locator('main').getByRole('link', { name: 'Try a sample order' }).first().click();
+    await page.locator('main').getByRole('link', { name: 'Open a purchase order' }).first().click();
     await expect(page.getByRole('group', { name: 'Lot' })).toContainText(item);
   });
 }
