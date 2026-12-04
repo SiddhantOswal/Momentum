@@ -18,7 +18,7 @@ export function ModelTrust({ status, lowConfidence }: { status?: Result<StatusRe
   const lots = commonSampleCount(models);
   const ordered = DEFECT_ORDER.map((defect) => models.find((model) => model.defect === defect)).filter((model) => model !== undefined);
   return (
-    <Card title="How far to trust each model" meta={lots ? `Fit score on ${lots} modeled lots.` : "Fit score on modeled lots."} span={8}>
+    <Card title="How far to trust each model" meta={lots ? `Fit score on ${lots} test lots.` : "Fit score on test lots."} span={8}>
       <ul className="hm-tiles" style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {ordered.map((model) => {
           const low = lowConfidence.has(model.defect);

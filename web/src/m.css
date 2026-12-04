@@ -205,9 +205,7 @@
 .m .cb:focus-within { border-color: var(--arc-focus); }
 .m .ti { flex: 1; min-width: 0; font: 400 17px/24px var(--arc-font-body); color: var(--tx); background: transparent; border: 0; outline: 0 !important; resize: none; height: 28px; padding: 0; }
 .m .ti::placeholder { color: var(--dim); opacity: 1; }
-.m .mic { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--ln2); background: transparent; color: var(--tx); display: flex; align-items: center; justify-content: center; flex: none; padding: 0; }
-.m .mic:disabled { cursor: not-allowed; }
-.m .mic svg, .m .snd svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.m .snd svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .m .snd { width: 44px; height: 44px; border-radius: 12px; border: 0; background: var(--ac); color: var(--arc-accent-ink); display: flex; align-items: center; justify-content: center; flex: none; cursor: pointer; padding: 0; }
 .m .snd:disabled { background: var(--rz); color: var(--dim); cursor: default; }
 .m .rqh small { display: block; font-size: 13px; color: var(--dim); line-height: 18px; }

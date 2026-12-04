@@ -236,7 +236,7 @@ test('the manual route reads the order, plans the lot and approves through the b
   await expect(page.locator('.kr').filter({ hasText: 'Scrap for this lot' })).toContainText('61.5');
   await expect(page.getByText('Totals leave out Crease cracking: low confidence, not counted.')).toBeVisible();
   await expect(page.getByRole('table', { name: 'Model fit scores' })).toContainText('Low confidence, not counted');
-  await expect(page.getByText('Scored on 219 modeled lots.')).toBeVisible();
+  await expect(page.getByText('Scored on 219 test lots.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Explain' }).click();
   await expect(page.getByText('Higher roll temperature lowers', { exact: false })).toBeVisible();
@@ -433,7 +433,7 @@ test('a sample started from Home after the lot list shows this lot approved open
   await openStep(page, '#/new-lot/order', filled());
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
   await expect(page.getByRole('table', { name: 'Recent lots' })).toContainText('Approved');
-  await page.locator('main').getByRole('link', { name: 'Try a sample order' }).first().click();
+  await page.locator('main').getByRole('link', { name: 'Open a purchase order' }).first().click();
   await expect(page.getByRole('group', { name: 'Lot' })).toContainText('No order read');
 });
 
@@ -443,7 +443,7 @@ test('a lot approved elsewhere is replaced by a new one when a sample starts', a
   await openStep(page, '#/new-lot/approve', filled());
   await expect(page.getByRole('link', { name: 'Open the job card PDF' })).toBeVisible();
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
-  await page.locator('main').getByRole('link', { name: 'Try a sample order' }).last().click();
+  await page.locator('main').getByRole('link', { name: 'Open a purchase order' }).last().click();
   await expect(page.getByRole('group', { name: 'Lot' })).toContainText('No order read');
 });
 
@@ -472,7 +472,7 @@ test('opening the sample link elsewhere keeps the approved lot in this tab', asy
   await mockBackend(page);
   await openStep(page, '#/new-lot/order', filled({ approved: { jobSheet: { ...SHEET, status: 'APPROVED' }, revision: REVISION } }));
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
-  await page.locator('main').getByRole('link', { name: 'Try a sample order' }).first().click({ modifiers: ['Alt'] });
+  await page.locator('main').getByRole('link', { name: 'Open a purchase order' }).first().click({ modifiers: ['Alt'] });
   expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('momentum-new-lot'))?.itemCode)).toBe('PKBX0041');
 });
 
@@ -491,7 +491,7 @@ for (const [name, state, item] of [
     await mockBackend(page);
     await openStep(page, '#/new-lot/order', state());
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
-    await page.locator('main').getByRole('link', { name: 'Try a sample order' }).first().click();
+    await page.locator('main').getByRole('link', { name: 'Open a purchase order' }).first().click();
     await expect(page.getByRole('group', { name: 'Lot' })).toContainText(item);
   });
 }
@@ -562,13 +562,81 @@ test('a code typed over the read one is not shown as found in the catalog', asyn
   await page.getByRole('button', { name: 'Edit Item code' }).click();
   await page.getByRole('textbox', { name: 'Item code' }).fill('XXXX');
   await expect(catalog).toContainText('Typed code, checked when you plan');
-  await expect(catalog).not.toContainText(/Item code found|In the plant's item catalog\.|come from the catalog/);
-  await expect(catalog).toContainText('Not checked against the catalog yet.');
+  await expect(catalog).not.toContainText(/Item code found|in the plant's item catalog\.|come from the catalog/);
+  await expect(catalog).toContainText('Line 1, XXXX: not checked against the catalog yet.');
   await expect(page.locator('.rd').filter({ hasText: 'Board' })).toContainText('Not found');
   await page.getByRole('textbox', { name: 'Item code' }).fill('   ');
   await expect(catalog).not.toContainText(/Item code found|come from the catalog/);
   await page.getByRole('textbox', { name: 'Item code' }).fill(' PKBX0041 ');
   await expect(page.locator('.rd').filter({ hasText: 'Board' })).not.toContainText('Not found');
+});
+
+// ARC-FIN-UX-20: once the order is read, Catalog match lists every line, not only the chosen one.
+const MULTI_LINE = { ...EXTRACTION, lines: [
+  EXTRACTION.lines[0],
+  { lineIndex: 1, sourcePage: 1, extractedItemCode: 'PKBX0107', quantity: 800, status: 'AMBIGUOUS', catalogStatus: 'AMBIGUOUS', candidates: ['PKBX0107', 'PKBX0107A'] },
+  { lineIndex: 2, sourcePage: 1, extractedItemCode: 'ZZ-9', quantity: 250, status: 'UNKNOWN_CODE', catalogStatus: 'UNKNOWN_CODE', candidates: [] },
+] };
+
+test('Catalog match lists every read line with its status and catalog box', async ({ page }) => {
+  await mockBackend(page, { 'POST /orders/extract': json(200, MULTI_LINE) });
+  await openStep(page, '#/new-lot/order');
+  const catalog = page.getByRole('region', { name: 'Catalog match' });
+  await expect(catalog).toContainText('Read the order to match each line against the catalog.');
+  await page.getByRole('combobox', { name: 'Approved samples' }).selectOption('PO1');
+  await page.getByRole('button', { name: 'Read order with Gemini' }).click();
+
+  const lines = catalog.getByRole('list', { name: 'Catalog match by line' }).getByRole('listitem');
+  await expect(lines).toHaveCount(3);
+  await expect(lines.nth(0)).toContainText('Line 1');
+  await expect(lines.nth(0)).toContainText('PKBX0041');
+  await expect(lines.nth(0)).toContainText('1,300 boxes');
+  await expect(lines.nth(0)).toContainText('Matched');
+  await expect(lines.nth(0)).toContainText('RSC, 5-ply, BC flute, 400 × 300 × 250 mm');
+  await expect(lines.nth(1)).toContainText('PKBX0107');
+  await expect(lines.nth(1)).toContainText('800 boxes');
+  await expect(lines.nth(1)).toContainText('Needs a choice');
+  await expect(lines.nth(1)).not.toContainText('ply');
+  await expect(lines.nth(2)).toContainText('ZZ-9');
+  await expect(lines.nth(2)).toContainText('Not in catalog');
+  await expect(catalog).toContainText('3 lines read');
+
+  await page.getByRole('button', { name: 'Line 2', exact: true }).click();
+  await expect(lines.nth(1)).toHaveAttribute('aria-current', 'true');
+  await expect(lines.nth(0)).not.toHaveAttribute('aria-current', 'true');
+  await expect(catalog.getByRole('group', { name: 'Catalog items this code matches' }).getByRole('button')).toHaveText(['PKBX0107', 'PKBX0107A']);
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(lines).toHaveCount(3);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
+// ARC-FIN-UX-20: the constraints card lists the rules the search applied, with the allowed ranges.
+test('Constraints for this comparison lists the applied rules and the allowed ranges', async ({ page }) => {
+  await mockBackend(page);
+  await openStep(page, '#/new-lot/settings', filled());
+  const card = page.getByRole('region', { name: 'Constraints for this comparison' });
+  const rules = card.getByRole('list', { name: 'Constraints applied' }).getByRole('listitem');
+  await expect(rules).toHaveCount(5);
+  await expect(rules.nth(0)).toContainText('At most 3 of 7 settings change');
+  await expect(rules.nth(0)).toContainText('2 settings change here.');
+  await expect(rules.nth(1)).toContainText('Each setting stays within its allowed range');
+  await expect(rules.nth(2)).toContainText('The entered plan is always a candidate');
+  await expect(rules.nth(3)).toContainText('Crease cracking is advisory');
+  await expect(rules.nth(3)).toContainText('not counted in the totals');
+  await expect(rules.nth(4)).toContainText('Box strength risk rises');
+  await expect(rules.nth(4)).toContainText('0.7% to 0.75%, against the entered plan.');
+  const ranges = card.getByRole('definition');
+  await expect(ranges).toHaveText([
+    '20–60 m/min', '150–185 °C', 'LOW, MEDIUM, HIGH', '25–60 s', 'LOW, MEDIUM, HIGH', '2–16 h', '30–80 sheets/min',
+  ]);
+  await expect(card.getByRole('term').first()).toHaveText('Single-facer speed');
+  await expect(card).toContainText('Typed constraints, such as keeping a setting as entered, are not available yet.');
+  await expect(card).not.toContainText(/not connected/i);
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(ranges).toHaveCount(7);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
 test('letters in the quantity are named as such and cannot be confirmed', async ({ page }) => {

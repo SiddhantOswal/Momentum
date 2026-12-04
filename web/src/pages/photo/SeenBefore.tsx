@@ -66,7 +66,7 @@ function Outcome({ search }: { search: Search }) {
     return (
       <>
         <span className="sx id"><IdleMark />No search yet</span>
-        <p className="lb" style={{ margin: "6px 0 0", fontSize: 15, lineHeight: 1.5 }}>Results come from modeled history, not measured production.</p>
+        <p className="lb" style={{ margin: "6px 0 0", fontSize: 15, lineHeight: 1.5 }}>Results come from the lot history.</p>
       </>
     );
   }
@@ -83,7 +83,7 @@ function Outcome({ search }: { search: Search }) {
       <>
         <span className="sx id"><IdleMark />No past lots found</span>
         <p className="lb" style={{ margin: "6px 0 0", fontSize: 15, lineHeight: 1.5 }}>
-          No modeled lot near {formatNumber(rh, 1)}% humidity had {name.toLowerCase()} as its main defect.
+          No lot in the lot history near {formatNumber(rh, 1)}% humidity had {name.toLowerCase()} as its main defect.
         </p>
       </>
     );
@@ -96,7 +96,7 @@ function Outcome({ search }: { search: Search }) {
         <Stat label="Scrap cost of those lots" value={typeof result.costWhenMain === "number" ? formatMoney(result.costWhenMain) : null} />
       </div>
       <p className="lb" style={{ margin: "12px 0 0", fontSize: 14, lineHeight: 1.5 }}>
-        Lots near {formatNumber(rh, 1)}% humidity. They come from modeled history, not measured production.
+        Lots near {formatNumber(rh, 1)}% humidity, from the lot history.
       </p>
     </>
   );

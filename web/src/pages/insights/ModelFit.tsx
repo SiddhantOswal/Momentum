@@ -16,6 +16,9 @@ export function ModelFit({ status, lowConfidence }: { status?: Result<StatusResp
     .filter((model) => model !== undefined);
   const crack = models.find((model) => model.defect === "CRACK");
   const absent = DEFECT_ORDER.filter((defect) => !models.some((model) => model.defect === defect));
+  const lots = commonSampleCount(models);
+  const month = splitMonth(acceptance?.split);
+  const scored = lots ? `${lots} test lots${month ? ` from ${month}` : ""}` : undefined;
 
   let chart;
   if (!status) {
@@ -23,12 +26,11 @@ export function ModelFit({ status, lowConfidence }: { status?: Result<StatusResp
   } else if (models.length === 0) {
     chart = <NotConnected span={8} title="How well the five models hold up" missing="Model scores are not available right now." />;
   } else {
-    const lots = commonSampleCount(models);
-    const meta = [lots && `${lots} modeled lots`, splitMonth(acceptance?.split)].filter(Boolean).join(", ");
+    const meta = [lots && `${lots} test lots`, month].filter(Boolean).join(", ");
     chart = (
       <Card title="How well the five models hold up" meta={meta || undefined} span={8}>
-        <div className="in-legend" aria-hidden="true"><i />Modeled lots</div>
-        <ul className="in-fit" aria-label="Fit score on modeled lots">
+        <div className="in-legend" aria-hidden="true"><i />Test lots</div>
+        <ul className="in-fit" aria-label="Fit score on test lots">
           {models.map((model) => {
             const low = lowConfidence.has(model.defect);
             return (
@@ -53,12 +55,13 @@ export function ModelFit({ status, lowConfidence }: { status?: Result<StatusResp
   return (
     <>
       {chart}
-      <section className="cd c4" aria-labelledby="in-read-chart" style={{ display: "flex", flexDirection: "column" }}>
+      <section className="cd c4" aria-labelledby="in-read-chart">
         <div className="ct"><h2 className="t" id="in-read-chart" style={{ margin: 0 }}>Reading this chart</h2></div>
         <ul className="in-read">
-          <li>Fit score: 1 is perfect, below 0 is poor.</li>
-          <li>A supervisor approves every plan.</li>
-          {crack && <li>Crack is {formatR2(crack.r2!)}.{lowConfidence.has("CRACK") ? " Low confidence." : ""}</li>}
+          <li>Fit score (R²): 1 is perfect, 0 is no better than guessing the average, below 0 is worse.</li>
+          <li>{scored ? `Each dot is one model, scored on ${scored}.` : "Each dot is one model, scored on test lots it did not learn from."}</li>
+          <li>Further right is better. Scores outside 0 to 0.8 sit at the nearest end.</li>
+          {crack && <li>Crack is {formatR2(crack.r2!)}.{lowConfidence.has("CRACK") ? " Low confidence, not counted in the totals." : ""}</li>}
         </ul>
       </section>
     </>

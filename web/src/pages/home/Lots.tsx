@@ -91,7 +91,7 @@ export function JobCardSummary({ lot, lots, job }: { lot?: LiveLot; lots: LiveLo
           <>
             <div style={{ fontSize: 15, color: "var(--mu)", marginTop: 14 }}>No draft is waiting for approval.</div>
             <div style={{ flex: 1, minHeight: 10 }} />
-            <a className="bt hm-open" href={href("new-lot/order")} onClick={(click) => startSampleLot(click, lots)}>Try a sample order<Icon name="arrow" /></a>
+            <a className="bt hm-open" href={href("new-lot/order")} onClick={(click) => startSampleLot(click, lots)}>Open a purchase order<Icon name="arrow" /></a>
           </>
         )}
     </section>

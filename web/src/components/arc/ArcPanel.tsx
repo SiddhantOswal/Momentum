@@ -333,10 +333,6 @@ export function ArcPanel({ hostName, conversation, onClose }: { hostName: string
           <textarea ref={inputRef} className="ti" rows={1} maxLength={MAX_TEXT} value={text} disabled={notConnected}
             placeholder={placeholder} aria-label="Message Arc"
             onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} />
-          {/* Voice comes later: the button is shown but stays disabled in code, with no handler. */}
-          <button type="button" className="mic" disabled aria-label="Speak to Arc. Voice is not available yet.">
-            <Icon name="mic" />
-          </button>
           <button type="submit" className="snd" aria-label="Send" disabled={!text.trim() || busy || notConnected}>
             <Icon name="arrow" />
           </button>

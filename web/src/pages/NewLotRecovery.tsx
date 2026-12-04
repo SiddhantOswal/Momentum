@@ -48,7 +48,7 @@ export function NewLotRecovery({ lot }: { lot: LotState }) {
             <div className="th" style={{ marginBottom: 6 }}>Kept comparison</div>
             <ChangesTable changes={optimization.changes} rowHeight={46} />
             <div style={{ display: "flex", gap: 28, alignItems: "center", borderTop: "1px solid var(--ln)", paddingTop: 12, flexWrap: "wrap" }}>
-              <span className="lb">Modeled scrap</span><ScrapFigures optimization={optimization} size={22} />
+              <span className="lb">Predicted scrap</span><ScrapFigures optimization={optimization} size={22} />
             </div>
           </div>
         </section>

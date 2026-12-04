@@ -91,7 +91,7 @@ function HistoryResult({ result, defectName, humidity }: { result: DefectHistory
       <section className="cd" role="status" style={{ minHeight: 140, display: "flex", flexDirection: "column", justifyContent: "center", gap: 6 }}>
         <span className="sx id" style={{ fontSize: 15 }}><IdleMark />No matching lots</span>
         <div className="lb" style={{ fontSize: 15, lineHeight: 1.5 }}>
-          In modeled history, {defectName} was not the main problem in any lot near {humidity}% humidity. Try another defect or humidity.
+          In the lot history, {defectName} was not the main problem in any lot near {humidity}% humidity. Try another defect or humidity.
         </div>
       </section>
     );
@@ -126,7 +126,7 @@ function HistoryResult({ result, defectName, humidity }: { result: DefectHistory
           ))}
         </div>
       )}
-      <div className="df"><span>They come from modeled history, not measured production.</span></div>
+      <div className="df"><span>From the lot history.</span></div>
     </section>
   );
 }
@@ -191,7 +191,7 @@ function HistoryTab() {
       {!search.pending && !search.result && !search.words && (
         <section className="cd" style={{ minHeight: 160, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "flex-start", gap: 6 }}>
           <span className="sx id" style={{ fontSize: 15 }}><IdleMark />No search yet</span>
-          <div className="lb" style={{ fontSize: 15, lineHeight: 1.5 }}>Results count the lots that match. They come from modeled history, not measured production.</div>
+          <div className="lb" style={{ fontSize: 15, lineHeight: 1.5 }}>Results count the lots in the lot history that match.</div>
         </section>
       )}
     </>
@@ -205,7 +205,7 @@ export function DefectCheck() {
     <>
       <ScreenHead title="Check a defect" sub={tab === "photo" ? "Arc reads one approved photo at a time." : "Search past lots that match your conditions."} />
       <Tabs label="Defect check" selected={tab} onSelect={setTab}
-        tabs={[{ key: "photo", text: "Photo diagnosis" }, { key: "history", text: "Historical evidence" }]} />
+        tabs={[{ key: "photo", text: "Photo diagnosis" }, { key: "history", text: "Lot history" }]} />
       {tab === "photo" ? <PhotoTab /> : <HistoryTab />}
     </>
   );
