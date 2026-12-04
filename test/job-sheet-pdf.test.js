@@ -51,7 +51,7 @@ test("JobSheet renderer creates a valid PDF containing supplied order and produc
   ].map((stage) => renderedText.indexOf(stage));
   assert.ok(stages.every((position) => position >= 0));
   assert.deepEqual(stages, [...stages].sort((left, right) => left - right));
-  assert.match(renderedText, /Model estimate: scrap reduction against the entered plan/);
+  assert.match(renderedText, /Predicted scrap reduction against the entered plan/);
   assert.match(renderedText, /0 kg; INR 0/);
   assert.match(renderedText, /Status: DRAFT/);
   assert.match(renderedText, /Explanation text supplied by the renderer test fixture\./);
@@ -78,7 +78,7 @@ test("JobSheet renderer omits absent optional plant and evidence without inventi
   const content = pdfText(pdf);
 
   assert.doesNotMatch(content, /Plant ID:/);
-  assert.doesNotMatch(content, /Similar lots from modeled history/);
+  assert.doesNotMatch(content, /Similar lots from the lot history/);
   assert.match(content, /No recommended changes were supplied\./);
 });
 
@@ -177,7 +177,7 @@ test("local synthetic cards disclose mock approval before the job identity; defa
 test("estimate heading is labelled as a model estimate and never as savings (AC1.22)", async () => {
   for (const status of ["DRAFT", "APPROVED"]) {
     const text = pdfText(await renderJobSheetPdf({ ...jobSheetFixture, status }));
-    assert.ok(text.includes("Model estimate: scrap reduction against the entered plan"));
+    assert.ok(text.includes("Predicted scrap reduction against the entered plan"));
     assert.doesNotMatch(text, /Savings estimate/i);
   }
 });

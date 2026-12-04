@@ -122,7 +122,7 @@ const CONDITION_NAMES = { ambientRhPct: "Humidity", ambientTempC: "Temperature",
 function conditionSourceLines(conditions) {
   if (!conditions.conditionProvenance) {
     return [["line", conditions.conditionSource === "simulated-sensor"
-      ? "Conditions source: stored simulated reading" : "Source of each condition value: not recorded"]];
+      ? "Conditions source: stored dataset reading, not a plant sensor" : "Source of each condition value: not recorded"]];
   }
   return [
     ...conditions.conditionProvenance.map(({ field, label, provenance, observedAt }) => [
@@ -179,7 +179,7 @@ function collectText(jobSheet, explanationHeading, approvedAt) {
     ["line", `Ambient humidity: ${jobSheet.conditions.ambientRhPct}% RH; temperature: ${jobSheet.conditions.ambientTempC} °C; paper moisture: ${jobSheet.conditions.paperMoisturePct}%`],
     ...conditionSourceLines(jobSheet.conditions),
     ...(jobSheet.conditions.provenance
-      ? [["line", `Simulated reading age: ${Math.floor(jobSheet.conditions.provenance.ageSeconds / 3600)} h${jobSheet.conditions.provenance.freshness === "stale" ? " — STALE (over 24 hours)" : ""}`]]
+      ? [["line", `Dataset reading age: ${Math.floor(jobSheet.conditions.provenance.ageSeconds / 3600)} h${jobSheet.conditions.provenance.freshness === "stale" ? " — STALE (over 24 hours)" : ""}`]]
       : []),
     ["heading", "Manufacturing stages"],
     ...manufacturingStages(jobSheet.recommended.levers),
@@ -189,8 +189,8 @@ function collectText(jobSheet, explanationHeading, approvedAt) {
   lines.push(
     ["heading", "Baseline risk"],
     ["line", targetUse
-      ? "Model estimates require supervisor review."
-      : "Model estimates require supervisor review. CRACK is low confidence under monsoon conditions."],
+      ? "Predicted values require supervisor review."
+      : "Predicted values require supervisor review. CRACK is low confidence under monsoon conditions."],
     ["line", `Primary defect: ${jobSheet.baseline.risk.primaryDefect}`],
     ["line", `Total scrap: ${jobSheet.baseline.risk.totalScrapKg} kg; scrap cost: ${jobSheet.baseline.risk.currency} ${jobSheet.baseline.risk.scrapCost}${coverage}`],
     ["line", `Defect rates (%): ${formatRates(jobSheet.baseline.risk.ratesPct, targetUse)}`],
@@ -216,7 +216,7 @@ function collectText(jobSheet, explanationHeading, approvedAt) {
   }
 
   lines.push(
-    ["heading", "Model estimate: scrap reduction against the entered plan"],
+    ["heading", "Predicted scrap reduction against the entered plan"],
     ["line", `${jobSheet.savings.kg} kg; INR ${jobSheet.savings.inr}${coverage}`],
   );
 
@@ -228,7 +228,7 @@ function collectText(jobSheet, explanationHeading, approvedAt) {
   }
 
   if (jobSheet.evidence?.length) {
-    lines.push(["heading", "Similar lots from modeled history, not measured production"]);
+    lines.push(["heading", "Similar lots from the lot history, not measured production"]);
     for (const run of jobSheet.evidence) {
       lines.push(["line", `Lot ${run.lotId}; order ${run.orderId}; ${run.runDate}; primary defect ${run.primaryDefect}`]);
     }
@@ -353,7 +353,7 @@ export async function renderJobSheetPdf(input, {
     unicode: fontPaths.unicode ?? process.env[scriptFontEnvironment.unicode],
   };
   const lines = collectText(jobSheet, explanationHeading, approvedAt);
-  if (localSyntheticDemo) lines.splice(1, 0, ["line", "LOCAL MOCK BACKUP - mock outputs and simulated approval; not cloud persisted."]);
+  if (localSyntheticDemo) lines.splice(1, 0, ["line", "LOCAL MOCK BACKUP - mock outputs and a local approval; not saved to the cloud."]);
   const resolve = ([kind, text]) => ({ kind, text, ...textRuns(text, locale, configuredFonts) });
   const resolvedTextRuns = lines.map(resolve);
   if (resolvedTextRuns.some(({ unprintable }) => unprintable)) resolvedTextRuns.push(resolve(["line", UNPRINTABLE_NOTE]));

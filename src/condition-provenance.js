@@ -10,7 +10,7 @@ export const WEATHER_CLAIM_FIELDS = Object.freeze(["ambientRhPct", "ambientTempC
 export const WEATHER_CLAIM_MAX_AGE_MS = 60 * 60 * 1000;
 
 const SENSOR_SOURCES = Object.freeze({
-  simulated: { provenance: "simulated_sensor", label: "Stored simulated reading" },
+  simulated: { provenance: "simulated_sensor", label: "Stored dataset reading, not a plant sensor" },
   live: { provenance: "plant_sensor", label: "Stored plant reading" },
 });
 
@@ -27,7 +27,7 @@ const weatherValue = (field, value, { observationId, observedAt }) => sourced(fi
   observationId, observedAt,
 });
 const seasonalMonthValue = (field, value) => sourced(field, value, {
-  provenance: "dataset_seasonal", sourceDetail: "seasonal_typical", label: "Typical value for the month from modeled history",
+  provenance: "dataset_seasonal", sourceDetail: "seasonal_typical", label: "Typical value for the month from the lot history",
 });
 
 async function readOrUndefined(read, signal) {
