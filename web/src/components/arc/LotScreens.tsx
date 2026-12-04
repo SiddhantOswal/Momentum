@@ -94,7 +94,6 @@ export function LotSource({ problem }: { problem?: StepProblem }) {
       {problem && <Problem {...problem} />}
       <div className="row">
         <Button arrow disabled={busy} onClick={() => send({ kind: "action", actionId: "read_sample_order", params: { sampleId: chosen } }, `Read sample order ${chosen}`)}>Read this order</Button>
-        <span className="lb" style={{ fontSize: 14 }}>Approved samples only.</span>
       </div>
     </>
   );
