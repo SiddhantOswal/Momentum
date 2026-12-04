@@ -205,31 +205,16 @@ test('the launcher opens Arc on every page and Escape closes it', async ({ page 
   await expect(panel).toBeHidden();
 });
 
-test('the mic button is disabled, named as unavailable and has no click listener', async ({ page }) => {
-  const arcCalls = [];
-  page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/arc/turns')) arcCalls.push(request.url()); });
+// ARC-FIN-UX-20: the composer is the message box and the send arrow; there is no mic button.
+test('the composer holds only the message box and the send button, with no mic', async ({ page }) => {
   await page.route('**/api/arc/session', route => route.fulfill(SESSION));
   const panel = await openArc(page);
-  const mic = panel.getByRole('button', { name: 'Speak to Arc. Voice is not available yet.' });
-  await expect(mic).toBeVisible();
-  await expect(mic).toBeDisabled();
-  await expect(mic).toHaveAttribute('disabled', '');
-
-  const reactHandlers = await mic.evaluate(node => {
-    const key = Object.keys(node).find(name => name.startsWith('__reactProps'));
-    return key ? Object.keys(node[key]).filter(name => /^on[A-Z]/.test(name)) : null;
-  });
-  expect(reactHandlers).toEqual([]);
-
-  const cdp = await page.context().newCDPSession(page);
-  const { result } = await cdp.send('Runtime.evaluate', { expression: 'document.querySelector("#arc-panel .mic")' });
-  const { listeners } = await cdp.send('DOMDebugger.getEventListeners', { objectId: result.objectId });
-  expect(listeners).toEqual([]);
-  await cdp.detach();
-
-  await mic.click({ force: true });
-  await expect(panel.getByRole('log')).toHaveCount(0);
-  expect(arcCalls).toEqual([]);
+  const composer = panel.locator('form.cb');
+  await expect(composer.getByRole('textbox', { name: 'Message Arc' })).toBeVisible();
+  await expect(composer.getByRole('button')).toHaveCount(1);
+  await expect(composer.getByRole('button', { name: 'Send' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: /speak|voice|mic/i })).toHaveCount(0);
+  await expect(page.locator('.mic')).toHaveCount(0);
 });
 
 test('a turn answered with ARC_NOT_ENABLED shows the not-connected state', async ({ page }) => {
@@ -375,7 +360,8 @@ test('at phone width Arc is a full-width sheet and the page does not scroll side
   await page.getByRole('button', { name: 'Open Arc by Momentum' }).click();
   const panel = page.getByRole('dialog', { name: 'Arc by Momentum' });
   expect(await panel.boundingBox()).toMatchObject({ x: 0, y: 0, width: 375, height: 812 });
-  await expect(panel.getByRole('button', { name: 'Speak to Arc. Voice is not available yet.' })).toBeDisabled();
+  await expect(panel.getByRole('button', { name: 'Send' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: /speak|voice|mic/i })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
